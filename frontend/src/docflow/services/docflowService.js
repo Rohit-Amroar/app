@@ -132,6 +132,10 @@ export const docflowService = {
     return api.post(`/docflow/templates/${templateId}/validate`);
   },
 
+  async validateTemplateObject(templateBody) {
+    return api.post('/docflow/templates/validate-object', templateBody);
+  },
+
   // ===== Logs =====
 
   async getTemplateLogs(templateId, eventType = 'all') {
