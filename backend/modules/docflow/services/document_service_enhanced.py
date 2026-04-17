@@ -976,6 +976,19 @@ class EnhancedDocumentService:
                         },
                     }
                 )
+                # Send completion email to ALL recipients
+                try:
+                    all_recipients = document.get("recipients", [])
+                    doc_name = document.get("template_name", "Document")
+                    for r in all_recipients:
+                        if r.get("email"):
+                            await self.email_service.send_workflow_notification_email(
+                                to_email=r["email"], to_name=r.get("name", ""),
+                                document_name=doc_name, notification_type="completed",
+                            )
+                    logger.info(f"Sent completion emails to all recipients for document {document_id}")
+                except Exception as ce:
+                    logger.warning(f"Failed to send completion emails: {ce}")
 
             # For public_recipients mode, sync the signing status back to the
             # package/run level so the admin UI reflects the correct state.

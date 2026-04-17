@@ -373,3 +373,13 @@
 - **Webhook Metadata**: All webhook events (template + package) now include a `metadata` object: `{ip_address, user_agent, performed_by, performed_by_email}`. Applied to signed, approve, reject, review, and all other events.
 - **Download Samples Updated**: Both IntegrationTab.js (template) and PackageDetailPage.js (package) sample payloads include metadata field.
 - **Testing**: 100% pass (15/15 backend, all frontend verified) — iteration_294
+
+
+### Phase 42: Workflow Enhancements — Confirmations + Email Notifications (Apr 17)
+- **Signer Confirmation Checkbox**: Added "I confirm that I have reviewed and completed this document" checkbox above Complete Signing button. Button disabled until checked.
+- **Approver Confirm Popup**: Clicking Approve opens confirmation modal ("Are you sure you want to approve?") with Yes/No buttons. Reject flow unchanged (comment modal).
+- **Completion Email (Template Flow)**: When all recipients complete (signed + approved + reviewed), sends completion email to ALL recipients with "Document Completed" notification.
+- **Completion Email (Package Flow)**: Same completion email sent to all package recipients when package reaches completed status via routing engine.
+- **Approval/Rejection Notifications (Template)**: After approve/reject action, sends notification email to all previously-active recipients (signers, etc.) informing them of the approval or rejection (with reason).
+- **Approval/Rejection Notifications (Package)**: Same notifications added to package approve (`approve_package`) and reject (`reject_package`) endpoints.
+- **SystemEmailService**: Added `send_workflow_notification_email()` method with 3 types: approved (green), rejected (red with reason), completed (indigo with download link).

@@ -1032,6 +1032,23 @@ async def approve_package(
     except Exception as e:
         logger.warning(f"Webhook fire_package_event (approved) failed: {e}")
 
+    # Send approval notification email to other recipients
+    try:
+        from ..services.system_email_service import SystemEmailService
+        email_svc = SystemEmailService()
+        pkg_name = package.get("package_name") or package.get("name", "Package")
+        for r in package.get("recipients", []):
+            if r.get("email") and r.get("id") != active_recipient.get("id"):
+                if r.get("status") in ("signed", "completed", "approved", "reviewed", "notified", "sent"):
+                    await email_svc.send_workflow_notification_email(
+                        to_email=r["email"], to_name=r.get("name", ""),
+                        document_name=pkg_name, notification_type="approved",
+                        extra={"actor_name": active_recipient.get("name", "")},
+                    )
+        logger.info(f"Sent approval notification emails for package {package['id']}")
+    except Exception as ae:
+        logger.warning(f"Failed to send approval notification emails: {ae}")
+
     return {
         "success": True,
         "message": "Package approved",
@@ -1149,6 +1166,23 @@ async def reject_package(
         )
     except Exception as e:
         logger.warning(f"Webhook fire_package_event (rejected) failed: {e}")
+
+    # Send rejection notification email to other recipients
+    try:
+        from ..services.system_email_service import SystemEmailService
+        email_svc = SystemEmailService()
+        pkg_name = package.get("package_name") or package.get("name", "Package")
+        for r in package.get("recipients", []):
+            if r.get("email") and r.get("id") != active_recipient.get("id"):
+                if r.get("status") in ("signed", "completed", "approved", "reviewed", "notified", "sent"):
+                    await email_svc.send_workflow_notification_email(
+                        to_email=r["email"], to_name=r.get("name", ""),
+                        document_name=pkg_name, notification_type="rejected",
+                        extra={"actor_name": active_recipient.get("name", ""), "reason": req.reason.strip()},
+                    )
+        logger.info(f"Sent rejection notification emails for package {package['id']}")
+    except Exception as re_err:
+        logger.warning(f"Failed to send rejection notification emails: {re_err}")
 
     return {
         "success": True,

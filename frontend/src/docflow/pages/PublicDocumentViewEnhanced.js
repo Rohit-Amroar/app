@@ -29,6 +29,8 @@ const PublicDocumentViewEnhanced = () => {
   const [roleAction, setRoleAction] = useState(null); // 'approving', 'rejecting', 'reviewing'
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+  const [showApproveConfirm, setShowApproveConfirm] = useState(false);
+  const [signerConfirmed, setSignerConfirmed] = useState(false);
 
   // User identity + verification
   const [formData, setFormData] = useState({ signer_name: '', signer_email: '' });
@@ -413,6 +415,10 @@ const PublicDocumentViewEnhanced = () => {
       setShowRejectModal(true);
       return;
     }
+    if (action === 'approve' && !showApproveConfirm) {
+      setShowApproveConfirm(true);
+      return;
+    }
     try {
       setRoleAction(action === 'approve' ? 'approving' : action === 'reject' ? 'rejecting' : 'reviewing');
       const resp = await fetch(`${API_URL}/api/docflow/documents/${docData.id}/role-action`, {
@@ -433,6 +439,7 @@ const PublicDocumentViewEnhanced = () => {
       toast.success(action === 'approve' ? 'Document approved!' : action === 'reject' ? 'Document rejected!' : 'Review confirmed!');
       setShowRejectModal(false);
       setRejectReason('');
+      setShowApproveConfirm(false);
       await loadChildDocument(activeToken);
     } catch (error) {
       toast.error(error.message || `Failed to ${action}`);
@@ -663,10 +670,19 @@ const PublicDocumentViewEnhanced = () => {
                       {formData.signer_email}
                     </div>
                   </div>
-                  <div className="pt-4 border-t border-gray-200">
+                  <div className="pt-4 border-t border-gray-200 space-y-3">
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none" data-testid="signer-confirm-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={signerConfirmed}
+                        onChange={(e) => setSignerConfirmed(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+                      />
+                      <span className="text-sm text-gray-600 leading-tight">I confirm that I have reviewed and completed this document.</span>
+                    </label>
                     <button
                       onClick={handleSign}
-                      disabled={!canSign() || signing || !isVerified}
+                      disabled={!canSign() || signing || !isVerified || !signerConfirmed}
                       className="w-full px-4 py-3 bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
                       data-testid="complete-signing-btn"
                     >
@@ -964,6 +980,38 @@ const PublicDocumentViewEnhanced = () => {
               >
                 {roleAction === 'rejecting' ? <Loader2 className="h-4 w-4 animate-spin" /> : <XCircle className="h-4 w-4" />}
                 Confirm Rejection
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Approve Confirmation Modal */}
+      {showApproveConfirm && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" data-testid="approve-confirm-modal">
+          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
+                <CheckCircle className="h-5 w-5 text-emerald-600" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-gray-900">Approve Document</h3>
+                <p className="text-xs text-gray-500">This action cannot be undone</p>
+              </div>
+            </div>
+            <p className="text-sm text-gray-600">Are you sure you want to approve this document?</p>
+            <div className="flex gap-2">
+              <button onClick={() => setShowApproveConfirm(false)} className="flex-1 py-2.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 font-medium">
+                No
+              </button>
+              <button
+                onClick={() => handleRoleAction('approve')}
+                disabled={!!roleAction}
+                className="flex-1 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 flex items-center justify-center gap-1.5"
+                data-testid="confirm-approve-btn"
+              >
+                {roleAction === 'approving' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+                Yes, Approve
               </button>
             </div>
           </div>
