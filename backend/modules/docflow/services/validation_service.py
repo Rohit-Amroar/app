@@ -233,34 +233,10 @@ class ValidationService:
                 "No signing fields present (signature / initials / date)"
             )
 
-        recipients = template.get("recipients", []) or []
-        recipient_ids = {r.get("id") for r in recipients if r.get("id")}
-
-        unassigned = [
-            f for f in sign_fields
-            if not (f.get("recipient_id") or f.get("recipientId"))
-        ]
-        if unassigned:
-            return self._make_check(
-                definition, "error",
-                f"{len(unassigned)} signing field(s) not assigned to any recipient"
-            )
-
-        if recipient_ids:
-            mismatched = [
-                f for f in sign_fields
-                if (f.get("recipient_id") or f.get("recipientId")) not in recipient_ids
-            ]
-            if mismatched:
-                return self._make_check(
-                    definition, "error",
-                    f"{len(mismatched)} signing field(s) reference unknown recipient(s)"
-                )
-
         sig_count = sum(1 for f in sign_fields if (f.get("type") or "").lower() == "signature")
         return self._make_check(
             definition, "passed",
-            f"{len(sign_fields)} signing field(s) correctly assigned ({sig_count} signature)"
+            f"{len(sign_fields)} signing field(s) present ({sig_count} signature)"
         )
 
     async def _check_merge_fields(self, template: Dict[str, Any], tenant_id: str) -> Dict[str, Any]:
