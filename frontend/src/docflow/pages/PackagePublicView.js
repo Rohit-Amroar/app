@@ -947,17 +947,15 @@ const PackagePublicView = () => {
         assignedSignatureFieldIds={(() => {
           if (!currentSignDocId || !pkg) return [];
           const fieldType = isInitialsField ? 'initials' : 'signature';
-          const recipientId = pkg.active_recipient?.id;
           const doc = (pkg.documents || []).find(d => d.document_id === currentSignDocId);
           if (!doc) return [];
-          // Get field placements for this document
-          const placements = doc.field_placements || doc.template_field_placements || [];
+          const templateId = doc.template_id;
+          const placements = templateFieldsMap[templateId] || [];
           return placements
             .filter(f => {
               if (f.type !== fieldType) return false;
-              const assignedTo = f.assigned_to || f.recipient_id;
-              if (!assignedTo) return true;
-              return assignedTo === recipientId;
+              if (f.field_disabled) return false;
+              return true;
             })
             .map(f => f.id);
         })()}
