@@ -947,16 +947,22 @@ const PackagePublicView = () => {
         assignedSignatureFieldIds={(() => {
           if (!currentSignDocId || !pkg) return [];
           const fieldType = isInitialsField ? 'initials' : 'signature';
+          // Find the template_id for the current document
           const doc = (pkg.documents || []).find(d => d.document_id === currentSignDocId);
-          if (!doc) return [];
-          const templateId = doc.template_id;
-          const placements = templateFieldsMap[templateId] || [];
+          const templateId = doc?.template_id;
+          // Try templateFieldsMap first, then fall back to all placements for matching template
+          let placements = [];
+          if (templateId && templateFieldsMap[templateId]) {
+            placements = templateFieldsMap[templateId];
+          } else {
+            // Fallback: search all templateFieldsMap entries
+            for (const [, fields] of Object.entries(templateFieldsMap)) {
+              const matchingField = fields.find(f => f.type === fieldType);
+              if (matchingField) { placements = fields; break; }
+            }
+          }
           return placements
-            .filter(f => {
-              if (f.type !== fieldType) return false;
-              if (f.field_disabled) return false;
-              return true;
-            })
+            .filter(f => f.type === fieldType && !f.field_disabled)
             .map(f => f.id);
         })()}
       />
