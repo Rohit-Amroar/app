@@ -391,3 +391,30 @@
 - **Apply Signature to All Fields**: SignatureModal now accepts `assignedSignatureFieldIds` prop. When multiple signature fields are assigned to the same recipient, shows "Apply this signature to all my assigned signature fields (N fields)" checkbox. When checked, the same signature data is applied to all listed fields at once.
 - **Package Flow Support**: Same "apply to all" feature works in PackagePublicView — computes assigned fields from the current document's field placements for the active recipient.
 - **No Cross-Recipient Contamination**: Only fields assigned to the current signer are included in the "apply to all" list.
+
+
+
+### Phase 44: Template Validation System Rewrite (Apr 17)
+**Problem solved**: Validation Score never reached 100%, total check count fluctuated randomly, false CRM warnings appeared even when Salesforce was connected, and hidden checks were not surfaced in the UI.
+
+**Backend — `/app/backend/modules/docflow/services/validation_service.py` (full rewrite)**:
+- Introduced `TOTAL_CHECKS = 8` and a frozen `CHECK_DEFINITIONS` list. Count is **always** 8 regardless of template state.
+- Each check emits exactly ONE `{id, category, label, status, message}` entry with status ∈ {`passed`, `warning`, `error`}.
+- Score formula: `round(passed_count / 8 * 100)`. A fully-configured template reaches exactly **100%**.
+- Salesforce CRM check: trusts `connection_id + object_name` as PASSED (no live API call, no false warnings).
+- Internal CRM check: verifies object exists in `tenant_objects` or `schema_objects` collections.
+- No CRM at all → soft WARNING (CRM is optional). Salesforce without `connection_id` → hard ERROR.
+- Merge field check: PASSED when empty, ERROR on misconfig, PASSED on valid Salesforce fields, verified against internal CRM otherwise.
+- Response now includes structured `checks[]` array plus legacy flat `passed/warnings/errors` arrays for backward compat.
+
+**New endpoint — `POST /api/docflow/templates/validate-object`**:
+- Accepts an in-memory template body (for unsaved/pre-save validation).
+- Same contract as `POST /templates/{id}/validate`.
+
+**Frontend — `/app/frontend/src/docflow/components/ValidationPanel.js` (full rewrite)**:
+- Now a THIN renderer. All client-side duplicate logic removed.
+- Calls backend (`validateTemplate` for saved, `validateTemplateObject` for unsaved) as single source of truth.
+- Renders `checks[]` array directly; denominator is static (`total_checks` from backend).
+- Added `data-testid` attributes: `validation-panel`, `run-validation-btn`, `validation-score-card`, `validation-score-value`, `validation-passed-count`, `validation-total-count`, `validation-errors-section`, `validation-warnings-section`, `validation-passed-section`.
+
+**Tests**: `/app/backend/tests/test_validation_service.py` — 7 unit tests (all pass). Testing agent verified 15/15 backend tests + full frontend UI flow.
