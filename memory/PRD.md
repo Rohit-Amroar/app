@@ -383,3 +383,11 @@
 - **Approval/Rejection Notifications (Template)**: After approve/reject action, sends notification email to all previously-active recipients (signers, etc.) informing them of the approval or rejection (with reason).
 - **Approval/Rejection Notifications (Package)**: Same notifications added to package approve (`approve_package`) and reject (`reject_package`) endpoints.
 - **SystemEmailService**: Added `send_workflow_notification_email()` method with 3 types: approved (green), rejected (red with reason), completed (indigo with download link).
+
+
+### Phase 43: Final Email Enhancement + Apply Signature to All Fields (Apr 17)
+- **Completion Email — View Button**: Updated `send_workflow_notification_email` to include "View Document" button + fallback "click here to view document" link for completion emails. Each recipient gets their own personalized view URL via their public token.
+- **View URLs in All Flows**: Template sign flow, template role-action, and package routing engine all pass per-recipient `view_url` to the completion email.
+- **Apply Signature to All Fields**: SignatureModal now accepts `assignedSignatureFieldIds` prop. When multiple signature fields are assigned to the same recipient, shows "Apply this signature to all my assigned signature fields (N fields)" checkbox. When checked, the same signature data is applied to all listed fields at once.
+- **Package Flow Support**: Same "apply to all" feature works in PackagePublicView — computes assigned fields from the current document's field placements for the active recipient.
+- **No Cross-Recipient Contamination**: Only fields assigned to the current signer are included in the "apply to all" list.

@@ -226,12 +226,20 @@ const PackagePublicView = () => {
     setSignatureModalOpen(true);
   }, []);
 
-  const handleSignatureSave = useCallback((fieldId, sigData) => {
+  const handleSignatureSave = useCallback((fieldId, sigData, applyToFieldIds) => {
     if (!currentSignDocId) return;
-    setDocFieldValues(prev => ({
-      ...prev,
-      [currentSignDocId]: { ...(prev[currentSignDocId] || {}), [fieldId]: sigData },
-    }));
+    if (applyToFieldIds && applyToFieldIds.length > 1) {
+      setDocFieldValues(prev => {
+        const docVals = { ...(prev[currentSignDocId] || {}) };
+        applyToFieldIds.forEach(fid => { docVals[fid] = sigData; });
+        return { ...prev, [currentSignDocId]: docVals };
+      });
+    } else {
+      setDocFieldValues(prev => ({
+        ...prev,
+        [currentSignDocId]: { ...(prev[currentSignDocId] || {}), [fieldId]: sigData },
+      }));
+    }
   }, [currentSignDocId]);
 
   // Check if all required signing fields are completed
@@ -936,6 +944,23 @@ const PackagePublicView = () => {
         onSave={handleSignatureSave}
         fieldId={currentSignFieldId}
         isInitials={isInitialsField}
+        assignedSignatureFieldIds={(() => {
+          if (!currentSignDocId || !pkg) return [];
+          const fieldType = isInitialsField ? 'initials' : 'signature';
+          const recipientId = pkg.active_recipient?.id;
+          const doc = (pkg.documents || []).find(d => d.document_id === currentSignDocId);
+          if (!doc) return [];
+          // Get field placements for this document
+          const placements = doc.field_placements || doc.template_field_placements || [];
+          return placements
+            .filter(f => {
+              if (f.type !== fieldType) return false;
+              const assignedTo = f.assigned_to || f.recipient_id;
+              if (!assignedTo) return true;
+              return assignedTo === recipientId;
+            })
+            .map(f => f.id);
+        })()}
       />
 
       {/* Reject Dialog */}

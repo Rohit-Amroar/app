@@ -510,11 +510,20 @@ async def document_role_action(document_id: str, request: Request):
             from ..services.system_email_service import SystemEmailService
             email_svc = SystemEmailService()
             doc_name = updated_doc.get("template_name", "Document")
+            frontend_url = os.environ.get("FRONTEND_URL", "")
+            if not frontend_url:
+                try:
+                    from services.email_service import FRONTEND_URL
+                    frontend_url = FRONTEND_URL or ""
+                except Exception:
+                    pass
             for r in updated_doc.get("recipients", []):
                 if r.get("email"):
+                    view_url = f"{frontend_url}/docflow/view/{r.get('public_token')}" if r.get("public_token") else ""
                     await email_svc.send_workflow_notification_email(
                         to_email=r["email"], to_name=r.get("name", ""),
                         document_name=doc_name, notification_type="completed",
+                        extra={"view_url": view_url},
                     )
             logger.info(f"Sent completion emails to all recipients for document {document_id}")
         except Exception as ce:

@@ -613,8 +613,14 @@ class SystemEmailService:
         if extra.get("actor_name"):
             actor_html = f'<p style="color:#6B7280;font-size:14px;">Action by: <strong>{extra["actor_name"]}</strong></p>'
         download_html = ""
-        if extra.get("download_url"):
-            download_html = f'<div style="text-align:center;margin:24px 0;"><a href="{extra["download_url"]}" style="background:{cfg["color"]};color:white;padding:12px 32px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;">Download Document</a></div>'
+        view_url = extra.get("view_url") or extra.get("download_url") or ""
+        if notification_type == "completed" and view_url:
+            download_html = f'''<div style="text-align:center;margin:24px 0;">
+  <a href="{view_url}" style="background:{cfg["color"]};color:white;padding:14px 36px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;font-size:16px;">View Document</a>
+</div>
+<p style="text-align:center;font-size:13px;color:#6B7280;">If the button is not working, <a href="{view_url}" style="color:{cfg["color"]};">click here to view document</a></p>'''
+        elif view_url:
+            download_html = f'<div style="text-align:center;margin:24px 0;"><a href="{view_url}" style="background:{cfg["color"]};color:white;padding:12px 32px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block;">View Document</a></div>'
 
         html = f'''<div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
   <div style="background:{cfg["color"]};padding:24px;border-radius:8px 8px 0 0;">

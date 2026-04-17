@@ -261,8 +261,17 @@ const PublicDocumentViewEnhanced = () => {
     setSignatureModalOpen(true);
   };
 
-  const handleSignatureSave = (fieldId, signatureData) => {
-    setFieldValues(prev => ({ ...prev, [fieldId]: signatureData }));
+  const handleSignatureSave = (fieldId, signatureData, applyToFieldIds) => {
+    if (applyToFieldIds && applyToFieldIds.length > 1) {
+      // Apply signature to all specified fields
+      setFieldValues(prev => {
+        const updated = { ...prev };
+        applyToFieldIds.forEach(fid => { updated[fid] = signatureData; });
+        return updated;
+      });
+    } else {
+      setFieldValues(prev => ({ ...prev, [fieldId]: signatureData }));
+    }
   };
 
   const handleFieldsChange = (values) => {
@@ -944,6 +953,22 @@ const PublicDocumentViewEnhanced = () => {
         onSave={handleSignatureSave}
         fieldId={currentFieldId}
         isInitials={isInitialsField}
+        assignedSignatureFieldIds={(() => {
+          // Get all signature/initials fields assigned to the current recipient
+          const fieldType = isInitialsField ? 'initials' : 'signature';
+          const activeRecipient = docData?.active_recipient;
+          const recipientId = activeRecipient?.id || activeRecipient?.template_recipient_id;
+          const placements = docData?.field_placements || docData?.template_field_placements || [];
+          return placements
+            .filter(f => {
+              if (f.type !== fieldType) return false;
+              // If field is assigned to this recipient or not disabled
+              const assignedTo = f.assigned_to || f.recipient_id;
+              if (!assignedTo) return true;
+              return assignedTo === recipientId;
+            })
+            .map(f => f.id);
+        })()}
       />
 
       {/* Rejection Reason Modal */}

@@ -9,13 +9,18 @@ const SIGNATURE_FONTS = [
   { name: 'Smooth', family: "'Pacifico', cursive", weight: 400 },
 ];
 
-const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false }) => {
+const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, assignedSignatureFieldIds = [] }) => {
   const [mode, setMode] = useState('draw');
   const [typedText, setTypedText] = useState('');
   const [selectedFont, setSelectedFont] = useState(0);
   const canvasRef = useRef(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasDrawn, setHasDrawn] = useState(false);
+  const [applyToAll, setApplyToAll] = useState(false);
+
+  // Only show "apply to all" if there are multiple assigned fields of the same type
+  const otherFields = assignedSignatureFieldIds.filter(id => id !== fieldId);
+  const showApplyToAll = otherFields.length > 0;
 
   useEffect(() => {
     if (isOpen && mode === 'draw') {
@@ -88,7 +93,12 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false }
       signatureData = generateTypedSignatureImage(typedText, selectedFont);
     }
     if (signatureData) {
-      onSave(fieldId, signatureData);
+      if (applyToAll && otherFields.length > 0) {
+        // Apply to current field + all other assigned signature fields
+        onSave(fieldId, signatureData, [fieldId, ...otherFields]);
+      } else {
+        onSave(fieldId, signatureData, null);
+      }
       onClose();
     }
   };
@@ -236,6 +246,23 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false }
             </div>
           )}
         </div>
+
+        {/* Apply to All Checkbox */}
+        {showApplyToAll && (
+          <div className="px-6 pb-2">
+            <label className="flex items-center gap-2.5 cursor-pointer select-none p-3 rounded-lg bg-indigo-50 border border-indigo-100 hover:bg-indigo-100 transition-colors" data-testid="apply-to-all-checkbox">
+              <input
+                type="checkbox"
+                checked={applyToAll}
+                onChange={(e) => setApplyToAll(e.target.checked)}
+                className="h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+              />
+              <span className="text-sm text-indigo-800 font-medium">
+                Apply this {isInitials ? 'initial' : 'signature'} to all my assigned {isInitials ? 'initial' : 'signature'} fields ({otherFields.length + 1} fields)
+              </span>
+            </label>
+          </div>
+        )}
 
         {/* Footer */}
         <div className="flex items-center justify-end gap-3 p-4 border-t border-gray-200">
