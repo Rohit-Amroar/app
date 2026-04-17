@@ -540,6 +540,24 @@ async def void_blueprint_package(
         }}
     )
 
+    # Also void ALL active runs of this package
+    now_iso = datetime.now(timezone.utc).isoformat()
+    void_run_data = {
+        "status": "voided",
+        "void_reason": req.reason,
+        "voided_by": current_user.id,
+        "voided_at": now_iso,
+        "updated_at": now_iso,
+    }
+    await db.docflow_packages.update_many(
+        {"package_id": package_id, "_type": "run", "status": {"$nin": ["completed", "voided"]}},
+        {"$set": void_run_data}
+    )
+    await db.docflow_package_runs.update_many(
+        {"package_id": package_id, "status": {"$nin": ["completed", "voided"]}},
+        {"$set": void_run_data}
+    )
+
     await audit_service.log_event(
         tenant_id=current_user.tenant_id,
         package_id=package_id,

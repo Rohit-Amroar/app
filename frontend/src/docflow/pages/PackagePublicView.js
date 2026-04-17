@@ -60,6 +60,9 @@ const PackagePublicView = () => {
   const [currentSignFieldId, setCurrentSignFieldId] = useState(null);
   const [currentSignDocId, setCurrentSignDocId] = useState(null);
   const [isInitialsField, setIsInitialsField] = useState(false);
+  const [isPackageVoided, setIsPackageVoided] = useState(false);
+  const [packageVoidedMsg, setPackageVoidedMsg] = useState('');
+  const pollingRef = useRef(null);
 
   // Restore session from sessionStorage on mount
   useEffect(() => {
@@ -68,6 +71,27 @@ const PackagePublicView = () => {
   }, [token]);
 
   useEffect(() => { loadPackage(); }, [token, sessionToken]);
+
+  // Real-time status polling — detect void/delete
+  useEffect(() => {
+    if (!token || isPackageVoided) return;
+    const checkStatus = async () => {
+      try {
+        const resp = await fetch(`${API_URL}/api/docflow/packages/public/${token}/status`);
+        if (!resp.ok) {
+          if (resp.status === 404) { setIsPackageVoided(true); setPackageVoidedMsg('This package has been deleted and is no longer available.'); }
+          return;
+        }
+        const data = await resp.json();
+        if (data.status === 'voided' || data.status === 'not_found') {
+          setIsPackageVoided(true);
+          setPackageVoidedMsg(data.void_reason || 'This package has been voided and is no longer available.');
+        }
+      } catch { /* network error, will retry */ }
+    };
+    pollingRef.current = setInterval(checkStatus, 5000);
+    return () => { if (pollingRef.current) clearInterval(pollingRef.current); };
+  }, [token, isPackageVoided]);
 
   // Session expiry check
   useEffect(() => {
@@ -115,6 +139,19 @@ const PackagePublicView = () => {
       if (sessionToken) headers['X-Session-Token'] = sessionToken;
       const res = await fetch(`${API_URL}/api/docflow/packages/public/${token}`, { headers });
       if (res.status === 401) { handleSessionExpired(); return; }
+      if (res.status === 410) {
+        const err = await res.json().catch(() => ({}));
+        setIsPackageVoided(true);
+        setPackageVoidedMsg(err.detail || 'This package has been voided and is no longer available.');
+        setLoading(false);
+        return;
+      }
+      if (res.status === 404) {
+        setIsPackageVoided(true);
+        setPackageVoidedMsg('This package has been deleted and is no longer available.');
+        setLoading(false);
+        return;
+      }
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || `Error ${res.status}`);
@@ -402,6 +439,21 @@ const PackagePublicView = () => {
   };
 
   // ── Loading ──
+  if (isPackageVoided) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4" data-testid="package-voided-overlay">
+        <div className="bg-white rounded-2xl shadow-lg max-w-md w-full p-8 text-center space-y-4">
+          <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mx-auto">
+            <Ban className="h-8 w-8 text-red-600" />
+          </div>
+          <h2 className="text-xl font-bold text-gray-900">Package Unavailable</h2>
+          <p className="text-gray-600" data-testid="void-message-text">{packageVoidedMsg}</p>
+          <p className="text-sm text-gray-400">If you believe this is an error, please contact the sender.</p>
+        </div>
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center" data-testid="package-public-loading">

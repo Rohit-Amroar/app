@@ -35,6 +35,24 @@ routing_engine = RoutingEngine(db, audit_service=audit_service, webhook_service=
 session_service = SessionService(db)
 
 
+@router.get("/{token}/status")
+async def get_package_status(token: str):
+    """Lightweight endpoint for real-time status polling."""
+    package = await db.docflow_packages.find_one(
+        {"recipients.public_token": token},
+        {"_id": 0, "status": 1, "void_reason": 1}
+    )
+    if not package:
+        # Check package_runs too
+        package = await db.docflow_package_runs.find_one(
+            {"recipients.public_token": token},
+            {"_id": 0, "status": 1, "void_reason": 1}
+        )
+    if not package:
+        return {"status": "not_found"}
+    return {"status": package.get("status", "unknown"), "void_reason": package.get("void_reason")}
+
+
 async def _find_package_by_recipient_token(token: str):
     """Find package and active recipient by the recipient's public_token."""
     package = await db.docflow_packages.find_one(
