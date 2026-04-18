@@ -437,3 +437,22 @@
 - `/app/backend/modules/docflow/services/pdf_overlay_service_enhanced.py` (new `_draw_radio_field`; `_draw_checkbox_field` always draws box + label; `_draw_date_field` emits MM/DD/YYYY)
 
 **Tests**: Testing agent (iteration_2.json) — 100% success: 11/11 backend field tests pass, all frontend field types verified in signing view. Pytest file: `/app/backend/tests/test_docflow_fields.py`.
+
+
+### Phase 46: Signature Reuse (DocuSign-style) (Apr 18)
+**Feature**: Session-scoped signature cache with lightweight reuse prompt. When a signer clicks a second (or later) signature field, a small popover appears showing their previously-drawn signature with **"Use this signature"** and **"Draw new"** buttons instead of re-opening the full modal.
+
+**Implementation**:
+- **`/app/frontend/src/docflow/hooks/useSessionSignature.js`** (NEW) — custom hook with sessionStorage-backed cache; key = `docflow.sessionSig.v1.${token}::${email.toLowerCase()}`; slots for `signature` and `initials` independently; exposes `getSignature(type)`, `setSignature(type, dataUrl)`, `clearAll()`.
+- **`/app/frontend/src/docflow/components/SignatureReusePrompt.js`** (NEW) — lightweight popover with signature thumbnail, "Use this" + "Draw new" buttons, backdrop-close support.
+- **`PublicDocumentViewEnhanced.js`**, **`PackagePublicView.js`**, **`PackagePublicLinkView.js`** — integrated `useSessionSignature` + `<SignatureReusePrompt>`. `showSignatureModal` / `openSignatureModal` now route: if field already filled → full modal; else if cache exists for that type (signature/initials) → reuse prompt; else → full modal. On successful sign complete → `clearSessionSig()` fires to prevent cross-user leakage.
+
+**Edge cases handled**:
+- Cache isolated per signer (keyed by token+email)
+- Survives page refresh within same browser tab (sessionStorage)
+- Separate slots for signature vs initials
+- Drawing a new signature replaces the cached value
+- "Apply to all fields" flow untouched
+- Re-signing an already-signed field opens full modal (not the prompt)
+
+**Tests**: Testing agent iteration_3.json — 95% pass (8/9 test cases PASS, 1 code-reviewed as session clearing could not be reached through the UI due to other required fields but verified in source).
