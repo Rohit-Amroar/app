@@ -9,6 +9,8 @@ import {
 import { toast } from 'react-hot-toast';
 import InteractiveDocumentViewer from '../components/InteractiveDocumentViewer';
 import SignatureModal from '../components/SignatureModal';
+import SignatureReusePrompt from '../components/SignatureReusePrompt';
+import useSessionSignature from '../hooks/useSessionSignature';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || '';
 
@@ -62,6 +64,8 @@ const PackagePublicView = () => {
   const [isInitialsField, setIsInitialsField] = useState(false);
   const [isPackageVoided, setIsPackageVoided] = useState(false);
   const [packageVoidedMsg, setPackageVoidedMsg] = useState('');
+  // Reuse prompt state (shown when a cached signature exists for this session)
+  const [reusePrompt, setReusePrompt] = useState({ open: false, docId: null, fieldId: null, isInitials: false });
   const pollingRef = useRef(null);
 
   // Restore session from sessionStorage on mount
@@ -256,15 +260,57 @@ const PackagePublicView = () => {
   }, []);
 
   // Signature modal management
-  const openSignatureModal = useCallback((docId, fieldId, isInitials = false) => {
+  // Session signature cache — keyed per signer to prevent cross-user leakage.
+  const _sigSessionKey = (pkg?.active_recipient?.email || pkg?.active_recipient?.id)
+    ? `${token}::${(pkg.active_recipient.email || pkg.active_recipient.id).toLowerCase()}`
+    : null;
+  const { getSignature: getSessionSig, setSignature: setSessionSig, clearAll: clearSessionSig } = useSessionSignature(_sigSessionKey);
+
+  const openSignatureModalDirect = useCallback((docId, fieldId, isInitials = false) => {
     setCurrentSignDocId(docId);
     setCurrentSignFieldId(fieldId);
     setIsInitialsField(isInitials);
     setSignatureModalOpen(true);
   }, []);
 
+  const openSignatureModal = useCallback((docId, fieldId, isInitials = false) => {
+    // If the field already has a value or no cached signature exists, open the full modal.
+    const existing = (docFieldValues[docId] || {})[fieldId];
+    if (existing) {
+      openSignatureModalDirect(docId, fieldId, isInitials);
+      return;
+    }
+    const cached = getSessionSig(isInitials ? 'initials' : 'signature');
+    if (cached) {
+      setReusePrompt({ open: true, docId, fieldId, isInitials });
+      return;
+    }
+    openSignatureModalDirect(docId, fieldId, isInitials);
+  }, [docFieldValues, getSessionSig, openSignatureModalDirect]);
+
+  const handleReuseAccept = useCallback(() => {
+    const { docId, fieldId, isInitials } = reusePrompt;
+    const cached = getSessionSig(isInitials ? 'initials' : 'signature');
+    if (cached && docId && fieldId) {
+      setDocFieldValues(prev => ({
+        ...prev,
+        [docId]: { ...(prev[docId] || {}), [fieldId]: cached },
+      }));
+    }
+    setReusePrompt({ open: false, docId: null, fieldId: null, isInitials: false });
+  }, [reusePrompt, getSessionSig]);
+
+  const handleReuseDrawNew = useCallback(() => {
+    const { docId, fieldId, isInitials } = reusePrompt;
+    setReusePrompt({ open: false, docId: null, fieldId: null, isInitials: false });
+    openSignatureModalDirect(docId, fieldId, isInitials);
+  }, [reusePrompt, openSignatureModalDirect]);
+
   const handleSignatureSave = useCallback((fieldId, sigData, applyToFieldIds) => {
     if (!currentSignDocId) return;
+    // Cache the most recent signature/initials for reuse on subsequent fields.
+    setSessionSig(isInitialsField ? 'initials' : 'signature', sigData);
+
     if (applyToFieldIds && applyToFieldIds.length > 1) {
       setDocFieldValues(prev => {
         const docVals = { ...(prev[currentSignDocId] || {}) };
@@ -277,7 +323,7 @@ const PackagePublicView = () => {
         [currentSignDocId]: { ...(prev[currentSignDocId] || {}), [fieldId]: sigData },
       }));
     }
-  }, [currentSignDocId]);
+  }, [currentSignDocId, isInitialsField, setSessionSig]);
 
   // Check if all required signing fields are completed
   const allRequiredFieldsComplete = useMemo(() => {
@@ -414,6 +460,9 @@ const PackagePublicView = () => {
       setCompleted(true);
       setCompletedAction(data.action);
       toast.success(data.message || 'Package signed successfully');
+      // Session complete — clear cached signature so no other signer on the
+      // same device can accidentally reuse it.
+      clearSessionSig();
     } catch (e) {
       toast.error(e.message || 'Failed to sign package');
     } finally { setSubmitting(false); }
@@ -1017,6 +1066,16 @@ const PackagePublicView = () => {
             .filter(f => f.type === fieldType && !f.field_disabled)
             .map(f => f.id);
         })()}
+      />
+
+      {/* Signature reuse prompt — lightweight popover shown on subsequent signature fields */}
+      <SignatureReusePrompt
+        open={reusePrompt.open}
+        dataUrl={getSessionSig(reusePrompt.isInitials ? 'initials' : 'signature')}
+        type={reusePrompt.isInitials ? 'initials' : 'signature'}
+        onClose={() => setReusePrompt({ open: false, docId: null, fieldId: null, isInitials: false })}
+        onReuse={handleReuseAccept}
+        onDrawNew={handleReuseDrawNew}
       />
 
       {/* Reject Dialog */}

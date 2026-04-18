@@ -8,6 +8,8 @@ import {
 import { toast } from 'react-hot-toast';
 import InteractiveDocumentViewer from '../components/InteractiveDocumentViewer';
 import SignatureModal from '../components/SignatureModal';
+import SignatureReusePrompt from '../components/SignatureReusePrompt';
+import useSessionSignature from '../hooks/useSessionSignature';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || '';
 
@@ -45,6 +47,7 @@ const PackagePublicLinkView = () => {
   const [currentSignDocId, setCurrentSignDocId] = useState(null);
   const [isInitialsField, setIsInitialsField] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [reusePrompt, setReusePrompt] = useState({ open: false, docId: null, fieldId: null, isInitials: false });
 
   // Completed state
   const [completedResult, setCompletedResult] = useState(null);
@@ -218,20 +221,58 @@ const PackagePublicLinkView = () => {
     }));
   }, []);
 
-  const openSignatureModal = useCallback((docId, fieldId, isInitials = false) => {
+  const openSignatureModalDirect = useCallback((docId, fieldId, isInitials = false) => {
     setCurrentSignDocId(docId);
     setCurrentSignFieldId(fieldId);
     setIsInitialsField(isInitials);
     setSignatureModalOpen(true);
   }, []);
 
+  // Session signature cache — keyed per signer.
+  const _sigSessionKey = userEmail ? `${token}::${userEmail.toLowerCase()}` : null;
+  const { getSignature: getSessionSig, setSignature: setSessionSig, clearAll: clearSessionSig } = useSessionSignature(_sigSessionKey);
+
+  const openSignatureModal = useCallback((docId, fieldId, isInitials = false) => {
+    const existing = (docFieldValues[docId] || {})[fieldId];
+    if (existing) {
+      openSignatureModalDirect(docId, fieldId, isInitials);
+      return;
+    }
+    const cached = getSessionSig(isInitials ? 'initials' : 'signature');
+    if (cached) {
+      setReusePrompt({ open: true, docId, fieldId, isInitials });
+      return;
+    }
+    openSignatureModalDirect(docId, fieldId, isInitials);
+  }, [docFieldValues, getSessionSig, openSignatureModalDirect]);
+
+  const handleReuseAccept = useCallback(() => {
+    const { docId, fieldId, isInitials } = reusePrompt;
+    const cached = getSessionSig(isInitials ? 'initials' : 'signature');
+    if (cached && docId && fieldId) {
+      setDocFieldValues(prev => ({
+        ...prev,
+        [docId]: { ...(prev[docId] || {}), [fieldId]: cached },
+      }));
+    }
+    setReusePrompt({ open: false, docId: null, fieldId: null, isInitials: false });
+  }, [reusePrompt, getSessionSig]);
+
+  const handleReuseDrawNew = useCallback(() => {
+    const { docId, fieldId, isInitials } = reusePrompt;
+    setReusePrompt({ open: false, docId: null, fieldId: null, isInitials: false });
+    openSignatureModalDirect(docId, fieldId, isInitials);
+  }, [reusePrompt, openSignatureModalDirect]);
+
   const handleSignatureSave = useCallback((fieldId, sigData) => {
     if (!currentSignDocId) return;
+    // Cache for reuse across subsequent fields in this session
+    setSessionSig(isInitialsField ? 'initials' : 'signature', sigData);
     setDocFieldValues(prev => ({
       ...prev,
       [currentSignDocId]: { ...(prev[currentSignDocId] || {}), [fieldId]: sigData },
     }));
-  }, [currentSignDocId]);
+  }, [currentSignDocId, isInitialsField, setSessionSig]);
 
   // Check if all required fields are filled
   const allRequiredFieldsComplete = useMemo(() => {
@@ -288,6 +329,8 @@ const PackagePublicLinkView = () => {
       setCompletedResult(data);
       setFlowState('completed');
       toast.success('Submitted successfully!');
+      // Clear cached signatures on session completion
+      clearSessionSig();
     } catch (e) {
       toast.error(e.message || 'Submission failed');
     } finally {
@@ -746,6 +789,15 @@ const PackagePublicLinkView = () => {
           onSave={handleSignatureSave}
           fieldId={currentSignFieldId}
           isInitials={isInitialsField}
+        />
+
+        <SignatureReusePrompt
+          open={reusePrompt.open}
+          dataUrl={getSessionSig(reusePrompt.isInitials ? 'initials' : 'signature')}
+          type={reusePrompt.isInitials ? 'initials' : 'signature'}
+          onClose={() => setReusePrompt({ open: false, docId: null, fieldId: null, isInitials: false })}
+          onReuse={handleReuseAccept}
+          onDrawNew={handleReuseDrawNew}
         />
       </div>
     );

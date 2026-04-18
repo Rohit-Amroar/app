@@ -5,6 +5,8 @@ import { toast } from 'react-hot-toast';
 import { PDFDocument, rgb } from 'pdf-lib';
 import InteractiveDocumentViewer, { formatLocalMMDDYYYY, getRadioGroupName } from '../components/InteractiveDocumentViewer';
 import SignatureModal from '../components/SignatureModal';
+import SignatureReusePrompt from '../components/SignatureReusePrompt';
+import useSessionSignature from '../hooks/useSessionSignature';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || '';
 
@@ -26,6 +28,8 @@ const PublicDocumentViewEnhanced = () => {
   const [signatureModalOpen, setSignatureModalOpen] = useState(false);
   const [currentFieldId, setCurrentFieldId] = useState(null);
   const [isInitialsField, setIsInitialsField] = useState(false);
+  // Reuse prompt state (shows when a cached signature exists for this session)
+  const [reusePrompt, setReusePrompt] = useState({ open: false, fieldId: null, isInitials: false });
   const [roleAction, setRoleAction] = useState(null); // 'approving', 'rejecting', 'reviewing'
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -42,6 +46,11 @@ const PublicDocumentViewEnhanced = () => {
 
   const signingTypes = new Set(['signature', 'initials', 'date']);
   const templateRecipients = template?.recipients || [];
+
+  // Session signature cache — keyed by document token + signer email so
+  // different signers on the same device do NOT share cached signatures.
+  const sessionKey = formData.signer_email ? `${token}::${formData.signer_email.toLowerCase()}` : null;
+  const { getSignature, setSignature, clearAll: clearSessionSig } = useSessionSignature(sessionKey);
 
   // ── Load initial document or generator info ──
   useEffect(() => {
@@ -255,13 +264,46 @@ const PublicDocumentViewEnhanced = () => {
   };
 
   // ── Signature handling ──
-  const showSignatureModal = (fieldId, isInitials = false) => {
+  const openSignatureModalDirect = (fieldId, isInitials = false) => {
     setCurrentFieldId(fieldId);
     setIsInitialsField(isInitials);
     setSignatureModalOpen(true);
   };
 
+  const showSignatureModal = (fieldId, isInitials = false) => {
+    // If the field is already signed, just reopen the full modal (legacy behavior).
+    if (fieldValues[fieldId]) {
+      openSignatureModalDirect(fieldId, isInitials);
+      return;
+    }
+    // If a cached signature exists for this type → show reuse prompt first.
+    const cached = getSignature(isInitials ? 'initials' : 'signature');
+    if (cached) {
+      setReusePrompt({ open: true, fieldId, isInitials });
+      return;
+    }
+    openSignatureModalDirect(fieldId, isInitials);
+  };
+
+  const handleReuseAccept = () => {
+    const { fieldId, isInitials } = reusePrompt;
+    const cached = getSignature(isInitials ? 'initials' : 'signature');
+    if (cached && fieldId) {
+      setFieldValues(prev => ({ ...prev, [fieldId]: cached }));
+    }
+    setReusePrompt({ open: false, fieldId: null, isInitials: false });
+  };
+
+  const handleReuseDrawNew = () => {
+    const { fieldId, isInitials } = reusePrompt;
+    setReusePrompt({ open: false, fieldId: null, isInitials: false });
+    openSignatureModalDirect(fieldId, isInitials);
+  };
+
   const handleSignatureSave = (fieldId, signatureData, applyToFieldIds) => {
+    // Cache the most-recent signature/initials for reuse across subsequent fields.
+    setSignature(isInitialsField ? 'initials' : 'signature', signatureData);
+
     if (applyToFieldIds && applyToFieldIds.length > 1) {
       // Apply signature to all specified fields
       setFieldValues(prev => {
@@ -440,6 +482,9 @@ const PublicDocumentViewEnhanced = () => {
       toast.success('Document signed successfully!');
       await loadChildDocument(activeToken);
       setViewMode('signed');
+      // Session signing complete — clear cached signature so a subsequent
+      // signer on the same device cannot reuse it accidentally.
+      clearSessionSig();
     } catch (error) {
       console.error('Error signing document:', error);
       toast.error(error.message || 'Failed to sign document');
@@ -998,6 +1043,16 @@ const PublicDocumentViewEnhanced = () => {
             })
             .map(f => f.id);
         })()}
+      />
+
+      {/* Signature reuse prompt — lightweight popover shown on subsequent signature fields */}
+      <SignatureReusePrompt
+        open={reusePrompt.open}
+        dataUrl={getSignature(reusePrompt.isInitials ? 'initials' : 'signature')}
+        type={reusePrompt.isInitials ? 'initials' : 'signature'}
+        onClose={() => setReusePrompt({ open: false, fieldId: null, isInitials: false })}
+        onReuse={handleReuseAccept}
+        onDrawNew={handleReuseDrawNew}
       />
 
       {/* Rejection Reason Modal */}
