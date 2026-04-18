@@ -491,3 +491,17 @@
 - `index.css` — new `pulseActiveField` keyframes
 
 **Tests**: Testing agent iteration_4.json — **100% pass** on all 14 test cases including full consent flow, guided fill-in flow with auto-advance, and regression checks for Phase 46 signature reuse + Phase 45 field rendering.
+
+
+### Phase 47.1: Guided Fill-In Critical Bug Fixes (Apr 18)
+
+User reported: guided fill-in detected only 1 of 4 signature fields across an 18-page document; "Next" didn't advance; state transitions unclear.
+
+**Root cause fixes in `useGuidedFillIn.js`**:
+1. **Assigned-field detection** — hook now accepts `assignedFieldIds: string[]|null` (backend's `active_recipient.assigned_field_ids`). When present, treats it as canonical truth. Falls back to `recipientIds: string[]` matching (multiple identity keys: id, template_recipient_id, recipient_id, email).
+2. **Next-advance logic** — `goToNext` and auto-advance now find the next pending field AFTER the current `activeFieldId` in sorted order, not just `pendingFieldIds[0]`.
+3. **Start→Next transition** — new `started` state flag drives button visibility cleanly: `showStart = !started && pending>0`, `showNext = started && pending>0`.
+4. **Progress & badge polish** — new progress bar at bottom of header (`data-testid="guided-progress-bar"`), dynamic badge color (emerald on 100%, indigo otherwise), copy "`X of Y required completed — Z left`".
+5. **Click sync** — new `syncFromClick(id)` exposed (replaces raw `setActiveFieldId`), handles radio-group mapping.
+
+**Tests**: Testing agent iteration_5.json — **17/17 PASS** including regressions.
