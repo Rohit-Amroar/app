@@ -10,6 +10,7 @@ import { toast } from 'react-hot-toast';
 import InteractiveDocumentViewer from '../components/InteractiveDocumentViewer';
 import SignatureModal from '../components/SignatureModal';
 import SignatureReusePrompt from '../components/SignatureReusePrompt';
+import ConsentScreen, { hasAcceptedConsent } from '../components/ConsentScreen';
 import useSessionSignature from '../hooks/useSessionSignature';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || '';
@@ -682,8 +683,25 @@ const PackagePublicView = () => {
     : acknowledged;
 
   // ── Main Package View ──
+  // Consent gate — required BEFORE interacting with the package documents.
+  const pkgConsentKey = (pkg?.active_recipient?.email || pkg?.active_recipient?.id)
+    ? `pkg-${token}::${(pkg.active_recipient.email || pkg.active_recipient.id).toLowerCase()}`
+    : null;
+  const [pkgConsentAccepted, setPkgConsentAccepted] = useState(false);
+  useEffect(() => {
+    if (pkgConsentKey) setPkgConsentAccepted(hasAcceptedConsent(pkgConsentKey));
+  }, [pkgConsentKey]);
+  const pkgShouldShowConsent = !!pkgConsentKey && !pkgConsentAccepted && !isPackageVoided;
+
   return (
     <div className="min-h-screen bg-gray-50" data-testid="package-public-view">
+      <ConsentScreen
+        open={pkgShouldShowConsent}
+        sessionKey={pkgConsentKey}
+        documentName={package_name}
+        recipientName={pkg?.active_recipient?.name}
+        onContinue={() => setPkgConsentAccepted(true)}
+      />
       {/* Header */}
       <div className="bg-white border-b border-gray-200 px-4 py-5">
         <div className="max-w-3xl mx-auto">

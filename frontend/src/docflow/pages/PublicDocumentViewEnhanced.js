@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import { CheckCircle, FileText, Download, Eye, Loader2, Send, ArrowLeft, XCircle } from 'lucide-react';
+import { CheckCircle, FileText, Download, Eye, Loader2, Send, ArrowLeft, XCircle, Play, ChevronRight } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { PDFDocument, rgb } from 'pdf-lib';
 import InteractiveDocumentViewer, { formatLocalMMDDYYYY, getRadioGroupName } from '../components/InteractiveDocumentViewer';
 import SignatureModal from '../components/SignatureModal';
 import SignatureReusePrompt from '../components/SignatureReusePrompt';
+import ConsentScreen, { hasAcceptedConsent } from '../components/ConsentScreen';
 import useSessionSignature from '../hooks/useSessionSignature';
+import useGuidedFillIn from '../hooks/useGuidedFillIn';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || '';
 
@@ -51,6 +53,32 @@ const PublicDocumentViewEnhanced = () => {
   // different signers on the same device do NOT share cached signatures.
   const sessionKey = formData.signer_email ? `${token}::${formData.signer_email.toLowerCase()}` : null;
   const { getSignature, setSignature, clearAll: clearSessionSig } = useSessionSignature(sessionKey);
+
+  // Consent screen state — required BEFORE the document view for all roles.
+  const [consentAccepted, setConsentAccepted] = useState(false);
+  useEffect(() => {
+    // Hydrate acceptance state when the session key becomes known
+    if (sessionKey) setConsentAccepted(hasAcceptedConsent(sessionKey));
+  }, [sessionKey]);
+
+  // Guided fill-in: track conditional-logic hidden fields (emitted by viewer)
+  const [hiddenFieldIds, setHiddenFieldIds] = useState(new Set());
+  const _activeRecipient = docData?.active_recipient || {};
+  const _recipientId = _activeRecipient.id || _activeRecipient.template_recipient_id || null;
+  const {
+    activeFieldId,
+    pendingFieldIds,
+    allComplete: guidedAllComplete,
+    hasAnyRequired,
+    start: startGuided,
+    goToNext: goToNextField,
+    setActiveFieldId,
+  } = useGuidedFillIn({
+    fields: template?.field_placements || [],
+    fieldValues,
+    hiddenFieldIds,
+    recipientId: _recipientId,
+  });
 
   // ── Load initial document or generator info ──
   useEffect(() => {
@@ -675,8 +703,20 @@ const PublicDocumentViewEnhanced = () => {
   }
 
   // ── Document View ──
+  // Consent gate: shown once per signer session (only when verified)
+  const shouldShowConsent = isVerified && sessionKey && !consentAccepted &&
+    docData?.status !== 'completed' && docData?.status !== 'signed';
+
   return (
     <div className="min-h-screen bg-gray-50 py-8" data-testid="document-view">
+      {/* E-Sign Disclosure / Review and Continue */}
+      <ConsentScreen
+        open={shouldShowConsent}
+        sessionKey={sessionKey}
+        documentName={docData?.template_name}
+        recipientName={formData?.signer_name}
+        onContinue={() => setConsentAccepted(true)}
+      />
       <div className="max-w-7xl mx-auto px-4">
         {/* Header */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
@@ -730,6 +770,66 @@ const PublicDocumentViewEnhanced = () => {
           </div>
         )}
 
+        {/* Guided signing header — Start / Next / Finish bar (DocuSign-like) */}
+        {docData.status !== 'completed' && docData.status !== 'signed' && docData?.can_sign && isVerified && (() => {
+          const role = (docData?.active_recipient?.role_type || docData?.active_recipient?.role || 'SIGN').toUpperCase();
+          const isSigner = role === 'SIGN' || role === 'SIGNER';
+          const recipientDone = ['completed', 'signed', 'approved', 'reviewed', 'declined'].includes(docData?.active_recipient?.status);
+          if (!isSigner || recipientDone) return null;
+          const pendingCount = pendingFieldIds.length;
+          const canFinish = (guidedAllComplete || !hasAnyRequired) && signerConfirmed && !signing;
+          return (
+            <div className="sticky top-0 z-30 bg-white rounded-lg shadow-sm border border-gray-200 p-3 mb-4 flex items-center justify-between flex-wrap gap-3" data-testid="guided-signing-header">
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="inline-flex items-center justify-center h-6 min-w-6 px-2 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold" data-testid="guided-pending-count">
+                    {pendingCount}
+                  </span>
+                  <span className="text-gray-700 font-medium">
+                    {pendingCount === 0 ? 'All required fields completed' : `${pendingCount} required field${pendingCount === 1 ? '' : 's'} left`}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {hasAnyRequired && pendingCount > 0 && !activeFieldId && (
+                  <button
+                    onClick={startGuided}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm"
+                    data-testid="guided-start-btn"
+                  >
+                    <Play className="h-4 w-4" />
+                    Start
+                  </button>
+                )}
+                {hasAnyRequired && pendingCount > 0 && activeFieldId && (
+                  <button
+                    onClick={goToNextField}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm"
+                    data-testid="guided-next-btn"
+                  >
+                    Next field
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                )}
+                <button
+                  onClick={handleSign}
+                  disabled={!canSign() || signing || !signerConfirmed}
+                  className={`inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg transition-all shadow-sm ${
+                    canFinish && canSign()
+                      ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                      : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                  }`}
+                  data-testid="guided-finish-btn"
+                  title={!signerConfirmed ? 'Please confirm you have reviewed the document (left panel)' : undefined}
+                >
+                  <CheckCircle className="h-4 w-4" />
+                  {signing ? 'Signing...' : 'Finish'}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Panel - Signer Info (only for SIGN role) */}
           {docData.status !== 'completed' && docData.status !== 'signed' && (() => {
@@ -767,11 +867,15 @@ const PublicDocumentViewEnhanced = () => {
                     <button
                       onClick={handleSign}
                       disabled={!canSign() || signing || !isVerified || !signerConfirmed}
-                      className="w-full px-4 py-3 bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed font-semibold"
+                      className="hidden"
                       data-testid="complete-signing-btn"
+                      aria-hidden="true"
                     >
                       {signing ? 'Signing...' : 'Complete Signing'}
                     </button>
+                    <p className="text-[11px] text-gray-500 leading-snug pt-1">
+                      When all required fields are filled, click <strong className="text-indigo-600">Finish</strong> in the top bar to complete signing.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1012,6 +1116,9 @@ const PublicDocumentViewEnhanced = () => {
                     readOnly={!docData?.can_sign}
                     showSignatureModal={showSignatureModal}
                     externalFieldValues={fieldValues}
+                    activeFieldId={activeFieldId}
+                    onHiddenFieldsChange={setHiddenFieldIds}
+                    onFieldClick={(fid) => setActiveFieldId(fid)}
                   />
                 );
               })()}

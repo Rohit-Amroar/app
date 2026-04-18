@@ -25,7 +25,10 @@ const InteractiveDocumentViewer = ({
   onFieldsChange,
   readOnly = false,
   showSignatureModal,
-  externalFieldValues = {}  // Accept external field values (like signatures)
+  externalFieldValues = {},  // Accept external field values (like signatures)
+  activeFieldId = null,      // For guided fill-in: the field to highlight + scroll to
+  onHiddenFieldsChange,      // Callback: (Set<string>) => void — emitted when conditional-logic visibility changes
+  onFieldClick,              // Optional: (fieldId) => void — called when any interactive field is clicked (for guided sync)
 }) => {
   const [numPages, setNumPages] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -277,6 +280,36 @@ const InteractiveDocumentViewer = ({
 
     return hidden;
   }, [fields, fieldValues, externalFieldValues]);
+
+  // Emit hidden field IDs to parent so guided fill-in can skip them.
+  useEffect(() => {
+    if (onHiddenFieldsChange) onHiddenFieldsChange(hiddenFieldIds);
+  }, [hiddenFieldIds, onHiddenFieldsChange]);
+
+  // When the active required field changes, switch to the correct page
+  // (in page mode) and scroll the field into view.
+  const fieldsById = useMemo(() => {
+    const m = new Map();
+    (fields || []).forEach(f => m.set(f.id, f));
+    return m;
+  }, [fields]);
+
+  useEffect(() => {
+    if (!activeFieldId) return;
+    const f = fieldsById.get(activeFieldId);
+    if (!f) return;
+    if (viewMode === 'page' && f.page && f.page !== currentPage) {
+      setCurrentPage(f.page);
+    }
+    // Wait for DOM update before scrolling
+    const t = setTimeout(() => {
+      const el = document.querySelector(`[data-field-wrapper="${activeFieldId}"]`);
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 80);
+    return () => clearTimeout(t);
+  }, [activeFieldId, viewMode, currentPage, fieldsById]);
 
   const renderField = (field) => {
     const fieldValue = fieldValues[field.id] !== undefined ? fieldValues[field.id] : externalFieldValues[field.id];
@@ -593,22 +626,51 @@ const InteractiveDocumentViewer = ({
         {/* Overlay interactive fields for this page */}
         {pageFields
           .filter(field => !hiddenFieldIds.has(field.id))
-          .map((field) => (
-            <div
-              key={field.id}
-              className="absolute"
-              style={{
-                left: `${field.x}px`,
-                top: `${field.y}px`,
-                width: `${field.width}px`,
-                height: `${field.height}px`,
-                pointerEvents: 'auto',
-                zIndex: 10
-              }}
-            >
-              {renderField(field)}
-            </div>
-          ))}
+          .map((field) => {
+            const isActive = activeFieldId && (
+              activeFieldId === field.id ||
+              // For new-model radios, active can point at any sibling in the same group
+              (((field.type || field.field_type || '').toLowerCase() === 'radio') &&
+                getRadioGroupName(field) === getRadioGroupName((fieldsById.get(activeFieldId) || {})))
+            );
+            return (
+              <div
+                key={field.id}
+                data-field-wrapper={field.id}
+                className={`absolute ${isActive ? 'ring-2 ring-offset-2 ring-emerald-500 rounded' : ''}`}
+                style={{
+                  left: `${field.x}px`,
+                  top: `${field.y}px`,
+                  width: `${field.width}px`,
+                  height: `${field.height}px`,
+                  pointerEvents: 'auto',
+                  zIndex: isActive ? 20 : 10,
+                  animation: isActive ? 'pulseActiveField 1.6s ease-in-out infinite' : undefined,
+                }}
+                onClick={() => onFieldClick && onFieldClick(field.id)}
+              >
+                {renderField(field)}
+                {isActive && (
+                  <div
+                    className="absolute right-full top-1/2 -translate-y-1/2 mr-2 flex items-center gap-1 pointer-events-none whitespace-nowrap"
+                    data-testid="guided-fill-in-arrow"
+                  >
+                    <div className="bg-emerald-500 text-white px-3 py-1.5 rounded-l-full rounded-r shadow-lg text-xs font-semibold">
+                      Fill In
+                    </div>
+                    <div
+                      className="w-0 h-0"
+                      style={{
+                        borderTop: '8px solid transparent',
+                        borderBottom: '8px solid transparent',
+                        borderLeft: '10px solid #10b981',
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
       </div>
     );
   };
@@ -717,22 +779,50 @@ const InteractiveDocumentViewer = ({
               {/* Render interactive fields on current page */}
               {currentPageFields
                 .filter(field => !hiddenFieldIds.has(field.id))
-                .map((field) => (
-                  <div
-                    key={field.id}
-                    className="absolute"
-                    style={{
-                      left: `${field.x}px`,
-                      top: `${field.y}px`,
-                      width: `${field.width}px`,
-                      height: `${field.height}px`,
-                      pointerEvents: 'auto',
-                      zIndex: 10
-                    }}
-                  >
-                    {renderField(field)}
-                  </div>
-                ))}
+                .map((field) => {
+                  const isActive = activeFieldId && (
+                    activeFieldId === field.id ||
+                    (((field.type || field.field_type || '').toLowerCase() === 'radio') &&
+                      getRadioGroupName(field) === getRadioGroupName((fieldsById.get(activeFieldId) || {})))
+                  );
+                  return (
+                    <div
+                      key={field.id}
+                      data-field-wrapper={field.id}
+                      className={`absolute ${isActive ? 'ring-2 ring-offset-2 ring-emerald-500 rounded' : ''}`}
+                      style={{
+                        left: `${field.x}px`,
+                        top: `${field.y}px`,
+                        width: `${field.width}px`,
+                        height: `${field.height}px`,
+                        pointerEvents: 'auto',
+                        zIndex: isActive ? 20 : 10,
+                        animation: isActive ? 'pulseActiveField 1.6s ease-in-out infinite' : undefined,
+                      }}
+                      onClick={() => onFieldClick && onFieldClick(field.id)}
+                    >
+                      {renderField(field)}
+                      {isActive && (
+                        <div
+                          className="absolute right-full top-1/2 -translate-y-1/2 mr-2 flex items-center gap-1 pointer-events-none whitespace-nowrap"
+                          data-testid="guided-fill-in-arrow"
+                        >
+                          <div className="bg-emerald-500 text-white px-3 py-1.5 rounded-l-full rounded-r shadow-lg text-xs font-semibold">
+                            Fill In
+                          </div>
+                          <div
+                            className="w-0 h-0"
+                            style={{
+                              borderTop: '8px solid transparent',
+                              borderBottom: '8px solid transparent',
+                              borderLeft: '10px solid #10b981',
+                            }}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
             </div>
           </div>
         ) : (

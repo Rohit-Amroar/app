@@ -9,6 +9,7 @@ import { toast } from 'react-hot-toast';
 import InteractiveDocumentViewer from '../components/InteractiveDocumentViewer';
 import SignatureModal from '../components/SignatureModal';
 import SignatureReusePrompt from '../components/SignatureReusePrompt';
+import ConsentScreen, { hasAcceptedConsent } from '../components/ConsentScreen';
 import useSessionSignature from '../hooks/useSessionSignature';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || '';
@@ -594,9 +595,23 @@ const PackagePublicLinkView = () => {
   }
 
   // ── Signing Flow ──
+  // Consent gate for the package link signing flow
+  const _plConsentKey = userEmail ? `pkglink-${token}::${userEmail.toLowerCase()}` : null;
+  const [plConsentAccepted, setPlConsentAccepted] = useState(false);
+  useEffect(() => {
+    if (_plConsentKey) setPlConsentAccepted(hasAcceptedConsent(_plConsentKey));
+  }, [_plConsentKey]);
+
   if (flowState === 'signing') {
     return (
       <div className="min-h-screen bg-gray-50" data-testid="public-link-signing">
+        <ConsentScreen
+          open={!!_plConsentKey && !plConsentAccepted}
+          sessionKey={_plConsentKey}
+          documentName={pkg?.package_name}
+          recipientName={userName}
+          onContinue={() => setPlConsentAccepted(true)}
+        />
         {/* Header */}
         <div className="bg-white border-b border-gray-200 px-4 py-5">
           <div className="max-w-3xl mx-auto">
