@@ -418,3 +418,22 @@
 - Added `data-testid` attributes: `validation-panel`, `run-validation-btn`, `validation-score-card`, `validation-score-value`, `validation-passed-count`, `validation-total-count`, `validation-errors-section`, `validation-warnings-section`, `validation-passed-section`.
 
 **Tests**: `/app/backend/tests/test_validation_service.py` — 7 unit tests (all pass). Testing agent verified 15/15 backend tests + full frontend UI flow.
+
+
+### Phase 45: Signing-View Field Quality Overhaul (Apr 18)
+**Issues fixed (6 items reported by user)**:
+
+1. **Signature field always-visible background** — `InteractiveDocumentViewer.js` signature & initials cases now use `bg-indigo-50/70` on default state (was previously transparent; only visible on hover).
+2. **Checkbox DocuSign-style prominence** — wrapped checkbox in an amber-bordered label container with a visible 5x5 box that turns amber-500 filled with white check when checked; label text is always visible beside it.
+3. **Conditional logic reliability** — root cause was a **format mismatch**: the Visual Builder saves rules as `conditionalRules` on the SOURCE field (format A) but the signing view was only evaluating `conditionalLogic` on the TARGET field (format B). The `hiddenFieldIds` memo now bridges both formats: builds a target→rules map from both sources, evaluates source values (including proper radio-group value lookup), and applies show/hide semantics. Default for "show"-type rules is hidden-until-match (DocuSign-like).
+4. **Radio Group redesign (new model)** — each radio field is now ONE option with `{ groupName, optionLabel, optionValue }`. Multiple radio fields sharing the same `groupName` behave as a single-select group. Selecting one sets `fieldValues[groupName] = optionValue` and renders unchecked state for siblings. Full backward compat preserved for legacy templates with `radioOptions` array (includes a "Simplify to group model" convert button in the builder).
+5. **Date format** — standardized to `MM/DD/YYYY` across signing view, frontend PDF draw, and backend PDF overlay (`_draw_date_field` now parses multiple input formats and emits `%m/%d/%Y`).
+6. **Auto-fill date + read-only** — date fields are auto-populated with the signer's **local** today's date on mount via `formatLocalMMDDYYYY()`, rendered as a read-only `<div>` (no picker, no edit). Propagated via `onFieldsChange` so the signed PDF embeds the correct date.
+
+**Files changed**:
+- `/app/frontend/src/docflow/components/InteractiveDocumentViewer.js` (full rewrite — adds `formatLocalMMDDYYYY`, `getRadioGroupName`, dual-format conditional logic, new+legacy radio, auto-fill date, checkbox/signature styling)
+- `/app/frontend/src/docflow/components/MultiPageVisualBuilder.js` (new radio default model on drop; canvas preview for new vs legacy; properties panel with Group Name/Option Label/Option Value + "Duplicate in group" button; date read-only info panel; conditional logic editor for new-model radio)
+- `/app/frontend/src/docflow/pages/PublicDocumentViewEnhanced.js` (PDF draw — auto-fill date draws even when empty; radio drawing supports both models)
+- `/app/backend/modules/docflow/services/pdf_overlay_service_enhanced.py` (new `_draw_radio_field`; `_draw_checkbox_field` always draws box + label; `_draw_date_field` emits MM/DD/YYYY)
+
+**Tests**: Testing agent (iteration_2.json) — 100% success: 11/11 backend field tests pass, all frontend field types verified in signing view. Pytest file: `/app/backend/tests/test_docflow_fields.py`.
