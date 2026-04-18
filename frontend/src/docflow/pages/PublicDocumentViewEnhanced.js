@@ -64,20 +64,33 @@ const PublicDocumentViewEnhanced = () => {
   // Guided fill-in: track conditional-logic hidden fields (emitted by viewer)
   const [hiddenFieldIds, setHiddenFieldIds] = useState(new Set());
   const _activeRecipient = docData?.active_recipient || {};
-  const _recipientId = _activeRecipient.id || _activeRecipient.template_recipient_id || null;
+  const _recipientIds = [
+    _activeRecipient.id,
+    _activeRecipient.template_recipient_id,
+    _activeRecipient.recipient_id,
+    _activeRecipient.email,
+  ].filter(Boolean);
+  // Prefer the backend-provided list of field ids that belong to this signer.
+  const _assignedFieldIds = Array.isArray(_activeRecipient.assigned_field_ids) && _activeRecipient.assigned_field_ids.length > 0
+    ? _activeRecipient.assigned_field_ids
+    : null;
   const {
     activeFieldId,
     pendingFieldIds,
+    completedCount,
+    totalRequired,
     allComplete: guidedAllComplete,
     hasAnyRequired,
+    started: guidedStarted,
     start: startGuided,
     goToNext: goToNextField,
-    setActiveFieldId,
+    syncFromClick: syncGuidedFromClick,
   } = useGuidedFillIn({
     fields: template?.field_placements || [],
     fieldValues,
     hiddenFieldIds,
-    recipientId: _recipientId,
+    recipientIds: _recipientIds,
+    assignedFieldIds: _assignedFieldIds,
   });
 
   // ── Load initial document or generator info ──
@@ -776,56 +789,91 @@ const PublicDocumentViewEnhanced = () => {
           const isSigner = role === 'SIGN' || role === 'SIGNER';
           const recipientDone = ['completed', 'signed', 'approved', 'reviewed', 'declined'].includes(docData?.active_recipient?.status);
           if (!isSigner || recipientDone) return null;
+
           const pendingCount = pendingFieldIds.length;
-          const canFinish = (guidedAllComplete || !hasAnyRequired) && signerConfirmed && !signing;
+          const progressPct = totalRequired > 0 ? Math.round((completedCount / totalRequired) * 100) : 0;
+          const showStart = hasAnyRequired && !guidedStarted && pendingCount > 0;
+          const showNext = hasAnyRequired && guidedStarted && pendingCount > 0;
+          const canFinish = (guidedAllComplete || !hasAnyRequired) && signerConfirmed && !signing && canSign();
+
           return (
-            <div className="sticky top-0 z-30 bg-white rounded-lg shadow-sm border border-gray-200 p-3 mb-4 flex items-center justify-between flex-wrap gap-3" data-testid="guided-signing-header">
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2 text-sm">
-                  <span className="inline-flex items-center justify-center h-6 min-w-6 px-2 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold" data-testid="guided-pending-count">
-                    {pendingCount}
-                  </span>
-                  <span className="text-gray-700 font-medium">
-                    {pendingCount === 0 ? 'All required fields completed' : `${pendingCount} required field${pendingCount === 1 ? '' : 's'} left`}
-                  </span>
+            <div
+              className="sticky top-0 z-30 bg-white rounded-lg shadow-sm border border-gray-200 mb-4"
+              data-testid="guided-signing-header"
+            >
+              <div className="p-3 flex items-center justify-between flex-wrap gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2 text-sm">
+                    <span
+                      className={`inline-flex items-center justify-center h-6 min-w-6 px-2 rounded-full text-xs font-semibold ${
+                        (guidedAllComplete || !hasAnyRequired)
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-indigo-100 text-indigo-700'
+                      }`}
+                      data-testid="guided-pending-count"
+                    >
+                      {pendingCount}
+                    </span>
+                    <span className="text-gray-700 font-medium truncate">
+                      {!hasAnyRequired
+                        ? 'No required fields — click Finish to complete'
+                        : pendingCount === 0
+                          ? 'All required fields completed'
+                          : `${completedCount} of ${totalRequired} required completed — ${pendingCount} left`}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  {showStart && (
+                    <button
+                      onClick={startGuided}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm"
+                      data-testid="guided-start-btn"
+                    >
+                      <Play className="h-4 w-4" />
+                      Start
+                    </button>
+                  )}
+                  {showNext && (
+                    <button
+                      onClick={goToNextField}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm"
+                      data-testid="guided-next-btn"
+                    >
+                      Next
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  )}
+                  <button
+                    onClick={handleSign}
+                    disabled={!canFinish}
+                    className={`inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg transition-all shadow-sm ${
+                      canFinish
+                        ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                        : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                    }`}
+                    data-testid="guided-finish-btn"
+                    title={
+                      !canFinish && !signerConfirmed
+                        ? 'Please confirm you have reviewed the document (left panel)'
+                        : !canFinish && !guidedAllComplete
+                          ? 'Fill all required fields first'
+                          : undefined
+                    }
+                  >
+                    <CheckCircle className="h-4 w-4" />
+                    {signing ? 'Signing...' : 'Finish'}
+                  </button>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                {hasAnyRequired && pendingCount > 0 && !activeFieldId && (
-                  <button
-                    onClick={startGuided}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm"
-                    data-testid="guided-start-btn"
-                  >
-                    <Play className="h-4 w-4" />
-                    Start
-                  </button>
-                )}
-                {hasAnyRequired && pendingCount > 0 && activeFieldId && (
-                  <button
-                    onClick={goToNextField}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm"
-                    data-testid="guided-next-btn"
-                  >
-                    Next field
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                )}
-                <button
-                  onClick={handleSign}
-                  disabled={!canSign() || signing || !signerConfirmed}
-                  className={`inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg transition-all shadow-sm ${
-                    canFinish && canSign()
-                      ? 'bg-indigo-600 text-white hover:bg-indigo-700'
-                      : 'bg-gray-200 text-gray-400 cursor-not-allowed'
-                  }`}
-                  data-testid="guided-finish-btn"
-                  title={!signerConfirmed ? 'Please confirm you have reviewed the document (left panel)' : undefined}
-                >
-                  <CheckCircle className="h-4 w-4" />
-                  {signing ? 'Signing...' : 'Finish'}
-                </button>
-              </div>
+              {hasAnyRequired && (
+                <div className="h-1 w-full bg-gray-100 rounded-b-lg overflow-hidden" data-testid="guided-progress-bar">
+                  <div
+                    className={`h-full transition-all duration-300 ${progressPct === 100 ? 'bg-emerald-500' : 'bg-indigo-500'}`}
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+              )}
             </div>
           );
         })()}
@@ -1118,7 +1166,7 @@ const PublicDocumentViewEnhanced = () => {
                     externalFieldValues={fieldValues}
                     activeFieldId={activeFieldId}
                     onHiddenFieldsChange={setHiddenFieldIds}
-                    onFieldClick={(fid) => setActiveFieldId(fid)}
+                    onFieldClick={syncGuidedFromClick}
                   />
                 );
               })()}
