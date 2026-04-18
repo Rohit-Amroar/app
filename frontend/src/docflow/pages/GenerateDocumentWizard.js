@@ -19,7 +19,9 @@ const GenerateDocumentWizard = () => {
   const [searchParams] = useSearchParams();
   const templateId = searchParams.get('template');
 
-  const [loading, setLoading] = useState(false);
+  // Start in a loading state whenever we have a templateId to fetch so the
+  // UI doesn't flash a partial/default state before data arrives.
+  const [loading, setLoading] = useState(Boolean(templateId));
   const [template, setTemplate] = useState(null);
   const [generating, setGenerating] = useState(false);
   
