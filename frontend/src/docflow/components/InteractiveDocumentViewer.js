@@ -1,11 +1,23 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
-import { CheckCircle, Layers, ScrollText } from 'lucide-react';
+import { CheckCircle, Layers, ScrollText, Check } from 'lucide-react';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
 
 // Configure PDF.js worker
 pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
+
+// ─── Helpers ──────────────────────────────────────────────
+// Format a JS Date (local timezone) as MM/DD/YYYY
+const formatLocalMMDDYYYY = (date = new Date()) => {
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const yyyy = date.getFullYear();
+  return `${mm}/${dd}/${yyyy}`;
+};
+
+// Resolve a field's radio-group identity (new `groupName` model preferred, fallback to field.id)
+const getRadioGroupName = (field) => field.groupName || field.group_name || `__single_${field.id}`;
 
 const InteractiveDocumentViewer = ({
   pdfUrl,
@@ -36,6 +48,28 @@ const InteractiveDocumentViewer = ({
       setFieldValues(prev => ({ ...prev, ...externalFieldValues }));
     }
   }, [externalFieldValues]);
+
+  // ─── Auto-fill date fields with today's local date (MM/DD/YYYY) ───
+  // Date fields are read-only and always reflect the signer's local date at the
+  // moment they open the document. Runs once on mount and whenever fields arrive.
+  useEffect(() => {
+    if (!fields || fields.length === 0) return;
+    const today = formatLocalMMDDYYYY();
+    setFieldValues(prev => {
+      let changed = false;
+      const next = { ...prev };
+      fields.forEach(f => {
+        if ((f.type || f.field_type) === 'date' && !next[f.id]) {
+          next[f.id] = today;
+          changed = true;
+        }
+      });
+      if (!changed) return prev;
+      // Propagate upward so parent's signed-PDF embed gets the auto-filled date
+      if (onFieldsChange) onFieldsChange(next);
+      return next;
+    });
+  }, [fields, onFieldsChange]);
 
   const onDocumentLoadSuccess = ({ numPages }) => {
     setNumPages(numPages);
@@ -72,37 +106,185 @@ const InteractiveDocumentViewer = ({
     }
   };
 
-  // Evaluate conditional logic rules to determine which fields should be hidden
+  // Radio (new groupName model): selecting one sets the group's value
+  const handleRadioSelect = (field) => {
+    const group = getRadioGroupName(field);
+    const value = field.optionValue || field.option_value || field.id;
+    const newValues = { ...fieldValues, [group]: value, [field.id]: value };
+    setFieldValues(newValues);
+    if (onFieldsChange) onFieldsChange(newValues);
+  };
+
+  // ─── Conditional logic evaluator ───────────────────────────
+  // Supports TWO builder formats:
+  //
+  //  Format A — SOURCE-side rules (what MultiPageVisualBuilder saves):
+  //    sourceField.conditionalRules = [
+  //      { triggerValue, triggerCondition?, action: 'show'|'hide', targetFieldId }
+  //    ]
+  //
+  //  Format B — TARGET-side rules (legacy / external):
+  //    targetField.conditionalLogic = {
+  //      operator?: 'AND'|'OR', action, rules: [{ sourceFieldId, condition, value }]
+  //    }
+  //
+  // Evaluated against current fieldValues AND externalFieldValues on every render
+  // so show/hide reacts both on initial load and on every user change.
   const hiddenFieldIds = useMemo(() => {
+    const values = { ...externalFieldValues, ...fieldValues };
     const hidden = new Set();
-    fields.forEach(field => {
-      if (field.conditionalLogic && field.conditionalLogic.rules && field.conditionalLogic.rules.length > 0) {
-        const { rules, action } = field.conditionalLogic;
-        const allMatch = rules.every(rule => {
-          const sourceValue = fieldValues[rule.sourceFieldId] || '';
-          switch (rule.condition) {
-            case 'equals': return sourceValue === rule.value;
-            case 'not_equals': return sourceValue !== rule.value;
-            case 'contains': return sourceValue.includes(rule.value);
-            case 'not_empty': return sourceValue !== '';
-            case 'is_empty': return sourceValue === '';
-            default: return false;
-          }
-        });
-        if (action === 'show' && !allMatch) hidden.add(field.id);
-        if (action === 'hide' && allMatch) hidden.add(field.id);
+
+    const getSourceValue = (sourceFieldId) => {
+      const sourceField = fields.find(f => f.id === sourceFieldId);
+      if (!sourceField) return values[sourceFieldId];
+      const type = sourceField.type || sourceField.field_type;
+      if (type === 'radio') {
+        // New model: read via the group key. Legacy: read via field id.
+        const isNewModel = sourceField.groupName || sourceField.group_name || sourceField.optionValue || sourceField.option_value;
+        if (isNewModel) {
+          const group = getRadioGroupName(sourceField);
+          return values[group] ?? values[sourceFieldId] ?? '';
+        }
       }
+      return values[sourceFieldId];
+    };
+
+    // ─── Build target→rules map from both formats ───
+    const targetRules = new Map(); // Map<targetFieldId, Array<{sourceField, rule, action}>>
+
+    const push = (targetId, entry) => {
+      if (!targetRules.has(targetId)) targetRules.set(targetId, []);
+      targetRules.get(targetId).push(entry);
+    };
+
+    // Format A: conditionalRules on source fields
+    fields.forEach(sourceField => {
+      const rules = sourceField.conditionalRules || [];
+      rules.forEach(rule => {
+        if (!rule.targetFieldId) return;
+        push(rule.targetFieldId, { sourceField, rule, format: 'A' });
+      });
     });
+
+    // Format B: conditionalLogic on target fields
+    fields.forEach(targetField => {
+      const cl = targetField.conditionalLogic;
+      if (!cl || !Array.isArray(cl.rules) || cl.rules.length === 0) return;
+      cl.rules.forEach(rule => {
+        const sourceField = fields.find(f => f.id === rule.sourceFieldId);
+        push(targetField.id, {
+          sourceField: sourceField || { id: rule.sourceFieldId },
+          rule,
+          format: 'B',
+          operator: cl.operator,
+          defaultAction: cl.action
+        });
+      });
+    });
+
+    // ─── Evaluate per-target ───
+    const evaluateFormatA = ({ sourceField, rule }) => {
+      const srcValue = getSourceValue(sourceField.id);
+      const srcType = sourceField.type || sourceField.field_type;
+      const { triggerValue, triggerCondition } = rule;
+
+      if (srcType === 'checkbox') {
+        const isChecked = srcValue === true || srcValue === 'true';
+        return triggerValue === true || triggerValue === 'true' ? isChecked : !isChecked;
+      }
+      if (srcType === 'radio') {
+        // For new-model radios, srcValue is the group value, triggerValue is optionValue OR optionLabel
+        const isNewModel = sourceField.groupName || sourceField.optionValue;
+        if (isNewModel) {
+          return String(srcValue || '') === String(triggerValue || sourceField.optionValue || '');
+        }
+        return String(srcValue || '') === String(triggerValue || '');
+      }
+      if (['signature', 'initials'].includes(srcType)) {
+        const filled = Boolean(srcValue);
+        return triggerValue === 'filled' ? filled : !filled;
+      }
+      if (srcType === 'text') {
+        const strVal = String(srcValue || '');
+        switch (triggerCondition) {
+          case 'filled': return strVal !== '';
+          case 'empty': return strVal === '';
+          case 'equals': return strVal === String(triggerValue || '');
+          case 'contains': return strVal.includes(String(triggerValue || ''));
+          default: return strVal !== '';
+        }
+      }
+      if (srcType === 'date') {
+        const strVal = String(srcValue || '');
+        if (triggerCondition === 'empty') return strVal === '';
+        return strVal !== '';
+      }
+      return String(srcValue || '') === String(triggerValue || '');
+    };
+
+    const evaluateFormatB = ({ sourceField, rule }) => {
+      const sourceValue = getSourceValue(sourceField.id);
+      const targetValue = rule.value;
+      const strSource = sourceValue === undefined || sourceValue === null ? '' : String(sourceValue);
+      switch (rule.condition) {
+        case 'equals': return strSource === String(targetValue ?? '');
+        case 'not_equals': return strSource !== String(targetValue ?? '');
+        case 'contains': return strSource.includes(String(targetValue ?? ''));
+        case 'not_empty': return strSource !== '' && sourceValue !== false;
+        case 'is_empty': return strSource === '' || sourceValue === false || sourceValue === undefined;
+        case 'is_checked': return sourceValue === true || sourceValue === 'true';
+        case 'is_unchecked': return !(sourceValue === true || sourceValue === 'true');
+        default: return false;
+      }
+    };
+
+    targetRules.forEach((entries, targetId) => {
+      // Partition by format since Format A rules each specify their own action
+      // while Format B entries share an aggregate operator+action.
+      const formatA = entries.filter(e => e.format === 'A');
+      const formatB = entries.filter(e => e.format === 'B');
+
+      // Format A: each rule independently; rules are OR'd across multiple source rules.
+      // A field should hide if ANY active rule says hide AND no rule says show.
+      // Simpler semantics: last matching rule wins, default visible.
+      let shouldHide = false;
+      let shouldShow = null; // null = unspecified
+
+      formatA.forEach(entry => {
+        const matched = evaluateFormatA(entry);
+        if (!matched) return;
+        if (entry.rule.action === 'hide') shouldHide = true;
+        if (entry.rule.action === 'show') shouldShow = true;
+      });
+
+      // If there are "show" rules at all on this target, visibility defaults to hidden
+      // until at least one show rule matches (DocuSign-like behavior).
+      const hasShowRule = formatA.some(e => e.rule.action === 'show');
+      if (hasShowRule && shouldShow !== true) shouldHide = true;
+
+      // Format B: aggregate by operator/action
+      if (formatB.length > 0) {
+        const operator = (formatB[0].operator || 'AND').toUpperCase();
+        const action = formatB[0].defaultAction || 'show';
+        const results = formatB.map(evaluateFormatB);
+        const allMatch = operator === 'OR' ? results.some(Boolean) : results.every(Boolean);
+        if (action === 'show' && !allMatch) shouldHide = true;
+        if (action === 'hide' && allMatch) shouldHide = true;
+      }
+
+      if (shouldHide) hidden.add(targetId);
+    });
+
     return hidden;
-  }, [fields, fieldValues]);
+  }, [fields, fieldValues, externalFieldValues]);
 
   const renderField = (field) => {
-    const fieldValue = fieldValues[field.id] || externalFieldValues[field.id] || '';
+    const fieldValue = fieldValues[field.id] !== undefined ? fieldValues[field.id] : externalFieldValues[field.id];
     const isDisabled = readOnly || field.field_disabled;
     const disabledStyle = field.field_disabled ? 'opacity-60 cursor-not-allowed' : '';
     
     switch (field.type || field.field_type) {
-      case 'text':
+      case 'text': {
         const textStyle = {
           fontFamily: field.style?.fontFamily || undefined,
           fontSize: field.style?.fontSize ? `${field.style.fontSize}px` : undefined,
@@ -115,7 +297,7 @@ const InteractiveDocumentViewer = ({
         return (
           <input
             type="text"
-            value={fieldValue}
+            value={fieldValue || ''}
             onChange={(e) => !isDisabled && handleFieldChange(field.id, e.target.value)}
             placeholder={field.defaultValue || field.label || 'Enter text...'}
             disabled={isDisabled}
@@ -125,71 +307,179 @@ const InteractiveDocumentViewer = ({
             data-testid={`field-${field.id}`}
           />
         );
+      }
 
-      case 'date':
+      case 'date': {
+        // Auto-filled with today's LOCAL date in MM/DD/YYYY format. Read-only.
+        const displayValue = fieldValue || formatLocalMMDDYYYY();
         return (
-          <input
-            type="date"
-            value={fieldValue}
-            onChange={(e) => !isDisabled && handleFieldChange(field.id, e.target.value)}
-            disabled={isDisabled}
-            className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded focus:ring-2 focus:ring-green-400 focus:border-transparent ${disabledStyle}`}
-            title={field.field_disabled ? (field.field_hint || 'Assigned to another recipient') : ''}
+          <div
+            className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded flex items-center ${disabledStyle}`}
+            title="Automatically filled with today's date (read-only)"
             data-testid={`field-${field.id}`}
-          />
-        );
-
-      case 'checkbox':
-        return (
-          <div className={`flex items-center gap-2 w-full h-full px-2 ${disabledStyle}`} data-testid={`field-${field.id}`}>
-            <input
-              type="checkbox"
-              checked={fieldValue === true || fieldValue === 'true'}
-              onChange={(e) => !isDisabled && handleFieldChange(field.id, e.target.checked)}
-              disabled={isDisabled}
-              className="w-5 h-5 text-purple-600 rounded border-purple-400"
-            />
-            {field.label && <span className="text-xs text-gray-600">{field.label}</span>}
+          >
+            <Check className="h-3.5 w-3.5 text-green-600 mr-1.5 flex-shrink-0" />
+            <span className="text-gray-800 font-medium">{displayValue}</span>
           </div>
         );
+      }
 
-      case 'signature':
+      case 'checkbox': {
+        const checked = fieldValue === true || fieldValue === 'true';
+        const labelText = field.checkboxLabel || field.label || 'I agree';
+        return (
+          <label
+            className={`flex items-center gap-2 w-full h-full px-2 rounded border-2 transition-colors ${
+              checked
+                ? 'border-amber-500 bg-amber-50'
+                : 'border-amber-400 bg-amber-50/60'
+            } ${!isDisabled ? 'cursor-pointer hover:bg-amber-100' : ''} ${disabledStyle}`}
+            data-testid={`field-${field.id}`}
+          >
+            <span
+              className={`relative inline-flex items-center justify-center w-5 h-5 rounded border-2 flex-shrink-0 transition-colors ${
+                checked
+                  ? 'border-amber-600 bg-amber-500'
+                  : 'border-amber-500 bg-white'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(e) => !isDisabled && handleFieldChange(field.id, e.target.checked)}
+                disabled={isDisabled}
+                className="absolute inset-0 opacity-0 cursor-pointer"
+                aria-label={labelText}
+              />
+              {checked && <Check className="h-3.5 w-3.5 text-white stroke-[3]" />}
+            </span>
+            <span className="text-xs text-gray-800 font-medium truncate select-none">{labelText}</span>
+          </label>
+        );
+      }
+
+      case 'radio': {
+        // New model: field has { groupName, optionLabel, optionValue } — one option per field
+        // Legacy model: field has { radioOptions: ['A','B'], selectedOption } — multiple options in one field
+        const isLegacy = Array.isArray(field.radioOptions) && field.radioOptions.length > 0 && !field.optionValue && !field.option_value;
+
+        if (isLegacy) {
+          const options = field.radioOptions;
+          const selectedVal = fieldValue || field.selectedOption || '';
+          const isVertical = (field.radioLayout || 'vertical') === 'vertical';
+          return (
+            <div
+              className={`w-full h-full px-2 py-1 rounded border-2 border-pink-400 bg-pink-50 ${disabledStyle}`}
+              data-testid={`field-${field.id}`}
+            >
+              <div className={isVertical ? 'flex flex-col gap-1' : 'flex flex-wrap gap-3'}>
+                {options.map((opt, i) => (
+                  <label key={i} className={`flex items-center gap-1.5 text-xs text-gray-800 ${!isDisabled ? 'cursor-pointer' : ''}`}>
+                    <input
+                      type="radio"
+                      name={`radio-${field.id}`}
+                      checked={selectedVal === opt}
+                      onChange={() => !isDisabled && handleFieldChange(field.id, opt)}
+                      disabled={isDisabled}
+                      className="w-3.5 h-3.5 text-pink-600 accent-pink-600"
+                    />
+                    <span className="truncate">{opt}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        }
+
+        // ─── New groupName model ───
+        const group = getRadioGroupName(field);
+        const optionValue = field.optionValue || field.option_value || field.id;
+        const optionLabel = field.optionLabel || field.option_label || field.label || 'Option';
+        const groupValue = fieldValues[group] ?? externalFieldValues[group];
+        const checked = groupValue === optionValue;
+        return (
+          <label
+            className={`flex items-center gap-2 w-full h-full px-2 rounded border-2 transition-colors ${
+              checked
+                ? 'border-pink-500 bg-pink-50'
+                : 'border-pink-400 bg-pink-50/60'
+            } ${!isDisabled ? 'cursor-pointer hover:bg-pink-100' : ''} ${disabledStyle}`}
+            data-testid={`field-${field.id}`}
+          >
+            <span
+              className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 transition-colors ${
+                checked ? 'border-pink-600 bg-white' : 'border-pink-500 bg-white'
+              }`}
+            >
+              <input
+                type="radio"
+                name={`radio-group-${group}`}
+                checked={checked}
+                onChange={() => !isDisabled && handleRadioSelect(field)}
+                disabled={isDisabled}
+                className="absolute inset-0 opacity-0 cursor-pointer"
+                aria-label={optionLabel}
+              />
+              {checked && <span className="w-2.5 h-2.5 rounded-full bg-pink-600" />}
+            </span>
+            <span className="text-xs text-gray-800 font-medium truncate select-none">{optionLabel}</span>
+          </label>
+        );
+      }
+
+      case 'signature': {
+        const hasSignature = Boolean(fieldValue);
         return (
           <div 
             onClick={!isDisabled ? () => showSignatureModal && showSignatureModal(field.id, false) : null}
-            className={`w-full h-full border-2 ${field.field_disabled ? 'border-gray-300 bg-gray-50' : 'border-indigo-500'} rounded flex items-center justify-center ${!isDisabled ? 'cursor-pointer hover:bg-indigo-50' : ''} ${disabledStyle}`}
+            className={`w-full h-full border-2 rounded flex items-center justify-center transition-colors ${
+              field.field_disabled
+                ? 'border-gray-300 bg-gray-50'
+                : hasSignature
+                  ? 'border-indigo-500 bg-white'
+                  : 'border-indigo-500 bg-indigo-50/70 hover:bg-indigo-100'
+            } ${!isDisabled && !hasSignature ? 'cursor-pointer' : ''} ${disabledStyle}`}
             title={field.field_disabled ? (field.field_hint || 'Assigned to another recipient') : 'Click to sign'}
             data-testid={`field-${field.id}`}
           >
-            {fieldValue ? (
+            {hasSignature ? (
               <img src={fieldValue} alt="Signature" className="max-w-full max-h-full object-contain" />
             ) : (
-              <span className="text-xs text-gray-500">
+              <span className="text-xs font-medium text-indigo-700">
                 {field.field_disabled ? 'Other recipient' : 'Click to sign'}
               </span>
             )}
           </div>
         );
+      }
 
-      case 'initials':
+      case 'initials': {
+        const hasInitials = Boolean(fieldValue);
         return (
           <div 
             onClick={!isDisabled ? () => showSignatureModal && showSignatureModal(field.id, true) : null}
-            className={`w-full h-full border-2 ${field.field_disabled ? 'border-gray-300 bg-gray-50' : 'border-indigo-500'} rounded flex items-center justify-center ${!isDisabled ? 'cursor-pointer hover:bg-indigo-50' : ''} ${disabledStyle}`}
+            className={`w-full h-full border-2 rounded flex items-center justify-center transition-colors ${
+              field.field_disabled
+                ? 'border-gray-300 bg-gray-50'
+                : hasInitials
+                  ? 'border-indigo-500 bg-white'
+                  : 'border-indigo-500 bg-indigo-50/70 hover:bg-indigo-100'
+            } ${!isDisabled && !hasInitials ? 'cursor-pointer' : ''} ${disabledStyle}`}
             title={field.field_disabled ? (field.field_hint || 'Assigned to another recipient') : 'Click for initials'}
             data-testid={`field-${field.id}`}
           >
-            {fieldValue ? (
+            {hasInitials ? (
               <img src={fieldValue} alt="Initials" className="max-w-full max-h-full object-contain" />
             ) : (
-              <span className="text-xs text-gray-500">
+              <span className="text-xs font-medium text-indigo-700">
                 {field.field_disabled ? 'Other recipient' : 'Click for initials'}
               </span>
             )}
           </div>
         );
+      }
 
-      case 'merge':
+      case 'merge': {
         const mergeObj = field.merge_object || field.mergeObject || '';
         const mergeField = field.merge_field || field.mergeField || '';
         const fullKey = `${mergeObj}.${mergeField}`;
@@ -242,6 +532,7 @@ const InteractiveDocumentViewer = ({
             {displayValue || field.mergePattern}
           </div>
         );
+      }
 
       case 'label':
         return (
@@ -469,4 +760,5 @@ const InteractiveDocumentViewer = ({
   );
 };
 
+export { formatLocalMMDDYYYY, getRadioGroupName };
 export default InteractiveDocumentViewer;

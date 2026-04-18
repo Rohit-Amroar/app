@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { CheckCircle, FileText, Download, Eye, Loader2, Send, ArrowLeft, XCircle } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { PDFDocument, rgb } from 'pdf-lib';
-import InteractiveDocumentViewer from '../components/InteractiveDocumentViewer';
+import InteractiveDocumentViewer, { formatLocalMMDDYYYY, getRadioGroupName } from '../components/InteractiveDocumentViewer';
 import SignatureModal from '../components/SignatureModal';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || '';
@@ -347,11 +347,13 @@ const PublicDocumentViewEnhanced = () => {
               if (image) page.drawImage(image, { x, y, width: ptWidth, height: ptHeight });
             } catch (error) { console.error('Error embedding initials:', error); }
           }
-        } else if ((field.type === 'text' || field.type === 'date') && fieldValue) {
+        } else if ((field.type === 'text' || field.type === 'date') && (fieldValue || field.type === 'date')) {
+          // Date fields are auto-filled at signing time with local MM/DD/YYYY (never empty)
+          const drawValue = field.type === 'date' ? (fieldValue || formatLocalMMDDYYYY()) : fieldValue;
           const fSize = (parseInt(field.style?.fontSize || '10') || 10) * scale;
           const pad = 5 * scale;
           const xOff = field.style?.textAlign === 'center' ? ptWidth / 2 : field.style?.textAlign === 'right' ? ptWidth - pad : pad;
-          page.drawText(fieldValue.toString(), { x: x + xOff, y: y + (ptHeight / 2) - (fSize * 0.35), size: fSize, color: rgb(0, 0, 0) });
+          page.drawText(drawValue.toString(), { x: x + xOff, y: y + (ptHeight / 2) - (fSize * 0.35), size: fSize, color: rgb(0, 0, 0) });
         } else if (field.type === 'checkbox') {
           const boxSize = Math.min(14 * scale, ptHeight - 4 * scale);
           const boxX = x + 2 * scale;
@@ -365,20 +367,48 @@ const PublicDocumentViewEnhanced = () => {
             page.drawText(field.checkboxLabel, { x: boxX + boxSize + 4 * scale, y: boxY + (boxSize / 2) - 3 * scale, size: 9 * scale, color: rgb(0, 0, 0) });
           }
         } else if (field.type === 'radio') {
-          const options = field.radioOptions || ['Option 1', 'Option 2'];
-          const selectedVal = fieldValue || field.selectedOption || '';
-          const isVertical = (field.radioLayout || 'vertical') === 'vertical';
-          const optSize = 8 * scale;
-          let optX = x + 2 * scale;
-          let optY = y + ptHeight - 10 * scale;
-          options.forEach((opt) => {
-            page.drawCircle({ x: optX + optSize / 2, y: optY - optSize / 2, size: optSize / 2, borderColor: rgb(0, 0, 0), borderWidth: 1 });
-            if (selectedVal === opt) {
-              page.drawCircle({ x: optX + optSize / 2, y: optY - optSize / 2, size: optSize / 2 - 2 * scale, color: rgb(0, 0, 0) });
+          // Support both models:
+          //   Legacy: { radioOptions: ['A','B'], fieldValue = 'A' }  → draw all options + filled circle next to selected
+          //   New:    { groupName, optionValue, optionLabel }        → draw ONE circle; filled if group value === optionValue
+          const isLegacy = Array.isArray(field.radioOptions) && field.radioOptions.length > 0 && !field.optionValue && !field.option_value;
+          if (isLegacy) {
+            const options = field.radioOptions;
+            const selectedVal = fieldValue || field.selectedOption || '';
+            const isVertical = (field.radioLayout || 'vertical') === 'vertical';
+            const optSize = 8 * scale;
+            let optX = x + 2 * scale;
+            let optY = y + ptHeight - 10 * scale;
+            options.forEach((opt) => {
+              page.drawCircle({ x: optX + optSize / 2, y: optY - optSize / 2, size: optSize / 2, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+              if (selectedVal === opt) {
+                page.drawCircle({ x: optX + optSize / 2, y: optY - optSize / 2, size: optSize / 2 - 2 * scale, color: rgb(0, 0, 0) });
+              }
+              page.drawText(opt, { x: optX + optSize + 3 * scale, y: optY - optSize / 2 - 3 * scale, size: 8 * scale, color: rgb(0, 0, 0) });
+              if (isVertical) optY -= 14 * scale; else optX += 70 * scale;
+            });
+          } else {
+            const group = getRadioGroupName(field);
+            const optionValue = field.optionValue || field.option_value || field.id;
+            const optionLabel = field.optionLabel || field.option_label || field.label || 'Option';
+            const groupVal = fieldValues[group];
+            const checked = groupVal === optionValue;
+            const optSize = Math.min(12 * scale, ptHeight - 4 * scale);
+            const optX = x + 2 * scale;
+            const optY = y + (ptHeight - optSize) / 2;
+            // Outer circle
+            page.drawCircle({ x: optX + optSize / 2, y: optY + optSize / 2, size: optSize / 2, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+            if (checked) {
+              // Inner filled dot
+              page.drawCircle({ x: optX + optSize / 2, y: optY + optSize / 2, size: optSize / 2 - 2.5 * scale, color: rgb(0, 0, 0) });
             }
-            page.drawText(opt, { x: optX + optSize + 3 * scale, y: optY - optSize / 2 - 3 * scale, size: 8 * scale, color: rgb(0, 0, 0) });
-            if (isVertical) optY -= 14 * scale; else optX += 70 * scale;
-          });
+            // Label to the right of the circle
+            page.drawText(optionLabel, {
+              x: optX + optSize + 4 * scale,
+              y: optY + (optSize / 2) - 3 * scale,
+              size: 9 * scale,
+              color: rgb(0, 0, 0)
+            });
+          }
         } else if (field.type === 'merge') {
           const mergeObj = field.merge_object || field.mergeObject || '';
           const mField = field.merge_field || field.mergeField || '';

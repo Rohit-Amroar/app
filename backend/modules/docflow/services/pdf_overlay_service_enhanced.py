@@ -130,7 +130,9 @@ class PDFOverlayService:
                 elif field_type == 'date':
                     self._draw_date_field(c, x, y_pdf, width, height, field_id, field_values)
                 elif field_type == 'checkbox':
-                    self._draw_checkbox_field(c, x, y_pdf, width, height, field_id, field_values)
+                    self._draw_checkbox_field(c, x, y_pdf, width, height, field_id, field_values, field)
+                elif field_type == 'radio':
+                    self._draw_radio_field(c, x, y_pdf, width, height, field, field_values)
                 elif field_type == 'initials':
                     self._draw_initials_field(c, x, y_pdf, width, height, field_id, field_values)
                 elif field_type == 'merge':
@@ -296,7 +298,7 @@ class PDFOverlayService:
     
     def _draw_date_field(self, c: canvas.Canvas, x: float, y: float, width: float,
                         height: float, field_id: str, field_values: Dict[str, Any]):
-        """Draw date field value on PDF"""
+        """Draw date field value on PDF (MM/DD/YYYY)"""
         if not field_values or field_id not in field_values:
             return
         
@@ -305,19 +307,25 @@ class PDFOverlayService:
             return
         
         try:
-            # Format date if needed
+            # Normalise to MM/DD/YYYY regardless of input shape.
             from datetime import datetime
-            try:
-                dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
-                value = dt.strftime('%Y-%m-%d')
-            except Exception:
-                pass
-            
-            # Set font
+            parsed = None
+            for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%Y-%m-%dT%H:%M:%S"):
+                try:
+                    parsed = datetime.strptime(value[:len(fmt)+4] if fmt == "%Y-%m-%dT%H:%M:%S" else value[:len(fmt)], fmt)
+                    break
+                except Exception:
+                    continue
+            if parsed is None:
+                try:
+                    parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                except Exception:
+                    parsed = None
+            if parsed is not None:
+                value = parsed.strftime('%m/%d/%Y')
+
             c.setFont("Helvetica", 10)
             c.setFillColorRGB(0, 0, 0)
-            
-            # Draw date
             text_y = y + (height / 2) - 3
             c.drawString(x + 5, text_y, value)
             
@@ -326,32 +334,94 @@ class PDFOverlayService:
             logger.error(f"Error drawing date field: {e}")
     
     def _draw_checkbox_field(self, c: canvas.Canvas, x: float, y: float, width: float,
-                            height: float, field_id: str, field_values: Dict[str, Any]):
-        """Draw checkbox on PDF"""
-        if not field_values or field_id not in field_values:
-            return
-        
-        is_checked = field_values[field_id] in [True, 'true', '1', 'yes', 'checked']
-        
-        if is_checked:
-            try:
-                # Draw checkbox border
-                c.setStrokeColorRGB(0, 0, 0)
-                c.setLineWidth(1)
-                box_size = min(width, height) - 4
-                box_x = x + 2
-                box_y = y + 2
-                c.rect(box_x, box_y, box_size, box_size)
-                
-                # Draw checkmark
+                            height: float, field_id: str, field_values: Dict[str, Any],
+                            field: Optional[Dict[str, Any]] = None):
+        """Draw checkbox (box always visible; check mark only when checked) + optional label."""
+        field = field or {}
+        is_checked = (field_values or {}).get(field_id) in [True, 'true', '1', 'yes', 'checked']
+        label_text = field.get('checkboxLabel') or field.get('label') or ''
+
+        try:
+            box_size = min(height - 4, 14)
+            box_x = x + 2
+            box_y = y + (height - box_size) / 2
+
+            # Always draw the box outline (visibility)
+            c.setStrokeColorRGB(0, 0, 0)
+            c.setLineWidth(1.2)
+            c.rect(box_x, box_y, box_size, box_size)
+
+            if is_checked:
                 c.setStrokeColorRGB(0, 0, 0)
                 c.setLineWidth(2)
                 c.line(box_x + 3, box_y + box_size/2, box_x + box_size/2, box_y + 3)
                 c.line(box_x + box_size/2, box_y + 3, box_x + box_size - 3, box_y + box_size - 3)
-                
-                logger.info(f"Drew checkbox at ({x}, {y})")
-            except Exception as e:
-                logger.error(f"Error drawing checkbox: {e}")
+
+            if label_text:
+                c.setFillColorRGB(0, 0, 0)
+                c.setFont("Helvetica", 9)
+                c.drawString(box_x + box_size + 4, box_y + (box_size / 2) - 3, str(label_text))
+
+            logger.info(f"Drew checkbox (checked={is_checked}) at ({x}, {y})")
+        except Exception as e:
+            logger.error(f"Error drawing checkbox: {e}")
+
+    def _draw_radio_field(self, c: canvas.Canvas, x: float, y: float, width: float,
+                         height: float, field: Dict[str, Any],
+                         field_values: Dict[str, Any]):
+        """
+        Draw radio field. Supports TWO models:
+          1) NEW single-option-per-field: { groupName, optionValue, optionLabel }
+             — draws ONE circle; filled when field_values[groupName] == optionValue.
+          2) LEGACY multi-option: { radioOptions: [...], selectedOption } — draws all options.
+        """
+        try:
+            field_id = field.get('id') or field.get('name', '')
+            options_legacy = field.get('radioOptions') or []
+            option_value_new = field.get('optionValue') or field.get('option_value')
+            is_legacy = bool(options_legacy) and not option_value_new
+
+            c.setStrokeColorRGB(0, 0, 0)
+            c.setFillColorRGB(0, 0, 0)
+            c.setLineWidth(1)
+
+            if is_legacy:
+                selected = str((field_values or {}).get(field_id) or field.get('selectedOption') or '')
+                is_vertical = (field.get('radioLayout') or 'vertical') == 'vertical'
+                size = 8
+                opt_x = x + 2
+                opt_y = y + height - 10
+                c.setFont("Helvetica", 8)
+                for opt in options_legacy:
+                    cx = opt_x + size / 2
+                    cy = opt_y - size / 2
+                    c.circle(cx, cy, size / 2, stroke=1, fill=0)
+                    if selected == str(opt):
+                        c.circle(cx, cy, (size / 2) - 2, stroke=0, fill=1)
+                    c.drawString(opt_x + size + 3, opt_y - size / 2 - 3, str(opt))
+                    if is_vertical:
+                        opt_y -= 14
+                    else:
+                        opt_x += 70
+            else:
+                group = field.get('groupName') or field.get('group_name') or f'__single_{field_id}'
+                option_value = option_value_new or field_id
+                option_label = field.get('optionLabel') or field.get('option_label') or field.get('label') or 'Option'
+                group_val = (field_values or {}).get(group)
+                checked = str(group_val) == str(option_value)
+
+                size = min(height - 4, 12)
+                cx = x + 2 + size / 2
+                cy = y + height / 2
+                c.circle(cx, cy, size / 2, stroke=1, fill=0)
+                if checked:
+                    c.circle(cx, cy, (size / 2) - 2.5, stroke=0, fill=1)
+                c.setFont("Helvetica", 9)
+                c.drawString(x + 2 + size + 4, cy - 3, str(option_label))
+
+            logger.info(f"Drew radio field ({'legacy' if is_legacy else 'group'}) at ({x}, {y})")
+        except Exception as e:
+            logger.error(f"Error drawing radio field: {e}")
     
     def _draw_initials_field(self, c: canvas.Canvas, x: float, y: float, width: float,
                             height: float, field_id: str, field_values: Dict[str, Any]):

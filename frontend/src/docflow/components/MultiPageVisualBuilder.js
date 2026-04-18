@@ -366,9 +366,15 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
       ...(draggingFromPalette.id === 'text' && { fieldSubType: 'single-line', defaultValue: '', characterLimit: 100 }),
       ...(draggingFromPalette.id === 'checkbox' && { checkboxLabel: 'Check to agree', checked: false }),
       ...(draggingFromPalette.id === 'radio' && {
-        radioOptions: ['Option 1', 'Option 2', 'Option 3'],
-        selectedOption: '',
-        radioLayout: 'vertical'
+        // New single-option-per-field model. Multiple radio fields sharing
+        // the same `groupName` behave as a single-select group. Users drag
+        // multiple radio fields onto the canvas and place them anywhere.
+        groupName: `group_${Date.now()}`,
+        optionLabel: 'Option 1',
+        optionValue: 'option_1',
+        // Default dimensions for a single-option radio button
+        width: 140,
+        height: 30
       })
     };
 
@@ -1020,16 +1026,24 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                         <span className="truncate text-xs" style={{ color: config.color }}>{field.checkboxLabel || 'Checkbox'}</span>
                       </div>
                     ) : field.type === 'radio' ? (
-                      <div className={`w-full px-1 ${(field.radioLayout || 'vertical') === 'vertical' ? 'space-y-0.5' : 'flex gap-2 flex-wrap items-center'}`}>
-                        {(field.radioOptions || ['Option 1', 'Option 2']).map((opt, i) => (
-                          <div key={i} className="flex items-center gap-1">
-                            <div className="w-2.5 h-2.5 rounded-full border-2 flex items-center justify-center flex-shrink-0" style={{ borderColor: config.color }}>
-                              {field.selectedOption === opt && <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: config.color }} />}
+                      // Support both: NEW single-option model + LEGACY radioOptions array
+                      Array.isArray(field.radioOptions) && !field.optionValue && !field.option_value ? (
+                        <div className={`w-full px-1 ${(field.radioLayout || 'vertical') === 'vertical' ? 'space-y-0.5' : 'flex gap-2 flex-wrap items-center'}`}>
+                          {(field.radioOptions || ['Option 1', 'Option 2']).map((opt, i) => (
+                            <div key={i} className="flex items-center gap-1">
+                              <div className="w-2.5 h-2.5 rounded-full border-2 flex items-center justify-center flex-shrink-0" style={{ borderColor: config.color }}>
+                                {field.selectedOption === opt && <div className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: config.color }} />}
+                              </div>
+                              <span className="text-[10px] truncate" style={{ color: config.color }}>{opt}</span>
                             </div>
-                            <span className="text-[10px] truncate" style={{ color: config.color }}>{opt}</span>
-                          </div>
-                        ))}
-                      </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5 w-full px-1">
+                          <div className="w-3.5 h-3.5 rounded-full border-2 flex-shrink-0" style={{ borderColor: config.color }} />
+                          <span className="truncate text-xs" style={{ color: config.color }}>{field.optionLabel || field.option_label || 'Option'}</span>
+                        </div>
+                      )
                     ) : (
                       <div
                         className="truncate text-xs font-medium w-full px-1"
@@ -1461,16 +1475,26 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                 </>
               )}
 
-              {/* Default Value */}
-              {['text', 'date'].includes(selectedField.type) && (
+              {/* Default Value — only for text (date is auto-filled) */}
+              {selectedField.type === 'text' && (
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Default Value</label>
                   <input
-                    type={selectedField.type === 'date' ? 'date' : 'text'}
+                    type="text"
                     value={selectedField.defaultValue || ''}
                     onChange={(e) => updateFieldProperty(selectedField.id, 'defaultValue', e.target.value)}
                     className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500"
                   />
+                </div>
+              )}
+
+              {/* Date auto-fill info */}
+              {selectedField.type === 'date' && (
+                <div className="p-2.5 bg-green-50 border border-green-200 rounded-md">
+                  <p className="text-[11px] font-medium text-green-900">Auto-filled on signing</p>
+                  <p className="mt-0.5 text-[10px] text-green-800 leading-snug">
+                    This field is automatically populated with the signer's local date in <strong>MM/DD/YYYY</strong> format the moment they open the document. It is read-only and cannot be edited by the signer.
+                  </p>
                 </div>
               )}
 
@@ -1500,71 +1524,158 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
 
               {/* Radio Group Config */}
               {selectedField.type === 'radio' && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Radio Options</label>
-                  <div className="space-y-1.5">
-                    {(selectedField.radioOptions || ['Option 1', 'Option 2']).map((opt, idx) => (
-                      <div key={idx} className="flex items-center gap-1.5">
-                        <input
-                          type="radio"
-                          name={`radio-preview-${selectedField.id}`}
-                          checked={selectedField.selectedOption === opt}
-                          onChange={() => updateFieldProperty(selectedField.id, 'selectedOption', opt)}
-                          className="w-3 h-3 text-indigo-600"
-                        />
-                        <input
-                          type="text"
-                          value={opt}
-                          onChange={(e) => {
-                            const newOptions = [...(selectedField.radioOptions || [])];
-                            newOptions[idx] = e.target.value;
-                            updateFieldProperty(selectedField.id, 'radioOptions', newOptions);
-                          }}
-                          className="flex-1 px-2 py-1 text-xs border border-gray-200 rounded focus:ring-1 focus:ring-indigo-500"
-                        />
-                        {(selectedField.radioOptions || []).length > 2 && (
-                          <button
-                            onClick={() => {
-                              const newOptions = (selectedField.radioOptions || []).filter((_, i) => i !== idx);
+                Array.isArray(selectedField.radioOptions) && !selectedField.optionValue && !selectedField.option_value ? (
+                  // ═══ Legacy multi-option radio (backward-compat editor) ═══
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-medium text-gray-700">Radio Options (legacy)</label>
+                      <button
+                        onClick={() => {
+                          // Convert legacy → NEW groupName model. Creates one field per option.
+                          const group = `group_${Date.now()}`;
+                          updateFieldProperty(selectedField.id, 'radioOptions', undefined);
+                          updateFieldProperty(selectedField.id, 'selectedOption', undefined);
+                          updateFieldProperty(selectedField.id, 'radioLayout', undefined);
+                          updateFieldProperty(selectedField.id, 'groupName', group);
+                          updateFieldProperty(selectedField.id, 'optionLabel', (selectedField.radioOptions || ['Option 1'])[0]);
+                          updateFieldProperty(selectedField.id, 'optionValue', (selectedField.radioOptions || ['option_1'])[0].toLowerCase().replace(/\s+/g, '_'));
+                        }}
+                        className="text-[10px] text-indigo-600 hover:text-indigo-700 font-medium"
+                      >
+                        Simplify to group model
+                      </button>
+                    </div>
+                    <div className="space-y-1.5">
+                      {(selectedField.radioOptions || ['Option 1', 'Option 2']).map((opt, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <input
+                            type="radio"
+                            name={`radio-preview-${selectedField.id}`}
+                            checked={selectedField.selectedOption === opt}
+                            onChange={() => updateFieldProperty(selectedField.id, 'selectedOption', opt)}
+                            className="w-3 h-3 text-indigo-600"
+                          />
+                          <input
+                            type="text"
+                            value={opt}
+                            onChange={(e) => {
+                              const newOptions = [...(selectedField.radioOptions || [])];
+                              newOptions[idx] = e.target.value;
                               updateFieldProperty(selectedField.id, 'radioOptions', newOptions);
                             }}
-                            className="text-gray-400 hover:text-red-500 p-0.5"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    data-testid="add-radio-option-btn"
-                    onClick={() => {
-                      const newOptions = [...(selectedField.radioOptions || []), `Option ${(selectedField.radioOptions || []).length + 1}`];
-                      updateFieldProperty(selectedField.id, 'radioOptions', newOptions);
-                    }}
-                    className="mt-2 text-xs text-indigo-600 hover:text-indigo-700 font-medium"
-                  >
-                    + Add Option
-                  </button>
-                  <div className="mt-2">
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Layout</label>
-                    <div className="flex gap-1">
-                      {['vertical', 'horizontal'].map(layout => (
-                        <button
-                          key={layout}
-                          onClick={() => updateFieldProperty(selectedField.id, 'radioLayout', layout)}
-                          className={`flex-1 px-2 py-1 text-xs font-medium rounded-md transition-colors capitalize ${
-                            (selectedField.radioLayout || 'vertical') === layout
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                          }`}
-                        >
-                          {layout}
-                        </button>
+                            className="flex-1 px-2 py-1 text-xs border border-gray-200 rounded focus:ring-1 focus:ring-indigo-500"
+                          />
+                          {(selectedField.radioOptions || []).length > 2 && (
+                            <button
+                              onClick={() => {
+                                const newOptions = (selectedField.radioOptions || []).filter((_, i) => i !== idx);
+                                updateFieldProperty(selectedField.id, 'radioOptions', newOptions);
+                              }}
+                              className="text-gray-400 hover:text-red-500 p-0.5"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
                       ))}
                     </div>
+                    <button
+                      data-testid="add-radio-option-btn"
+                      onClick={() => {
+                        const newOptions = [...(selectedField.radioOptions || []), `Option ${(selectedField.radioOptions || []).length + 1}`];
+                        updateFieldProperty(selectedField.id, 'radioOptions', newOptions);
+                      }}
+                      className="mt-2 text-xs text-indigo-600 hover:text-indigo-700 font-medium"
+                    >
+                      + Add Option
+                    </button>
+                    <div className="mt-2">
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Layout</label>
+                      <div className="flex gap-1">
+                        {['vertical', 'horizontal'].map(layout => (
+                          <button
+                            key={layout}
+                            onClick={() => updateFieldProperty(selectedField.id, 'radioLayout', layout)}
+                            className={`flex-1 px-2 py-1 text-xs font-medium rounded-md transition-colors capitalize ${
+                              (selectedField.radioLayout || 'vertical') === layout
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                            }`}
+                          >
+                            {layout}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  // ═══ NEW groupName model (one option per field, linked via groupName) ═══
+                  <div className="space-y-2.5">
+                    <div className="p-2.5 bg-pink-50 border border-pink-200 rounded-md text-[11px] text-pink-800 leading-snug">
+                      <strong>Radio Group</strong> — all radio fields sharing the same <em>Group Name</em> behave as a single-select group. Drop another <em>Radio Group</em> field and set the same Group Name to add another option.
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Group Name</label>
+                      <input
+                        type="text"
+                        data-testid="radio-group-name-input"
+                        value={selectedField.groupName || ''}
+                        onChange={(e) => updateFieldProperty(selectedField.id, 'groupName', e.target.value)}
+                        placeholder="e.g. preferred_contact"
+                        className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded focus:ring-1 focus:ring-indigo-500"
+                      />
+                      <p className="mt-0.5 text-[10px] text-gray-500">All radios with this group name will be single-select.</p>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Option Label (shown to signer)</label>
+                      <input
+                        type="text"
+                        data-testid="radio-option-label-input"
+                        value={selectedField.optionLabel || ''}
+                        onChange={(e) => updateFieldProperty(selectedField.id, 'optionLabel', e.target.value)}
+                        placeholder="e.g. Email"
+                        className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded focus:ring-1 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Option Value (stored)</label>
+                      <input
+                        type="text"
+                        data-testid="radio-option-value-input"
+                        value={selectedField.optionValue || ''}
+                        onChange={(e) => updateFieldProperty(selectedField.id, 'optionValue', e.target.value)}
+                        placeholder="e.g. email"
+                        className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded focus:ring-1 focus:ring-indigo-500 font-mono"
+                      />
+                    </div>
+                    <button
+                      data-testid="duplicate-radio-option-btn"
+                      onClick={() => {
+                        // Quick action: duplicate this field as a new option in the same group
+                        const sourceGroup = selectedField.groupName || `group_${Date.now()}`;
+                        const existingCount = (droppedFields || []).filter(f => f.type === 'radio' && f.groupName === sourceGroup).length;
+                        const newIdx = existingCount + 1;
+                        const newField = {
+                          ...selectedField,
+                          id: `radio_${Date.now()}`,
+                          name: `radio_${Date.now()}`,
+                          x: (selectedField.x || 0) + 0,
+                          y: (selectedField.y || 0) + (selectedField.height || 30) + 8,
+                          groupName: sourceGroup,
+                          optionLabel: `Option ${newIdx}`,
+                          optionValue: `option_${newIdx}`,
+                        };
+                        const updated = [...droppedFields, newField];
+                        setDroppedFields(updated);
+                        setSelectedFieldId(newField.id);
+                        syncToParent(updated);
+                      }}
+                      className="w-full text-xs text-indigo-600 hover:text-indigo-700 font-medium py-1.5 border border-indigo-200 rounded hover:bg-indigo-50"
+                    >
+                      + Duplicate as another option in this group
+                    </button>
+                  </div>
+                )
               )}
 
               {/* Placeholder */}
@@ -1675,20 +1786,26 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                         </select>
                       )}
                       {selectedField.type === 'radio' && (
-                        <select
-                          value={rule.triggerValue || ''}
-                          onChange={(e) => {
-                            const newRules = [...(selectedField.conditionalRules || [])];
-                            newRules[rIdx] = { ...rule, triggerValue: e.target.value };
-                            updateFieldProperty(selectedField.id, 'conditionalRules', newRules);
-                          }}
-                          className="w-full px-2 py-1 text-[10px] border border-gray-200 rounded mb-1.5"
-                        >
-                          <option value="">Select option...</option>
-                          {(selectedField.radioOptions || []).map((opt, i) => (
-                            <option key={i} value={opt}>{opt}</option>
-                          ))}
-                        </select>
+                        Array.isArray(selectedField.radioOptions) && !selectedField.optionValue ? (
+                          <select
+                            value={rule.triggerValue || ''}
+                            onChange={(e) => {
+                              const newRules = [...(selectedField.conditionalRules || [])];
+                              newRules[rIdx] = { ...rule, triggerValue: e.target.value };
+                              updateFieldProperty(selectedField.id, 'conditionalRules', newRules);
+                            }}
+                            className="w-full px-2 py-1 text-[10px] border border-gray-200 rounded mb-1.5"
+                          >
+                            <option value="">Select option...</option>
+                            {(selectedField.radioOptions || []).map((opt, i) => (
+                              <option key={i} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="mb-1.5 px-2 py-1 text-[10px] bg-pink-50 border border-pink-200 rounded text-pink-800">
+                            When this option (<strong>{selectedField.optionLabel || '—'}</strong> = <code>{selectedField.optionValue || '—'}</code>) is selected
+                          </div>
+                        )
                       )}
                       {selectedField.type === 'text' && (
                         <div className="space-y-1.5 mb-1.5">
@@ -1782,8 +1899,15 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                   <button
                     data-testid="add-condition-btn"
                     onClick={() => {
+                      const isNewRadio = selectedField.type === 'radio' && (selectedField.groupName || selectedField.optionValue) && !Array.isArray(selectedField.radioOptions);
                       const newRule = {
-                        triggerValue: selectedField.type === 'checkbox' ? true : ['signature', 'initials'].includes(selectedField.type) ? 'filled' : '',
+                        triggerValue: selectedField.type === 'checkbox'
+                          ? true
+                          : ['signature', 'initials'].includes(selectedField.type)
+                            ? 'filled'
+                            : isNewRadio
+                              ? (selectedField.optionValue || '')
+                              : '',
                         triggerCondition: ['text', 'date'].includes(selectedField.type) ? 'filled' : undefined,
                         action: 'show',
                         targetFieldId: '',
