@@ -456,3 +456,38 @@
 - Re-signing an already-signed field opens full modal (not the prompt)
 
 **Tests**: Testing agent iteration_3.json — 95% pass (8/9 test cases PASS, 1 code-reviewed as session clearing could not be reached through the UI due to other required fields but verified in source).
+
+
+### Phase 47: Consent Screen + Guided Fill-In (DocuSign-style) (Apr 18)
+
+**New features**:
+
+1. **E-Sign Consent Screen** — full-screen modal shown once per signer session before the document view. All roles (Signer, Approver, Reviewer) must accept.
+   - "Review and continue" heading, generic disclosure text, language selector, Print button
+   - Required checkbox: "I agree to use electronic records and signatures"
+   - Continue button disabled until checkbox checked
+   - Expandable "Read the Electronic Record and Signature Disclosure" section
+   - Persisted in `sessionStorage` key `docflow.consent.v1.{token}::{email}` — survives refresh, cleared on new session/signer
+
+2. **Guided Fill-In Navigation**:
+   - Sticky top header with required-field count badge + `Start` / `Next field` / `Finish` buttons
+   - Floating green "Fill In" arrow pointing at the active required field (left-side, with triangle tip)
+   - Pulse animation on active field via `@keyframes pulseActiveField` in `index.css`
+   - Auto-scrolls to active field; auto-switches pages in page-view mode
+   - Auto-advances when a field gets filled
+   - Skips hidden-by-conditional-logic fields and already-filled fields
+   - De-duplicates radio groups (group counts as one field)
+   - Finish button disabled until all required fields complete + confirm checkbox checked
+   - Old left-sidebar "Complete Signing" button hidden (replaced with informative text pointing to header Finish)
+
+**New files**:
+- `/app/frontend/src/docflow/components/ConsentScreen.js`
+- `/app/frontend/src/docflow/hooks/useGuidedFillIn.js`
+
+**Modified files**:
+- `InteractiveDocumentViewer.js` — accepts `activeFieldId`, `onHiddenFieldsChange`, `onFieldClick`; renders floating arrow + ring highlight; emits hiddenFieldIds
+- `PublicDocumentViewEnhanced.js` — full integration: consent gate + sticky guided header + hidden sidebar button
+- `PackagePublicView.js` + `PackagePublicLinkView.js` — consent screen only (guided fill-in not yet wired into packages)
+- `index.css` — new `pulseActiveField` keyframes
+
+**Tests**: Testing agent iteration_4.json — **100% pass** on all 14 test cases including full consent flow, guided fill-in flow with auto-advance, and regression checks for Phase 46 signature reuse + Phase 45 field rendering.
