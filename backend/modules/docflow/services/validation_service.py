@@ -109,13 +109,16 @@ class ValidationService:
 
         if provider == "salesforce":
             if not connection_id:
+                # Soft-warn (not hard-error) so that legacy templates and public-link
+                # generation flows are not blocked. Merge fields that rely on
+                # Salesforce will still fail at resolution time if misconfigured.
                 return self._make_check(
-                    definition, "error",
-                    "Salesforce selected but no connection linked — choose a Salesforce connection in the Connection tab"
+                    definition, "warning",
+                    "Salesforce selected but no connection linked — link a connection in the Connection tab (required for merge fields)"
                 )
             if not object_name:
                 return self._make_check(
-                    definition, "error",
+                    definition, "warning",
                     "Salesforce connection linked but no object selected"
                 )
             return self._make_check(

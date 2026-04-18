@@ -93,8 +93,8 @@ def test_fully_configured_salesforce_template_reaches_100():
     assert len(result["warnings"]) == 0
 
 
-def test_salesforce_without_connection_id_shows_error_not_warning():
-    """When Salesforce is chosen but no connection linked → ERROR, not a misleading warning."""
+def test_salesforce_without_connection_id_shows_warning_not_error():
+    """Salesforce without connection_id → WARNING (soft) so document generation isn't blocked for legacy/public-link flows."""
     db = _make_db_mock()
     svc = ValidationService(db)
     template = {
@@ -107,8 +107,10 @@ def test_salesforce_without_connection_id_shows_error_not_warning():
     }
     result = asyncio.run(svc.validate_template_obj(template, tenant_id="t1"))
     crm_check = next(c for c in result["checks"] if c["id"] == "crm_connection")
-    assert crm_check["status"] == "error"
+    assert crm_check["status"] == "warning"
     assert "connection" in crm_check["message"].lower()
+    # Template should still be "valid" (no hard errors) so doc generation proceeds
+    assert result["valid"] is True
 
 
 def test_score_is_deterministic_across_runs():
