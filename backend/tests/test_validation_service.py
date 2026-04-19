@@ -166,3 +166,22 @@ def test_no_crm_connection_shows_warning_not_error():
     result = asyncio.run(svc.validate_template_obj(template, tenant_id="t1"))
     crm_check = next(c for c in result["checks"] if c["id"] == "crm_connection")
     assert crm_check["status"] == "warning"
+
+
+def test_empty_recipients_no_longer_emits_warning():
+    """Phase 49.2: empty recipients list no longer produces a validation warning."""
+    db = _make_db_mock()
+    svc = ValidationService(db)
+    template = {
+        "name": "Draft",
+        "file_url": "x.pdf",
+        "recipients": [],
+        "routing_mode": "sequential",
+        "field_placements": [{"type": "signature"}],
+    }
+    result = asyncio.run(svc.validate_template_obj(template, tenant_id="t1"))
+    rec_check = next(c for c in result["checks"] if c["id"] == "recipients")
+    assert rec_check["status"] == "passed"
+    # No warning/error should mention "No recipients configured"
+    for c in result["checks"]:
+        assert "add at least one signer" not in c.get("message", "")

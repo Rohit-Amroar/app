@@ -9,7 +9,7 @@ import { docflowService } from '../services/docflowService';
  * The backend returns a deterministic list of exactly 8 checks, each with
  * status ∈ {passed, warning, error}. The UI just renders that list.
  */
-const ValidationPanel = ({ templateId, templateData, fieldPlacements, onValidationComplete }) => {
+const ValidationPanel = ({ templateId, templateData, fieldPlacements, onValidationComplete, autoRunToken = 0 }) => {
   const [validating, setValidating] = useState(false);
   const [validationResult, setValidationResult] = useState(null);
   const [aiValidating, setAiValidating] = useState(false);
@@ -23,6 +23,14 @@ const ValidationPanel = ({ templateId, templateData, fieldPlacements, onValidati
       .catch(() => { if (!cancelled) setCluebotEnabled(false); });
     return () => { cancelled = true; };
   }, []);
+
+  // Auto-run when parent bumps the token (i.e., user clicked top-right "Validate").
+  // Manual tab open keeps token=0 → no auto-run.
+  useEffect(() => {
+    if (!autoRunToken) return;
+    runValidation();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRunToken]);
 
   // ─── Normal Strict Validation (backend is source of truth) ─────
   const runValidation = async () => {

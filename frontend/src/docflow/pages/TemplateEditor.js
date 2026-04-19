@@ -41,6 +41,8 @@ const TemplateEditor = () => {
   const [activeTab, setActiveTab] = useState('details');
   const [validationResult, setValidationResult] = useState(null);
   const [isValidated, setIsValidated] = useState(false);
+  // Non-zero value triggers ValidationPanel auto-run; zero = opened manually.
+  const [autoRunValidationToken, setAutoRunValidationToken] = useState(0);
   const [uploadedPdfFile, setUploadedPdfFile] = useState(null);
   const [fieldPlacements, setFieldPlacements] = useState([]);
   const [crmObjects, setCrmObjects] = useState([]);
@@ -531,6 +533,9 @@ const TemplateEditor = () => {
   const handleValidate = async () => {
     setValidating(true);
     setActiveTab('validation');
+    // Bump a token so the ValidationPanel knows to auto-run. Using a timestamp
+    // ensures every click fires a fresh run (vs opening the tab manually).
+    setAutoRunValidationToken(Date.now());
     setTimeout(() => setValidating(false), 500);
   };
 
@@ -882,6 +887,7 @@ const TemplateEditor = () => {
             templateData={templateData}
             fieldPlacements={fieldPlacements}
             onValidationComplete={handleValidationComplete}
+            autoRunToken={autoRunValidationToken}
           />
         ) : activeTab === 'logs' && isEditMode ? (
           <TemplateLogsTab templateId={templateId} />

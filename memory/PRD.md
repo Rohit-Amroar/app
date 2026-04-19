@@ -590,3 +590,19 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 
 **Backward compat**: stored ISO value remains unchanged (no backend schema break). Only the DISPLAY format flipped to DD/MM/YYYY.
 
+
+### Phase 49.2: Validate Button UX + Remove Noisy Recipients Warning (Apr 19)
+
+**Validate button auto-run**:
+- `TemplateEditor.js`: new `autoRunValidationToken` state — bumped to `Date.now()` whenever user clicks the top-right Validate button. Passed to `<ValidationPanel autoRunToken={...}>`.
+- `ValidationPanel.js`: new `useEffect` listens for `autoRunToken` changes → auto-fires `runValidation()`. Manual tab open keeps token=0 → no auto-run (spec requirement).
+- Behavior: single click now does **redirect + run + display** in one shot. No duplicate calls — `Date.now()` always differs, so clicking Validate multiple times fires fresh runs; simply re-opening the Validation tab does NOT fire.
+
+**Remove "No recipients configured" UI warning**:
+- `validation_service.py` `_check_recipients`: empty recipients list now returns `status=passed` with message `"No recipients pre-configured (can be added at send time)"`. Previously was `status=warning`.
+- Rationale: recipients are often added at Send time (via Generate Document flow / package builder), so flagging them as a template-level warning is noise.
+- Total check count stays at 8 (deterministic).
+- New pytest: `test_empty_recipients_no_longer_emits_warning`. All 8/8 tests pass.
+
+**Verification**: curl-tested the `/validate-object` endpoint with empty recipients → score 62%, recipients check passed, zero warnings mention the old recipients string.
+

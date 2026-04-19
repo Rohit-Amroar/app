@@ -163,9 +163,13 @@ class ValidationService:
         definition = self._get_definition("recipients")
         recipients = template.get("recipients", []) or []
         if not recipients:
+            # Templates may be intentionally created without recipients yet (they're
+            # added at Send time or via the Generate Document flow). We no longer
+            # surface this as a UI warning since it creates noise during template
+            # drafting. Treated as PASSED so the total-check count stays deterministic.
             return self._make_check(
-                definition, "warning",
-                "No recipients configured (add at least one signer/approver/reviewer)"
+                definition, "passed",
+                "No recipients pre-configured (can be added at send time)"
             )
 
         signer_count = sum(1 for r in recipients if (r.get("role") or "").lower() == "signer")
