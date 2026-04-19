@@ -1189,17 +1189,33 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                 />
               </div>
 
-              {/* Required */}
+              {/* Required + Read Only (side-by-side) */}
               {selectedField.type !== 'label' && (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    id="field-required"
-                    checked={selectedField.required || false}
-                    onChange={(e) => updateFieldProperty(selectedField.id, 'required', e.target.checked)}
-                    className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
-                  />
-                  <label htmlFor="field-required" className="text-sm font-medium text-gray-700">Required</label>
+                <div className="flex items-center gap-5 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="field-required"
+                      checked={selectedField.required || false}
+                      onChange={(e) => updateFieldProperty(selectedField.id, 'required', e.target.checked)}
+                      className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+                      data-testid="field-required-checkbox"
+                    />
+                    <label htmlFor="field-required" className="text-sm font-medium text-gray-700">Required</label>
+                  </div>
+                  {selectedField.type !== 'merge' && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        id="field-readonly"
+                        checked={selectedField.readOnly || false}
+                        onChange={(e) => updateFieldProperty(selectedField.id, 'readOnly', e.target.checked)}
+                        className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+                        data-testid="field-readonly-checkbox"
+                      />
+                      <label htmlFor="field-readonly" className="text-sm font-medium text-gray-700">Read Only</label>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1509,13 +1525,47 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                 </div>
               )}
 
-              {/* Date auto-fill info */}
+              {/* Date mode + alignment + auto-fill info */}
               {selectedField.type === 'date' && (
-                <div className="p-2.5 bg-green-50 border border-green-200 rounded-md">
-                  <p className="text-[11px] font-medium text-green-900">Auto-filled on signing</p>
-                  <p className="mt-0.5 text-[10px] text-green-800 leading-snug">
-                    This field is automatically populated with the signer's local date in <strong>MM/DD/YYYY</strong> format the moment they open the document. It is read-only and cannot be edited by the signer.
-                  </p>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Date Mode</label>
+                    <select
+                      data-testid="date-mode-select"
+                      value={selectedField.dateMode || 'auto'}
+                      onChange={(e) => updateFieldProperty(selectedField.id, 'dateMode', e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="auto">Auto-fill with today's date</option>
+                      <option value="manual">Allow manual selection</option>
+                    </select>
+                    <p className="mt-1 text-[10px] text-gray-500 leading-snug">
+                      {(selectedField.dateMode || 'auto') === 'auto'
+                        ? "Signer's local date is filled automatically in MM/DD/YYYY."
+                        : "Signer picks a date via a date picker (MM/DD/YYYY)."}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Alignment</label>
+                    <div className="flex gap-1">
+                      {[{v:'left',l:'Left'},{v:'center',l:'Center'},{v:'right',l:'Right'}].map(opt => (
+                        <button
+                          key={opt.v}
+                          type="button"
+                          data-testid={`date-align-${opt.v}`}
+                          onClick={() => updateFieldProperty(selectedField.id, 'style', { ...(selectedField.style || {}), textAlign: opt.v })}
+                          className={`flex-1 px-2 py-1 text-xs font-medium rounded-md transition-colors ${
+                            (selectedField.style?.textAlign || 'left') === opt.v
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                          }`}
+                        >
+                          {opt.l}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
 

@@ -430,9 +430,13 @@ const PublicDocumentViewEnhanced = () => {
               if (image) page.drawImage(image, { x, y, width: ptWidth, height: ptHeight });
             } catch (error) { console.error('Error embedding initials:', error); }
           }
-        } else if ((field.type === 'text' || field.type === 'date') && (fieldValue || field.type === 'date')) {
-          // Date fields are auto-filled at signing time with local MM/DD/YYYY (never empty)
-          const drawValue = field.type === 'date' ? (fieldValue || formatLocalMMDDYYYY()) : fieldValue;
+        } else if ((field.type === 'text' || field.type === 'date') && (fieldValue || (field.type === 'date' && (field.dateMode || 'auto') === 'auto'))) {
+          // For 'date' type:
+          //   - auto mode: always draw (fallback to today's local date)
+          //   - manual mode: draw only if user picked a value
+          const drawValue = field.type === 'date'
+            ? (fieldValue || formatLocalMMDDYYYY())
+            : fieldValue;
           const fSize = (parseInt(field.style?.fontSize || '10') || 10) * scale;
           const pad = 5 * scale;
           const xOff = field.style?.textAlign === 'center' ? ptWidth / 2 : field.style?.textAlign === 'right' ? ptWidth - pad : pad;

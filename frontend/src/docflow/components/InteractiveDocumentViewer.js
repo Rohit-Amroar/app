@@ -67,8 +67,8 @@ const InteractiveDocumentViewer = ({
   }, [externalFieldValues]);
 
   // ─── Auto-fill date fields with today's local date (MM/DD/YYYY) ───
-  // Date fields are read-only and always reflect the signer's local date at the
-  // moment they open the document. Runs once on mount and whenever fields arrive.
+  // Only date fields in 'auto' mode (or legacy with undefined dateMode) are auto-
+  // filled. 'manual' mode fields stay empty for the signer to pick.
   useEffect(() => {
     if (!fields || fields.length === 0) return;
     const today = formatLocalMMDDYYYY();
@@ -76,10 +76,12 @@ const InteractiveDocumentViewer = ({
       let changed = false;
       const next = { ...prev };
       fields.forEach(f => {
-        if ((f.type || f.field_type) === 'date' && !next[f.id]) {
-          next[f.id] = today;
-          changed = true;
-        }
+        if ((f.type || f.field_type) !== 'date') return;
+        const mode = f.dateMode || 'auto';
+        if (mode !== 'auto') return;
+        if (next[f.id]) return;
+        next[f.id] = today;
+        changed = true;
       });
       if (!changed) return prev;
       // Propagate upward so parent's signed-PDF embed gets the auto-filled date
@@ -346,8 +348,11 @@ const InteractiveDocumentViewer = ({
 
   const renderField = (field) => {
     const fieldValue = fieldValues[field.id] !== undefined ? fieldValues[field.id] : externalFieldValues[field.id];
-    const isDisabled = readOnly || field.field_disabled;
-    const disabledStyle = field.field_disabled ? 'opacity-60 cursor-not-allowed' : '';
+    const isFieldReadOnly = field.readOnly === true;
+    const isDisabled = readOnly || field.field_disabled || isFieldReadOnly;
+    const disabledStyle = field.field_disabled
+      ? 'opacity-60 cursor-not-allowed'
+      : isFieldReadOnly ? 'opacity-70 cursor-not-allowed' : '';
     
     switch (field.type || field.field_type) {
       case 'text': {
@@ -376,12 +381,56 @@ const InteractiveDocumentViewer = ({
       }
 
       case 'date': {
-        // Auto-filled with today's LOCAL date in MM/DD/YYYY format. Read-only.
+        const dateMode = field.dateMode || 'auto';
+        const alignJustify = field.style?.textAlign === 'center'
+          ? 'justify-center'
+          : field.style?.textAlign === 'right'
+            ? 'justify-end'
+            : 'justify-start';
+
+        if (dateMode === 'manual') {
+          // Convert MM/DD/YYYY <-> YYYY-MM-DD for <input type=date>
+          const toIso = (s) => {
+            if (!s) return '';
+            const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+            return m ? `${m[3]}-${m[1]}-${m[2]}` : s;
+          };
+          const fromIso = (s) => {
+            if (!s) return '';
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+            return m ? `${m[2]}/${m[3]}/${m[1]}` : s;
+          };
+          const isoValue = toIso(fieldValue || '');
+          if (isDisabled) {
+            // Read-only or disabled: show static value (or placeholder dashes)
+            return (
+              <div
+                className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded flex items-center ${alignJustify} ${disabledStyle}`}
+                title={isFieldReadOnly ? 'Read-only' : ''}
+                data-testid={`field-${field.id}`}
+              >
+                <span className="text-gray-800 font-medium">{fieldValue || 'MM/DD/YYYY'}</span>
+              </div>
+            );
+          }
+          return (
+            <input
+              type="date"
+              value={isoValue}
+              onChange={(e) => handleFieldChange(field.id, fromIso(e.target.value))}
+              className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded focus:ring-2 focus:ring-green-400 focus:border-transparent`}
+              style={{ textAlign: field.style?.textAlign || 'left' }}
+              data-testid={`field-${field.id}`}
+            />
+          );
+        }
+
+        // Auto mode: filled with today's date, read-only display
         const displayValue = fieldValue || formatLocalMMDDYYYY();
         return (
           <div
-            className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded flex items-center ${disabledStyle}`}
-            title="Automatically filled with today's date (read-only)"
+            className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded flex items-center ${alignJustify} ${disabledStyle}`}
+            title={isFieldReadOnly ? 'Read-only' : 'Automatically filled with today\'s date'}
             data-testid={`field-${field.id}`}
           >
             <Check className="h-3.5 w-3.5 text-green-600 mr-1.5 flex-shrink-0" />

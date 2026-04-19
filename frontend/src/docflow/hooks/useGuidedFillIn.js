@@ -61,8 +61,12 @@ const isFilled = (field, values) => {
     return raw === true || raw === 'true';
   }
   if (type === 'date') {
-    // Date is auto-filled on mount by the viewer — always considered filled.
-    return true;
+    // 'auto' mode: always filled (viewer auto-populates today's date).
+    // 'manual' mode: needs an explicit value from the signer.
+    const mode = field.dateMode || 'auto';
+    if (mode === 'auto') return true;
+    const raw = values[field.id];
+    return raw !== undefined && raw !== null && String(raw).trim() !== '';
   }
   const raw = values[field.id];
   return raw !== undefined && raw !== null && String(raw).trim() !== '';
