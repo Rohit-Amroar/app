@@ -1156,13 +1156,17 @@ const PublicDocumentViewEnhanced = () => {
                         isAssigned = assignedIds.includes(f.id);
                       }
                       // Backward compat: no assignment + no assigned_field_ids = visible to all
-                      return {
-                        ...f,
-                        field_disabled: !isAssigned,
-                        field_hint: !isAssigned
-                          ? `Assigned to: ${templateRecipients?.find(r => r.id === fieldAssignedTo)?.placeholder_name || 'another recipient'}`
-                          : 'Complete this field'
-                      };
+                      if (isAssigned) {
+                        return { ...f, field_disabled: false, field_hint: 'Complete this field' };
+                      }
+                      // Unassigned field: show as read-only if it already has a value
+                      // (from prior signer or system), otherwise hide entirely.
+                      const existing = fieldValues[f.id];
+                      const hasValue = existing !== undefined && existing !== null && existing !== '';
+                      if (hasValue) {
+                        return { ...f, readOnly: true, field_disabled: false, field_hidden: false };
+                      }
+                      return { ...f, field_hidden: true };
                     })}
                     onFieldsChange={handleFieldsChange}
                     readOnly={!docData?.can_sign}

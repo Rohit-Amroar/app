@@ -201,6 +201,9 @@ const PackagePublicView = () => {
   };
 
   // Load field placements for all documents' templates
+  // IMPORTANT: We annotate fields with `__isAssigned` metadata instead of filtering.
+  // The actual hide/read-only decision happens at render time based on live values,
+  // so pre-filled values from prior signers/system can still be shown read-only.
   const loadFieldPlacements = async (pkgData) => {
     setLoadingFields(true);
     const newMap = {};
@@ -215,26 +218,26 @@ const PackagePublicView = () => {
           const data = await res.json();
           let fields = data.field_placements || [];
 
-          // STRICT field filtering by assigned_components for this recipient
           const assignedFieldIds = assignedComponents[templateId] || [];
-          if (assignedFieldIds.length > 0) {
-            // Strict mode: show fields assigned to this recipient
-            // PLUS always show non-assignable fields (merge, checkbox, radio) — they're document-level, not signer-specific
-            const NON_ASSIGNABLE = ['merge', 'checkbox', 'radio', 'label'];
-            fields = fields.filter(f =>
-              assignedFieldIds.includes(f.id) || NON_ASSIGNABLE.includes(f.type)
-            );
-          } else {
-            // No assignment map exists for this template — check template-level assigned_to
-            // If ANY field has assigned_to set, filter strictly by recipient
-            const hasAnyAssignment = fields.some(f => f.assigned_to || f.recipient_id);
-            if (hasAnyAssignment) {
-              // Template has field-level assignments but this recipient has no assigned_components
-              // Only show fields that are unassigned (no assigned_to)
-              fields = fields.filter(f => !f.assigned_to && !f.recipient_id);
+          // Non-assignable types are always considered "assigned" (document-level elements)
+          const NON_ASSIGNABLE = ['merge', 'checkbox', 'radio', 'label'];
+          const hasAnyAssignment = fields.some(f => f.assigned_to || f.recipient_id);
+
+          fields = fields.map(f => {
+            let isAssigned;
+            if (assignedFieldIds.length > 0) {
+              // Explicit assigned_components map for this recipient+template
+              isAssigned = assignedFieldIds.includes(f.id) || NON_ASSIGNABLE.includes(f.type);
+            } else if (hasAnyAssignment) {
+              // Template has field-level assignments but no explicit map for this recipient
+              // → only fields without any assignment are considered "assigned to everyone"
+              isAssigned = (!f.assigned_to && !f.recipient_id) || NON_ASSIGNABLE.includes(f.type);
+            } else {
+              // Backward compat: no assignment data at all → all fields assigned to all
+              isAssigned = true;
             }
-            // If no fields have assigned_to at all, show everything (backward compat)
-          }
+            return { ...f, __isAssigned: isAssigned };
+          });
 
           newMap[templateId] = fields;
         }
@@ -247,10 +250,24 @@ const PackagePublicView = () => {
     setLoadingFields(false);
   };
 
-  // Get filtered fields for a specific document (mapped to its template)
+  // Get filtered fields for a specific document (mapped to its template).
+  // Applies per-recipient visibility based on assignment + current values:
+  //   - Assigned                → interactive
+  //   - Unassigned + has value  → read-only (visible, non-editable)
+  //   - Unassigned + no value   → hidden (skipped by viewer)
   const getFieldsForDoc = useCallback((doc) => {
-    return templateFieldsMap[doc.template_id] || [];
-  }, [templateFieldsMap]);
+    const baseFields = templateFieldsMap[doc.template_id] || [];
+    const values = docFieldValues[doc.document_id] || {};
+    return baseFields.map(f => {
+      if (f.__isAssigned) return f;
+      const hasValue = values[f.id] !== undefined && values[f.id] !== null && values[f.id] !== '';
+      if (hasValue) {
+        // Preserve any pre-existing readOnly/field_disabled semantics
+        return { ...f, readOnly: true, field_disabled: false, field_hidden: false };
+      }
+      return { ...f, field_hidden: true };
+    });
+  }, [templateFieldsMap, docFieldValues]);
 
   // Handle field value changes for a specific document
   const handleDocFieldsChange = useCallback((docId, values) => {
@@ -338,6 +355,9 @@ const PackagePublicView = () => {
       const docValues = docFieldValues[doc.document_id] || {};
 
       for (const field of fields) {
+        // Skip fields not assigned to the current recipient — they're either
+        // hidden or shown read-only and should not block completion.
+        if (field.__isAssigned === false) continue;
         // Only validate required signing fields (fields are already strictly filtered)
         if (signingTypes.has(field.type) && field.required !== false) {
           const val = docValues[field.id];
@@ -349,7 +369,10 @@ const PackagePublicView = () => {
   }, [pkg, templateFieldsMap, docFieldValues]);
 
   const hasAnyFields = useMemo(() => {
-    return Object.values(templateFieldsMap).some(fields => fields.length > 0);
+    // True if the current recipient has ANY assigned (interactive) field across documents.
+    return Object.values(templateFieldsMap).some(fields =>
+      fields.some(f => f.__isAssigned !== false)
+    );
   }, [templateFieldsMap]);
 
   // ═══ OTP handlers ═══
@@ -780,7 +803,10 @@ const PackagePublicView = () => {
             const fields = getFieldsForDoc(doc);
             const isActive = activeDocIndex === i;
             const docValues = docFieldValues[doc.document_id] || {};
-            const activeFields = fields;
+            // Only fields interactive for the current recipient drive the progress UI.
+            // Hidden (unassigned + unfilled) and read-only (unassigned + filled) fields
+            // are excluded from the completion counter.
+            const activeFields = fields.filter(f => !f.field_hidden && !f.readOnly && f.__isAssigned !== false);
             const completedCount = activeFields.filter(f => {
               const v = docValues[f.id];
               return v !== undefined && v !== null && String(v).trim() !== '';
@@ -1081,7 +1107,7 @@ const PackagePublicView = () => {
             }
           }
           return placements
-            .filter(f => f.type === fieldType && !f.field_disabled)
+            .filter(f => f.type === fieldType && !f.field_disabled && f.__isAssigned !== false)
             .map(f => f.id);
         })()}
       />

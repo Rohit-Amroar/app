@@ -136,6 +136,8 @@ const InteractiveDocumentViewer = ({
         if (f.fieldKey !== srcField.fieldKey) return;
         if ((f.type || f.field_type || '').toLowerCase() !== 'text') return;
         if (f.field_disabled) return;
+        if (f.field_hidden) return;
+        if (f.readOnly) return;
         if (hiddenFieldIds && hiddenFieldIds.has(f.id)) return;
         newValues[f.id] = value;
         syncedIds.push(f.id);
@@ -712,7 +714,7 @@ const InteractiveDocumentViewer = ({
 
         {/* Overlay interactive fields for this page */}
         {pageFields
-          .filter(field => !hiddenFieldIds.has(field.id))
+          .filter(field => !hiddenFieldIds.has(field.id) && !field.field_hidden)
           .map((field) => {
             const isActive = activeFieldId && (
               activeFieldId === field.id ||
@@ -865,7 +867,7 @@ const InteractiveDocumentViewer = ({
 
               {/* Render interactive fields on current page */}
               {currentPageFields
-                .filter(field => !hiddenFieldIds.has(field.id))
+                .filter(field => !hiddenFieldIds.has(field.id) && !field.field_hidden)
                 .map((field) => {
                   const isActive = activeFieldId && (
                     activeFieldId === field.id ||

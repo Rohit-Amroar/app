@@ -126,6 +126,8 @@ export default function useGuidedFillIn({
       if (!f || !f.id) return false;
       if (hiddenFieldIds && hiddenFieldIds.has(f.id)) return false;
       if (f.field_disabled) return false;
+      if (f.field_hidden) return false;
+      if (f.readOnly) return false;
       if (!isAssignedToCurrentSigner(f)) return false;
       return shouldIncludeAsRequired(f);
     });
