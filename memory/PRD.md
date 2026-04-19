@@ -572,3 +572,21 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 
 **Tests**: iteration_7.json — 95% success rate, all code-reviewed + UI-tested points PASS.
 
+
+### Phase 49.1: Date UI Consistency + DD/MM/YYYY Format (Apr 19)
+
+**UI consistency**: Date field now uses the SAME Text Styling section as Text Input.
+- `MultiPageVisualBuilder.js` ~line 1258 — added `'date'` to the list of types that render the Text Styling section (Font Family, Font Size, Weight/Style buttons B/I/U, Alignment, Text Color). Removed the separate date-only alignment section.
+- The Date Mode dropdown stays in the Date-specific area (auto vs manual).
+- Bold / Italic / Underline / Alignment / Color now apply to date values in builder preview AND signing view (since all reference `field.style`).
+
+**Date format switch MM/DD/YYYY → DD/MM/YYYY**:
+- `InteractiveDocumentViewer.js`: renamed the formatter to `formatLocalDDMMYYYY` (kept alias `formatLocalMMDDYYYY` for import compatibility) — emits DD/MM/YYYY for today.
+- Manual-mode picker's `toIso`/`fromIso` helpers now parse DD/MM/YYYY (display) ↔ YYYY-MM-DD (native input).
+- Placeholder string changed to `DD/MM/YYYY`.
+- Backend PDF overlay `_draw_date_field` (`pdf_overlay_service_enhanced.py`) now normalizes all incoming date formats and emits `%d/%m/%Y`.
+
+**Verified live** (Playwright smoke): auto date shows "19/04/2026" (April 19 2026 in DD/MM/YYYY), manual date shows native `<input type="date">` picker. Screenshot at `/tmp/ddmm_test.png`.
+
+**Backward compat**: stored ISO value remains unchanged (no backend schema break). Only the DISPLAY format flipped to DD/MM/YYYY.
+

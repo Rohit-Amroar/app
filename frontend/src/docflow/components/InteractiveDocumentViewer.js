@@ -8,13 +8,16 @@ import 'react-pdf/dist/esm/Page/TextLayer.css';
 pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
 
 // ─── Helpers ──────────────────────────────────────────────
-// Format a JS Date (local timezone) as MM/DD/YYYY
-const formatLocalMMDDYYYY = (date = new Date()) => {
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
+// Format a JS Date (local timezone) as DD/MM/YYYY (India/EU-friendly default).
+const formatLocalDDMMYYYY = (date = new Date()) => {
   const dd = String(date.getDate()).padStart(2, '0');
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
   const yyyy = date.getFullYear();
-  return `${mm}/${dd}/${yyyy}`;
+  return `${dd}/${mm}/${yyyy}`;
 };
+// Backward-compat alias: formatLocalMMDDYYYY is imported by other modules.
+// Keep the name, but emit DD/MM/YYYY so all callers stay consistent.
+const formatLocalMMDDYYYY = formatLocalDDMMYYYY;
 
 // Resolve a field's radio-group identity (new `groupName` model preferred, fallback to field.id)
 const getRadioGroupName = (field) => field.groupName || field.group_name || `__single_${field.id}`;
@@ -389,16 +392,18 @@ const InteractiveDocumentViewer = ({
             : 'justify-start';
 
         if (dateMode === 'manual') {
-          // Convert MM/DD/YYYY <-> YYYY-MM-DD for <input type=date>
+          // Convert DD/MM/YYYY <-> YYYY-MM-DD for <input type=date>
           const toIso = (s) => {
             if (!s) return '';
             const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
-            return m ? `${m[3]}-${m[1]}-${m[2]}` : s;
+            // stored display is DD/MM/YYYY → ISO is YYYY-MM-DD
+            return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
           };
           const fromIso = (s) => {
             if (!s) return '';
             const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-            return m ? `${m[2]}/${m[3]}/${m[1]}` : s;
+            // ISO YYYY-MM-DD → DD/MM/YYYY display
+            return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
           };
           const isoValue = toIso(fieldValue || '');
           if (isDisabled) {
@@ -409,7 +414,7 @@ const InteractiveDocumentViewer = ({
                 title={isFieldReadOnly ? 'Read-only' : ''}
                 data-testid={`field-${field.id}`}
               >
-                <span className="text-gray-800 font-medium">{fieldValue || 'MM/DD/YYYY'}</span>
+                <span className="text-gray-800 font-medium">{fieldValue || 'DD/MM/YYYY'}</span>
               </div>
             );
           }

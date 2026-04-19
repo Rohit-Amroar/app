@@ -298,7 +298,7 @@ class PDFOverlayService:
     
     def _draw_date_field(self, c: canvas.Canvas, x: float, y: float, width: float,
                         height: float, field_id: str, field_values: Dict[str, Any]):
-        """Draw date field value on PDF (MM/DD/YYYY)"""
+        """Draw date field value on PDF (DD/MM/YYYY)"""
         if not field_values or field_id not in field_values:
             return
         
@@ -307,10 +307,11 @@ class PDFOverlayService:
             return
         
         try:
-            # Normalise to MM/DD/YYYY regardless of input shape.
+            # Normalise to DD/MM/YYYY regardless of input shape.
             from datetime import datetime
             parsed = None
-            for fmt in ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%Y-%m-%dT%H:%M:%S"):
+            # Preferred formats first
+            for fmt in ("%d/%m/%Y", "%m/%d/%Y", "%Y-%m-%d", "%Y-%m-%dT%H:%M:%S"):
                 try:
                     parsed = datetime.strptime(value[:len(fmt)+4] if fmt == "%Y-%m-%dT%H:%M:%S" else value[:len(fmt)], fmt)
                     break
@@ -322,7 +323,7 @@ class PDFOverlayService:
                 except Exception:
                     parsed = None
             if parsed is not None:
-                value = parsed.strftime('%m/%d/%Y')
+                value = parsed.strftime('%d/%m/%Y')
 
             c.setFont("Helvetica", 10)
             c.setFillColorRGB(0, 0, 0)

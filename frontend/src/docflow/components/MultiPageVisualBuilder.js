@@ -1257,8 +1257,8 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                 </div>
               )}
 
-              {/* Text Styling Controls — for Label, Text Input, and Merge Field */}
-              {['label', 'text', 'merge'].includes(selectedField.type) && (
+              {/* Text Styling Controls — for Label, Text Input, Date, and Merge Field */}
+              {['label', 'text', 'merge', 'date'].includes(selectedField.type) && (
                 <div className="border-t border-gray-100 pt-3 mt-1 space-y-3" data-testid="text-styling-section">
                   <label className="block text-xs font-semibold text-gray-800 flex items-center gap-1.5">
                     <svg className="h-3.5 w-3.5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
@@ -1525,47 +1525,24 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                 </div>
               )}
 
-              {/* Date mode + alignment + auto-fill info */}
+              {/* Date mode dropdown (alignment + styling now comes from Text Styling section below) */}
               {selectedField.type === 'date' && (
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Date Mode</label>
-                    <select
-                      data-testid="date-mode-select"
-                      value={selectedField.dateMode || 'auto'}
-                      onChange={(e) => updateFieldProperty(selectedField.id, 'dateMode', e.target.value)}
-                      className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option value="auto">Auto-fill with today's date</option>
-                      <option value="manual">Allow manual selection</option>
-                    </select>
-                    <p className="mt-1 text-[10px] text-gray-500 leading-snug">
-                      {(selectedField.dateMode || 'auto') === 'auto'
-                        ? "Signer's local date is filled automatically in MM/DD/YYYY."
-                        : "Signer picks a date via a date picker (MM/DD/YYYY)."}
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Alignment</label>
-                    <div className="flex gap-1">
-                      {[{v:'left',l:'Left'},{v:'center',l:'Center'},{v:'right',l:'Right'}].map(opt => (
-                        <button
-                          key={opt.v}
-                          type="button"
-                          data-testid={`date-align-${opt.v}`}
-                          onClick={() => updateFieldProperty(selectedField.id, 'style', { ...(selectedField.style || {}), textAlign: opt.v })}
-                          className={`flex-1 px-2 py-1 text-xs font-medium rounded-md transition-colors ${
-                            (selectedField.style?.textAlign || 'left') === opt.v
-                              ? 'bg-indigo-600 text-white'
-                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                          }`}
-                        >
-                          {opt.l}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Date Mode</label>
+                  <select
+                    data-testid="date-mode-select"
+                    value={selectedField.dateMode || 'auto'}
+                    onChange={(e) => updateFieldProperty(selectedField.id, 'dateMode', e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="auto">Auto-fill with today's date</option>
+                    <option value="manual">Allow manual selection</option>
+                  </select>
+                  <p className="mt-1 text-[10px] text-gray-500 leading-snug">
+                    {(selectedField.dateMode || 'auto') === 'auto'
+                      ? "Signer's local date is filled automatically in DD/MM/YYYY."
+                      : "Signer picks a date via a date picker (DD/MM/YYYY)."}
+                  </p>
                 </div>
               )}
 
