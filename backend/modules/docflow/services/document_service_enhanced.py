@@ -417,11 +417,20 @@ class EnhancedDocumentService:
         
         # Send email to initially-active recipients (routing-aware)
         email_sent_any = False
+        email_success = 0
+        email_failed = 0
+        email_skipped = 0
         if "email" in delivery_channels and send_email:
             for r in recipient_instances:
                 if r.get("status") != "sent":
+                    email_skipped += 1
                     continue
                 if not r.get("email"):
+                    email_skipped += 1
+                    logger.warning(
+                        f"[generate-document] Skipped email: recipient '{r.get('name')}' has no email "
+                        f"(document={document_id})"
+                    )
                     continue
 
                 recipient_url = f"{frontend_url}/docflow/view/{r.get('public_token')}"
@@ -471,6 +480,7 @@ class EnhancedDocumentService:
 
                 if email_result.get("success"):
                     email_sent_any = True
+                    email_success += 1
                     await self.collection.update_one(
                         {"id": document["id"]},
                         {
@@ -506,6 +516,7 @@ class EnhancedDocumentService:
                         extra_data={"recipient_email": r.get("email"), "recipient_name": r.get("name")}
                     )
                 else:
+                    email_failed += 1
                     logger.error(f"Failed to send email: {email_result.get('error')}")
                     await self.email_history_service.log_email(
                         template_id=template_id,
@@ -528,6 +539,22 @@ class EnhancedDocumentService:
                     }
                 )
                 document["status"] = "sent"
+
+            # Final email dispatch summary (helps diagnose "silent failures")
+            logger.info(
+                f"[generate-document] email dispatch summary: document={document_id} "
+                f"success={email_success} failed={email_failed} skipped={email_skipped} "
+                f"total_recipients={len(recipient_instances)}"
+            )
+        elif not send_email:
+            logger.info(
+                f"[generate-document] email dispatch skipped by caller (send_email=False): document={document_id}"
+            )
+        elif "email" not in delivery_channels:
+            logger.info(
+                f"[generate-document] email not in delivery_channels: document={document_id} "
+                f"channels={delivery_channels}"
+            )
         
         return document
     
