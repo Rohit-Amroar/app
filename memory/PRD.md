@@ -522,3 +522,20 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 
 **Tests**: iteration_6.json — **100% pass (17/17)**. 6 UI-tested, 6 code-reviewed, 4 regressions verified (consent, guided fill-in, date auto-fill, signature fields).
 
+
+### Phase 48.1: Field Linking Signing-View Sync Bug Fix (Apr 19)
+
+**User report**: Phase 48 builder showed duplicates as linked (fieldKey matched), but typing in one signing-view text field did NOT update the other.
+
+**Root causes**:
+1. The "Linked field" panel in the builder filtered by `f.fieldKey === selectedField.fieldKey` — when BOTH fields had undefined fieldKey (legacy templates pre-Phase-48), `undefined === undefined` evaluated true, so the UI falsely indicated linkage. But the signing-view sync required truthy `fieldKey` → no actual sync occurred.
+2. Legacy templates didn't have `fieldKey` in storage, so the sync branch was skipped entirely.
+
+**Fixes**:
+- **Builder** (`MultiPageVisualBuilder.js`): added `_ensureFieldKeys()` helper — every field without a fieldKey gets a unique runtime-generated key (`fk_{ts}_{rand}_{id}`). Applied on initial `useState` AND on the `useEffect` that syncs fields from parent. Linked-field panel now also requires truthy `f.fieldKey`.
+- **Signing view** (`InteractiveDocumentViewer.js`): renamed incoming prop to `rawFields`, then derived `fields` via `useMemo` that normalizes missing fieldKey with `fk_runtime_{id}`. This is idempotent and backward-compatible: legacy fields get unique keys → remain independent; duplicates with shared fieldKey → sync as designed.
+
+**Verification**: Live end-to-end test via Playwright — template with 2 text fields sharing `fieldKey: "fk_shared_123"`, typed "Hello World" into Field 1 → Field 2 instantly displayed "Hello World". Screenshot saved to `/tmp/sync_result.png`.
+
+**Regression**: legacy templates behave unchanged (each field independent), builder Linked-field panel only shows for truly linked fields, all prior phases intact.
+

@@ -21,7 +21,7 @@ const getRadioGroupName = (field) => field.groupName || field.group_name || `__s
 
 const InteractiveDocumentViewer = ({
   pdfUrl,
-  fields = [],
+  fields: rawFields = [],
   onFieldsChange,
   readOnly = false,
   showSignatureModal,
@@ -30,6 +30,20 @@ const InteractiveDocumentViewer = ({
   onHiddenFieldsChange,      // Callback: (Set<string>) => void — emitted when conditional-logic visibility changes
   onFieldClick,              // Optional: (fieldId) => void — called when any interactive field is clicked (for guided sync)
 }) => {
+  // Normalize incoming fields so EVERY field has a fieldKey. Backward-compat:
+  // legacy templates without fieldKey get a UNIQUE auto-generated key per field,
+  // which means they remain INDEPENDENT (no sync). Fields that already have a
+  // fieldKey (e.g., duplicates from Phase-48 builder) retain it → linked.
+  const fields = useMemo(() => {
+    return (rawFields || []).map(f => {
+      if (!f) return f;
+      if (f.fieldKey) return f;
+      return {
+        ...f,
+        fieldKey: `fk_runtime_${f.id || Math.random().toString(36).slice(2, 10)}`,
+      };
+    });
+  }, [rawFields]);
   const [numPages, setNumPages] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [fieldValues, setFieldValues] = useState({});
@@ -109,7 +123,8 @@ const InteractiveDocumentViewer = ({
     // broadcast the value to all OTHER fields sharing the same key that are
     // visible (not conditionally hidden) and not disabled. Backward-compatible:
     // fields without a fieldKey only update themselves.
-    let newValues = { ...fieldValues, [fieldId]: value };
+    const newValues = { ...fieldValues, [fieldId]: value };
+    const syncedIds = [fieldId];
     if (srcField && srcField.fieldKey && srcType === 'text') {
       (fields || []).forEach(f => {
         if (!f || f.id === fieldId) return;
@@ -118,9 +133,9 @@ const InteractiveDocumentViewer = ({
         if (f.field_disabled) return;
         if (hiddenFieldIds && hiddenFieldIds.has(f.id)) return;
         newValues[f.id] = value;
+        syncedIds.push(f.id);
       });
     }
-
     setFieldValues(newValues);
     if (onFieldsChange) {
       onFieldsChange(newValues);

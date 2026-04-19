@@ -44,7 +44,22 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
   const [currentPage, setCurrentPage] = useState(1);
   const [zoom, setZoom] = useState(1.0);
   const [draggingFromPalette, setDraggingFromPalette] = useState(null);
-  const [droppedFields, setDroppedFields] = useState(fields || []);
+  // Ensure every field has a unique fieldKey at runtime.
+  // Backward-compat: legacy templates (pre-Phase-48) don't have fieldKey in storage.
+  // We generate a unique key per field so they remain INDEPENDENT. Fields that
+  // already have a fieldKey are preserved unchanged (so duplicates stay linked).
+  const _ensureFieldKeys = useCallback((arr) => {
+    if (!Array.isArray(arr)) return [];
+    return arr.map(f => {
+      if (!f) return f;
+      if (f.fieldKey) return f;
+      return {
+        ...f,
+        fieldKey: `fk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${f.id || ''}`,
+      };
+    });
+  }, []);
+  const [droppedFields, setDroppedFields] = useState(() => _ensureFieldKeys(fields || []));
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [showGrid, setShowGrid] = useState(true);
   const [editingLabelId, setEditingLabelId] = useState(null);
@@ -260,8 +275,9 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
       
       if (hasNewFields || hasRemovedFields || countChanged) {
         console.log('[VisualBuilder] Syncing fields - new:', hasNewFields, 'removed:', hasRemovedFields, 'count:', countChanged);
-        setDroppedFields(fields);
-        droppedFieldsRef.current = fields;
+        const normalized = _ensureFieldKeys(fields);
+        setDroppedFields(normalized);
+        droppedFieldsRef.current = normalized;
       }
     }
   }, [fields]);
@@ -1751,7 +1767,10 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
               {/* Field Link — show when this field's fieldKey is shared by another field */}
               {selectedField.type === 'text' && selectedField.fieldKey && (() => {
                 const linkedFields = (droppedFields || []).filter(
-                  f => f.id !== selectedField.id && f.type === 'text' && f.fieldKey === selectedField.fieldKey
+                  f => f.id !== selectedField.id
+                    && f.type === 'text'
+                    && f.fieldKey
+                    && f.fieldKey === selectedField.fieldKey
                 );
                 if (linkedFields.length === 0) return null;
                 return (
