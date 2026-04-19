@@ -338,6 +338,10 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
 
     const newField = {
       id: `${draggingFromPalette.id}_${Date.now()}`,
+      // fieldKey: internal binding key. Fields sharing the same key auto-sync values
+      // at signing time (DocuSign-style). Each new field gets a UNIQUE key so it's
+      // independent by default. Duplicate/copy preserves the key → linked.
+      fieldKey: `fk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       type: draggingFromPalette.id,
       label: generatedLabel,
       name: `${draggingFromPalette.id}_${Date.now()}`,
@@ -1137,6 +1141,7 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                   onClick={() => handleDuplicateField(selectedField.id)}
                   className="p-1 rounded hover:bg-gray-200 text-gray-600 transition-colors"
                   title="Duplicate Field"
+                  data-testid="duplicate-field-btn"
                 >
                   <Copy className="h-4 w-4" />
                 </button>
@@ -1659,6 +1664,9 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                           ...selectedField,
                           id: `radio_${Date.now()}`,
                           name: `radio_${Date.now()}`,
+                          // This is a DIFFERENT option within the same group — give it a fresh
+                          // fieldKey so selections don't cross-sync via the value-linking system.
+                          fieldKey: `fk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
                           x: (selectedField.x || 0) + 0,
                           y: (selectedField.y || 0) + (selectedField.height || 30) + 8,
                           groupName: sourceGroup,
@@ -1739,6 +1747,36 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                   />
                 </div>
               )}
+
+              {/* Field Link — show when this field's fieldKey is shared by another field */}
+              {selectedField.type === 'text' && selectedField.fieldKey && (() => {
+                const linkedFields = (droppedFields || []).filter(
+                  f => f.id !== selectedField.id && f.type === 'text' && f.fieldKey === selectedField.fieldKey
+                );
+                if (linkedFields.length === 0) return null;
+                return (
+                  <div className="p-2.5 bg-indigo-50 border border-indigo-200 rounded-md" data-testid="field-link-panel">
+                    <div className="flex items-center gap-1.5 mb-1.5">
+                      <svg className="h-3.5 w-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                      </svg>
+                      <span className="text-xs font-semibold text-indigo-900">Linked field</span>
+                    </div>
+                    <p className="text-[11px] text-indigo-800 leading-snug mb-2">
+                      Typing in this field will auto-fill <strong>{linkedFields.length}</strong> other field{linkedFields.length === 1 ? '' : 's'} sharing the same binding key.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => updateFieldProperty(selectedField.id, 'fieldKey', `fk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`)}
+                      className="w-full text-xs font-medium text-indigo-700 hover:text-indigo-800 bg-white border border-indigo-200 rounded py-1.5 hover:bg-indigo-50 transition-colors"
+                      data-testid="field-unlink-btn"
+                    >
+                      Unlink this field
+                    </button>
+                  </div>
+                );
+              })()}
 
               {/* Conditional Logic — for all field types */}
               {['checkbox', 'radio', 'text', 'date', 'signature', 'initials'].includes(selectedField.type) && (

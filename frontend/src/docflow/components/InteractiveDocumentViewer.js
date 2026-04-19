@@ -102,7 +102,25 @@ const InteractiveDocumentViewer = ({
   }, [numPages, pdfPageHeights, pageSize.height]);
 
   const handleFieldChange = (fieldId, value) => {
-    const newValues = { ...fieldValues, [fieldId]: value };
+    const srcField = fieldsById.get(fieldId);
+    const srcType = ((srcField?.type || srcField?.field_type) || '').toLowerCase();
+
+    // Field linking: if the source field has a `fieldKey` AND it's a text field,
+    // broadcast the value to all OTHER fields sharing the same key that are
+    // visible (not conditionally hidden) and not disabled. Backward-compatible:
+    // fields without a fieldKey only update themselves.
+    let newValues = { ...fieldValues, [fieldId]: value };
+    if (srcField && srcField.fieldKey && srcType === 'text') {
+      (fields || []).forEach(f => {
+        if (!f || f.id === fieldId) return;
+        if (f.fieldKey !== srcField.fieldKey) return;
+        if ((f.type || f.field_type || '').toLowerCase() !== 'text') return;
+        if (f.field_disabled) return;
+        if (hiddenFieldIds && hiddenFieldIds.has(f.id)) return;
+        newValues[f.id] = value;
+      });
+    }
+
     setFieldValues(newValues);
     if (onFieldsChange) {
       onFieldsChange(newValues);
