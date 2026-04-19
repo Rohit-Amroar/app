@@ -539,3 +539,36 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 
 **Regression**: legacy templates behave unchanged (each field independent), builder Linked-field panel only shows for truly linked fields, all prior phases intact.
 
+
+### Phase 49: Date Enhancements + Global Read-Only (Apr 19)
+
+**Date field improvements** (`MultiPageVisualBuilder.js`):
+- **Date Mode dropdown** (`data-testid="date-mode-select"`): `auto` (auto-fill today's date — default) vs `manual` (signer picks via date picker)
+- **Alignment buttons** (left / center / right) with `data-testid="date-align-*"` applied via `field.style.textAlign`
+- Replaces the old static "Auto-filled on signing" green info panel
+
+**Global Read-Only** (`MultiPageVisualBuilder.js` — Required + Read Only side-by-side panel ~line 1191):
+- New `readOnly` boolean property on all field types EXCEPT `merge`
+- Merge field correctly excludes the checkbox (only shows Required)
+- Label field remains exempt (pre-existing — no Required/ReadOnly section)
+- Data-testids: `field-required-checkbox`, `field-readonly-checkbox`
+
+**Signing view** (`InteractiveDocumentViewer.js`):
+- `isDisabled = readOnly || field.field_disabled || field.readOnly` — applied uniformly to all field types
+- Dedicated read-only styling: `opacity-70 cursor-not-allowed` (distinct from the `opacity-60` of assigned-to-other-recipient)
+- Date field now renders three distinct states:
+  - **auto mode** → static read-only display with ✓ check icon (today's local date)
+  - **manual mode + editable** → `<input type="date">` picker (ISO ↔ MM/DD/YYYY conversion)
+  - **manual mode + readOnly** → static display with existing value or placeholder
+- Date alignment applied via `justify-start/center/end` wrapper classes
+- Auto-fill `useEffect` now only populates fields with `dateMode === 'auto'` (or unset for backward compat)
+
+**Guided fill-in** (`useGuidedFillIn.js`):
+- `isFilled` for date: auto-mode always true; manual-mode requires explicit value. Manual-mode required dates now properly block Finish.
+
+**PDF draw** (`PublicDocumentViewEnhanced.js`):
+- Manual-mode dates without a value are NOT drawn (honors signer's choice)
+- Auto-mode dates always draw fallback-to-today
+
+**Tests**: iteration_7.json — 95% success rate, all code-reviewed + UI-tested points PASS.
+
