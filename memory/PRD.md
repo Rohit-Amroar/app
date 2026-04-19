@@ -505,3 +505,20 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 5. **Click sync** — new `syncFromClick(id)` exposed (replaces raw `setActiveFieldId`), handles radio-group mapping.
 
 **Tests**: Testing agent iteration_5.json — **17/17 PASS** including regressions.
+
+### Phase 48: Field Linking & Auto-Sync (DocuSign-style) (Apr 19)
+
+**Feature**: Internal `fieldKey` property on every field enables DocuSign-style value linking. Fields sharing a key auto-sync values at signing time; duplicates are linked by default; backward-compatible with existing templates.
+
+**Implementation**:
+- **New field creation** (`MultiPageVisualBuilder.js` ~line 344): every new field gets `fieldKey: fk_{timestamp}_{rand}` — unique & independent by default
+- **Duplicate** (~line 540): `...fieldToDuplicate` spread preserves fieldKey → duplicates are auto-linked
+- **Radio "Duplicate as another option"** (~line 1669): gets a NEW fieldKey so options within a group don't cross-sync
+- **Unlink button** (`Linked field` panel ~line 1751): visible only when field's fieldKey is shared by another text field; regenerates fieldKey on click, making the field independent
+- **Signing auto-sync** (`InteractiveDocumentViewer.js` `handleFieldChange`): when a text field changes, broadcasts the value to all other text fields with matching fieldKey; skips hidden (conditional logic), field_disabled, non-text, and the source field itself
+- **Backward compat**: fields without `fieldKey` skip the sync loop → behave exactly as before (independent)
+
+**Spec limitations respected**: only **text** fields auto-sync via fieldKey (spec: "mandatory for text; optional future for checkbox/radio"). Signature and merge fields unaffected (they have their own existing sync mechanisms).
+
+**Tests**: iteration_6.json — **100% pass (17/17)**. 6 UI-tested, 6 code-reviewed, 4 regressions verified (consent, guided fill-in, date auto-fill, signature fields).
+
