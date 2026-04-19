@@ -76,6 +76,7 @@ const GenerateDocumentWizard = () => {
     if (templateId) {
       loadTemplate();
     }
+    // Fire in parallel — doesn't block template render
     loadEmailTemplates();
   }, [templateId]);
 
@@ -86,22 +87,42 @@ const GenerateDocumentWizard = () => {
   }, [formData.crm_object_type]);
 
   const loadTemplate = async () => {
+    // Session cache: hydrate instantly for snappy reopen of recently viewed templates.
+    let hydrated = false;
+    try {
+      const cacheRaw = sessionStorage.getItem(`docflow_tpl_cache:${templateId}`);
+      if (cacheRaw) {
+        const cached = JSON.parse(cacheRaw);
+        if (cached?.templateData) {
+          const t = cached.templateData;
+          setTemplate(t);
+          setSelectedVersionId(templateId);
+          const tmplRecipients = t?.recipients || [];
+          setRoutingMode(t?.routing_mode || 'sequential');
+          setRecipientDrafts(tmplRecipients.map(r => ({
+            id: r.id,
+            template_recipient_id: r.id,
+            name: '',
+            email: '',
+            routing_order: r.routing_order || 1,
+            is_required: r.is_required !== false,
+            placeholder_name: r.placeholder_name,
+            assigned_field_ids: r.assigned_field_ids || []
+          })));
+          setLoading(false); // Paint shell immediately
+          hydrated = true;
+        }
+      }
+    } catch (_cacheErr) { /* ignore */ }
+
     try {
       const data = await docflowService.getTemplate(templateId);
       setTemplate(data);
       setSelectedVersionId(templateId);
 
-      // Load version history
-      try {
-        const vData = await docflowService.getTemplateVersions(templateId);
-        setVersionHistory(vData.versions || []);
-      } catch (vErr) {
-        console.warn('Could not load versions:', vErr);
-      }
-
       const tmplRecipients = data?.recipients || [];
       setRoutingMode(data?.routing_mode || 'sequential');
-      
+
       setRecipientDrafts(tmplRecipients.map(r => ({
         id: r.id,
         template_recipient_id: r.id,
@@ -112,14 +133,14 @@ const GenerateDocumentWizard = () => {
         placeholder_name: r.placeholder_name,
         assigned_field_ids: r.assigned_field_ids || []
       })));
-      
+
       if (data.object_mapping?.parent_object) {
         setFormData(prev => ({
           ...prev,
           crm_object_type: data.object_mapping.parent_object.toLowerCase()
         }));
       }
-      
+
       if (data.trigger_config) {
         setTriggerConfig({
           enabled: data.trigger_config.enabled || false,
@@ -128,15 +149,30 @@ const GenerateDocumentWizard = () => {
           email_field: data.trigger_config.email_field || '',
           conditions: data.trigger_config.conditions || []
         });
-        
+
         if (data.trigger_config.enabled) {
           setFormData(prev => ({ ...prev, setup_trigger: true }));
         }
       }
+
+      // Shell is ready — stop blocking.
+      setLoading(false);
+
+      // Version history loads in background (shown in the version picker)
+      docflowService.getTemplateVersions(templateId)
+        .then(vData => setVersionHistory(vData.versions || []))
+        .catch(vErr => console.warn('Could not load versions:', vErr));
+
+      // Refresh session cache with latest metadata
+      try {
+        sessionStorage.setItem(
+          `docflow_tpl_cache:${templateId}`,
+          JSON.stringify({ templateData: data })
+        );
+      } catch (_saveErr) { /* quota — ignore */ }
     } catch (error) {
       console.error('Error loading template:', error);
-      toast.error('Failed to load template');
-    } finally {
+      if (!hydrated) toast.error('Failed to load template');
       setLoading(false);
     }
   };
