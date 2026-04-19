@@ -606,3 +606,25 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 
 **Verification**: curl-tested the `/validate-object` endpoint with empty recipients → score 62%, recipients check passed, zero warnings mention the old recipients string.
 
+
+
+### Phase 50: Assigned Components Functional Behavior (Feb 2026)
+
+**Goal**: Enforce strict per-recipient field visibility for packages and standalone documents, matching DocuSign behavior, while preserving document readability for fields already filled by prior signers/system.
+
+**Spec**:
+- Field **assigned** to current recipient → interactive (fill-in).
+- Field **not assigned** AND has a value (from merge fields, prior signer, or system) → **read-only** (visible, non-editable).
+- Field **not assigned** AND no value → **completely hidden** (no placeholder, no disabled state).
+- **Backward compat**: when no `assigned_components` data exists anywhere → all fields visible to all recipients (legacy behavior).
+
+**Implementation**:
+- `InteractiveDocumentViewer.js`: added `field.field_hidden` check to skip rendering entirely in both page-mode and scroll-mode loops. Field linking (`handleFieldChange`) also skips `field_hidden`/`readOnly` targets so reads-only copies don't get overwritten.
+- `PackagePublicView.js`: `loadFieldPlacements` now **annotates** each field with `__isAssigned` (instead of hard-filtering). `getFieldsForDoc` computes `field_hidden` / `readOnly` at render time based on the live `docFieldValues` map — so pre-filled values from prior signers appear as read-only to the next signer. `allRequiredFieldsComplete` skips `__isAssigned === false` fields. Document header `X/Y fields` counter and `hasAnyFields` reflect only interactive (assigned) fields.
+- `PublicDocumentViewEnhanced.js` (standalone doc signer view): replaced old `field_disabled: !isAssigned` pattern with the new hide/read-only-if-has-value semantics.
+- `useGuidedFillIn.js`: eligibility filter also excludes `field_hidden` and `readOnly` fields so Fill-In navigation skips them.
+
+**Backend**: No changes. Existing `/api/docflow/packages/public/{token}/sign-with-fields` already filters by `assigned_components` for PDF embedding and correctly merges prior-signer values.
+
+**Testing** (iteration_8.json): 7/7 backend API tests passed; code review verified all 9 visibility/linking touchpoints; backward-compat paths confirmed.
+
