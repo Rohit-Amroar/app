@@ -628,3 +628,31 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 
 **Testing** (iteration_8.json): 7/7 backend API tests passed; code review verified all 9 visibility/linking touchpoints; backward-compat paths confirmed.
 
+
+### Phase 51: Auto-Assign Components on Empty Selection (Feb 2026)
+
+**Problem**: When a user added a recipient in Generate Document → Manual Send but did NOT check any "Assigned Components", the signing UX would show nothing fillable (after Phase 50's hide logic), creating the impression that the email had silently failed. Emails were actually going out, but defensive backend logic and clear logging were missing.
+
+**Fix — Rule: empty `assigned_components` ⇒ ALL unclaimed signable fields**:
+- New helper `_auto_assign_unclaimed_fields(...)` in `generate_links_routes.py`.
+- **Basic mode** (`POST /api/v1/documents/generate-links`): runs after recipient validation. Collects claimed field IDs from non-empty recipients; fills each empty recipient (in routing_order) with the remaining unclaimed signable IDs. Merge/label types are excluded (document-level, not signer-specific). No conflicts are generated.
+- **Package mode** (same endpoint, `send_mode="package"`): runs per-document auto-assign keyed by `template_id`, writing into `assigned_components_map`.
+- **Internal Send Package** (`POST /api/docflow/packages/{package_id}/send` in `package_routes.py`): mirrors the same per-document auto-assign for parity with the wizard.
+
+**Logging** (diagnose "silent failures" end-to-end):
+- `[generate-links] auto-assign: recipient 'X' had empty assigned_components → auto-assigned N field(s)` (one per auto-filled recipient)
+- `[generate-links] plan: recipient name=… email=… role=… order=… assigned_fields=N email_trigger=yes/no` (final recipient plan)
+- `[generate-document] email dispatch summary: document=… success=X failed=Y skipped=Z total_recipients=N` (appended after the email loop in `document_service_enhanced.py`)
+- Package variants: `[generate-links/package doc=…]` and `[package-send]` prefixes.
+
+**Frontend UX hint** (`GenerateDocumentWizard.js`):
+- Indigo info banner shown when a signer recipient has zero components checked: _"No components selected — all unclaimed fields will be assigned to this recipient by default."_
+- `data-testid="assigned-components-empty-hint-{index}"`.
+
+**Backward compat**:
+- Explicit selections are always respected — auto-assign only runs for recipients whose list is empty.
+- If all fields are already claimed, empty recipients simply stay empty (email still fires; signer sees read-only/hidden fields per Phase 50 rules).
+
+**Testing** (iteration_9.json): 8/8 backend API tests passed. Verified single-recipient empty, explicit preserved, two-recipient both-empty (first gets all, second gets none — no conflict), R1-explicit + R2-empty (R2 gets remaining), package mode, package send, log patterns, and email dispatch. Frontend banner verified via code review.
+
+
