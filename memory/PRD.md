@@ -656,3 +656,37 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 **Testing** (iteration_9.json): 8/8 backend API tests passed. Verified single-recipient empty, explicit preserved, two-recipient both-empty (first gets all, second gets none — no conflict), R1-explicit + R2-empty (R2 gets remaining), package mode, package send, log patterns, and email dispatch. Frontend banner verified via code review.
 
 
+
+### Phase 52: Edit / Generate Document Performance Optimization (Feb 2026)
+
+**Problem**: Clicking Edit or Generate on a DocFlow template showed a full-screen spinner for ~6 seconds before the shell appeared. The `loadTemplate` sequence was fully serial — metadata → versions → field placements → PDF blob (sometimes including a DOCX→PDF conversion) → content blocks → merge-field parse → CRM fields — all behind a single `setLoading(true)` gate.
+
+**Fix — 4-phase non-blocking loader** (`TemplateEditor.js`):
+1. **Phase 1 (critical path, blocking)**: `getTemplate(templateId)` → `setTemplateData` → `setLoading(false)`. Shell paints immediately.
+2. **Phase 4 (heaviest, fired in parallel)**: PDF blob fetch (+ optional DOCX→PDF conversion). Runs with its own `pdfLoading` flag, shows a shimmer skeleton (`data-testid="visual-builder-skeleton"`) in the Visual Builder tab until the file lands.
+3. **Phase 2 (secondary, parallel)**: `Promise.allSettled([ getTemplateVersions, getFieldPlacements, getContentBlocks, parseFields ])` — each resolves independently, UI fills in as data arrives. Graceful degradation on individual failures.
+4. **Phase 3 (dependent, non-blocking)**: CRM fields load if `crm_connection.object_name` is present.
+
+**Session-storage stale-while-revalidate cache** (keyed `docflow_tpl_cache:{templateId}`):
+- On open, the page hydrates `templateData`, `fieldPlacements`, and `contentBlocks` from `sessionStorage` and paints immediately (no spinner).
+- Phase 1 still re-fetches in the background; fresh values replace the cache contents.
+- Second-visit shell-render time dropped from ~6s → ~2s (~67% faster) in tests.
+
+**Also**: `GenerateDocumentWizard.js` got the same hydrate-then-revalidate pattern. `getTemplateVersions` now loads asynchronously after `getTemplate`, rather than serially blocking the shell.
+
+**Preserves** (verified by testing agent code review):
+- Signing flows (Phase 49 DocuSign UX)
+- Field linking via `fieldKey` sync
+- Conditional logic evaluation
+- Assigned-components hide/read-only (Phase 50) and auto-assign (Phase 51)
+
+**Testing** (iteration_10.json):
+- ✅ Shell renders early with header/tabs before PDF arrives
+- ✅ Skeleton shown while `pdfLoading=true`
+- ✅ Session cache hydration confirmed (~2s reopen vs ~6s first visit)
+- ✅ 4 field placements render correctly in Visual Builder
+- ✅ Validation invalidation on field-change still works
+- ✅ ESLint clean on both files
+- Note: `POST /api/docflow/templates/{id}/parse-fields` returning 500 for some templates is a pre-existing issue (backend PDF download) — now properly isolated by `Promise.allSettled` so it no longer blocks shell render.
+
+
