@@ -29,7 +29,10 @@ const ValidationPanel = ({ templateId, templateData, fieldPlacements, onValidati
   useEffect(() => {
     if (!autoRunToken) return;
     runValidation();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // runValidation is intentionally omitted — including it causes an
+    // exhaustive-deps warning but would re-create the closure and cause
+    // double-firing; autoRunToken is the only driver we need.
+    // eslint-disable-next-line
   }, [autoRunToken]);
 
   // ─── Normal Strict Validation (backend is source of truth) ─────
