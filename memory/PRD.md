@@ -714,3 +714,32 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 **Testing** (iteration_11.json): 16/16 backend API tests passed. Frontend UI verified: ConfirmSubmitDialog flows, SignatureModal reset logic, Next button in page mode, date format defaults, radio defaultChecked + hideLabelOnFinal. Lint clean across all 8 touched files.
 
 
+
+### Phase 54: Guided Nav + Overflow Containment (Feb 2026)
+
+**Problem A — Start/Next skipped optional fields**
+In `useGuidedFillIn.js`, `requiredFields` was driving BOTH the Finish-enabled gate AND Start/Next navigation. Optional text/checkbox/merge-with-fallback/etc. were therefore invisible to guided navigation — signers could only be walked through required fields.
+
+**Fix A**: Split the concerns:
+- **`navigableFields`** — ALL visible + assigned interactive fields (signature, initials, text, date, checkbox, radio, merge-with-fallbackToInput). Excludes labels and plain merge (CRM-populated, non-interactive). Skip rules: `field_hidden`, `field_disabled`, `readOnly`, unassigned.
+- **`requiredFields`** — unchanged; still drives the `X of Y required completed` counter and Finish-button gate.
+- `start` / `goToNext` / `syncFromClick` now operate on `navigableFields` with unfilled-aware ordering. First unfilled navigable becomes the target; if all filled, advance linearly.
+- New exports: `navigableFieldIds`, `hasAnyNavigable`, `navUnfilledCount`, `navAllComplete`.
+- `PublicDocumentViewEnhanced.js` — `showStart` / `showNext` now key off `hasAnyNavigable + navUnfilledCount`. `canFinish` still requires required-only completion. Counter UI unchanged (still shows required count).
+
+**Problem B — Field content overflowing the author's bounding box**
+Dates, long text, "Fill In" chips were visually spilling outside the rectangles defined in the Visual Builder when the box was sized small.
+
+**Fix B**: Strict containment + responsive typography in `InteractiveDocumentViewer.js`:
+- Outer wrapper in **both** page-mode and scroll-mode render loops now sets `overflow: hidden` + `boxSizing: border-box`.
+- New `resolveResponsiveFontSize(baseSize, h, w)` helper: `min(baseSize, 70% of (h-4), w/3)` — caps font size so it fits regardless of author's chosen base.
+- **Text field**: `whiteSpace: nowrap` + `textOverflow: ellipsis` + responsive font-size.
+- **Date field (auto + manual + disabled)**: responsive font-size + `truncate` on the value span; check icon hidden when height < 24px.
+- **Merge field**: responsive font-size + `whiteSpace: nowrap` + `truncate`.
+- **Signature/Initials**: existing `object-contain` already clipped images; wrapper `overflow: hidden` guarantees it at the page level. "Click to sign" chip downsized to 11px with `truncate`.
+
+**Preserves** (verified by testing agent): required-field validation, guided pulse animation, conditional logic (`hiddenFieldIds`), `fieldKey` linking, assigned_components rules (Phase 50/51), date auto-fill + format (Phase 53), signature reuse prompt, ConfirmSubmitDialog (Phase 53).
+
+**Testing** (iteration_12.json): 100% pass on all 7 guided-nav sub-tests + 5 overflow-containment checks + 7 regression checks. Lint clean.
+
+
