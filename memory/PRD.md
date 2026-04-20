@@ -690,3 +690,27 @@ User reported: guided fill-in detected only 1 of 4 signature fields across an 18
 - Note: `POST /api/docflow/templates/{id}/parse-fields` returning 500 for some templates is a pre-existing issue (backend PDF download) — now properly isolated by `Promise.allSettled` so it no longer blocks shell render.
 
 
+
+### Phase 53: DocFlow 10-Point Enhancement Bundle (Feb 2026)
+
+**10 bug fixes + feature enhancements spanning signing UX, field fidelity, and cross-module PDF parity**.
+
+**Phase A — Critical Bug Fixes**
+- **(1) Next button navigation**: `InteractiveDocumentViewer.js` scroll-to-active-field now retries up to ~1s (8 attempts × 120ms) so page-mode works even while the target PDF page is still rendering.
+- **(3) Merge field typing bug (single-char limit)**: Removed `externalFieldValues[field.id]` from the `crmValue` computation. The user's own typed value was flowing back through props and re-classifying the field as "CRM-populated", which unmounted the `<input>`. Now only real CRM keys (`obj.field`, `field`) count.
+- **(6) Initials field bleed-through**: `SignatureModal.js` now resets `mode`, `typedText`, `selectedFont`, `hasDrawn`, `applyToAll` every time `isOpen` flips to true. Typing "John Doe" into a signature field no longer pre-fills the next Initials modal.
+- **(9) Acknowledgement checkbox → Confirmation popup**: New `ConfirmSubmitDialog.js` component (reusable, tone variants indigo/emerald/red). Replaces the old "I have reviewed…" checkbox in both `PackagePublicView.js` (Sign/Review/Approve) and `PublicDocumentViewEnhanced.js` (Finish). Role-specific titles: "Confirm signing" / "Confirm review" / "Confirm approval".
+
+**Phase B — Field Fidelity & Dates**
+- **(2) Position accuracy across Builder/signing/PDF**: Backend `fitz.get_text_length(...)` in `package_public_routes.py` + `package_public_link_routes.py`; frontend `helv.widthOfTextAtSize(...)` in `PublicDocumentViewEnhanced.js`. Text/date/merge/label all honor `field.style.textAlign` (left/center/right) with real text-width measurement.
+- **(4) Default date format**: Switched back to **MM/DD/YYYY** (previous default was DD/MM/YYYY). `formatLocalMMDDYYYY` now actually emits MM/DD/YYYY; new `formatDate(date, fmt)` utility handles all four supported formats. New date fields default to `label: "Date Signed"`.
+- **(5) Custom Date Format property**: New Builder property supporting `MM/DD/YYYY | DD/MM/YYYY | YYYY-MM-DD | MMM DD, YYYY`. Applied end-to-end: signing page (auto + manual), completed document, final PDF, package + template flows, merge fields converted to date pickers. The date-mode selector previously present is preserved (Auto vs Manual).
+- **(7) Signature/Initials alignment**: Both fields now accept `style.textAlign` (left/center/right) via the shared Text Styling panel, and both the signing canvas and final PDF honor that alignment with proper container justification.
+
+**Phase C — Radio + Cross-Module Parity**
+- **(8) Radio defaultChecked + hideLabelOnFinal**: New Builder properties wired into a `useEffect` that pre-selects the default option on signing (signer can still change). `hideLabelOnFinal` suppresses the option label in read-only/completed renders for a cleaner final document.
+- **(10) Final-PDF parity**: Backend PyMuPDF embed now draws radio options (selected only, filled circle + optional label), matching the pdf-lib frontend embed. Both flows agree on: alignment, which options render, date format pass-through.
+
+**Testing** (iteration_11.json): 16/16 backend API tests passed. Frontend UI verified: ConfirmSubmitDialog flows, SignatureModal reset logic, Next button in page mode, date format defaults, radio defaultChecked + hideLabelOnFinal. Lint clean across all 8 touched files.
+
+
