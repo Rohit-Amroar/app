@@ -769,3 +769,21 @@ Phase 55 shipped with a "Maximum update depth exceeded" console error caught by 
 **Testing** (iteration_14): 100% pass. No render warnings. Fill In badge, Previous/Next navigation, ConfirmSubmitDialog, hidden-field skip all verified.
 
 
+
+### Phase 56: Final-PDF Rendering Polish (Feb 2026)
+
+**5-point consistency pass** bringing the final PDF output to DocuSign parity with the Builder and Signing page:
+
+**(1) Signature / Initials aspect-fit + alignment** (was: stretched to fill field rect). Backend (`package_public_routes.py`, `package_public_link_routes.py`) now reads the embedded image's native dimensions via `fitz.Pixmap`, computes an aspect-fit sub-rect (never exceeds the author's bounding box), then horizontally aligns it per `field.style.textAlign` (`left` / `center` / `right`). Frontend pdf-lib path (`PublicDocumentViewEnhanced.js`) uses the same formula via `image.width` / `image.height`. Vertical center preserved.
+
+**(2) Radio option labels always hidden** on signing + final PDF. `InteractiveDocumentViewer.js` radio render: no visible label; only `aria-label` for screen readers. Backend embed: label drawing removed entirely (previously guarded by `hideLabelOnFinal`). Matches DocuSign's "circle-only" aesthetic.
+
+**(3) Field page sync in pagination mode**. `MultiPageVisualBuilder.js` drag handler now writes `page: currentPage` when the user drags a field while in pagination (page) mode, fixing the "Placed list always shows Pg 1" stale-reference bug. Continuous-mode page recalc unchanged.
+
+**(4) Signature alignment honored in final PDF** — previously only the signing page respected it. See (1).
+
+**(5) Date Signed alignment** — already honored since Phase 53 (text-width measurement + `tx` computation); verified still working. No code change required.
+
+**Testing** (iteration_15): 11/11 backend code-review tests passed; frontend signing flow (Start/Next/Previous/Finish), guided nav, and page navigation all PASS. Only remaining console note: dev-only "Cannot update a component while rendering" warning — already mitigated with `setTimeout(fn, 0)` deferral in Phase 55.1; not blocking.
+
+

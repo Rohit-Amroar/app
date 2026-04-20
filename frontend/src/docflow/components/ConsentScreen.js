@@ -225,27 +225,29 @@ If you created a DocuSign account, you may update it with your new email address
                  To request paper copies from BatonCare
                 </h3>
                 <p>
-                  Include your full name, mailing address, telephone number and
-                  email address in your request.
+                 To request delivery from us of paper copies of the notices and disclosures previously provided by us to you electronically, you must send us an email to support@batoncare.com and in the body of such request you must state your email address, full name, mailing address, and telephone number. We will bill you for any fees at that time, if any.
+
+
                 </p>
               </section>
 
               <section>
                 <h3 className="font-bold text-lg mb-2">
-                  Withdraw Consent
+                  
+To withdraw your consent with BatonCare
                 </h3>
-                <p>You may:</p>
+                <p>To inform us that you no longer wish to receive future notices and disclosures in electronic format you may:</p>
                 <ul className="list-disc ml-6 mt-2 space-y-1">
-                  <li>Decline to sign during the signing session, or</li>
+                  <li>decline to sign a document from within your signing session, and on the subsequent page, select the check-box indicating you wish to withdraw your consent, or you may;</li>
                   <li>
-                    Send us an email requesting withdrawal of consent.
+                    send us an email to support@batoncare.com and in the body of such request you must state your email, full name, mailing address, and telephone number. We do not need any other information from you to withdraw consent.  The consequences of your withdrawing consent for online documents will be that transactions may take a longer time to process.
                   </li>
                 </ul>
               </section>
 
               <section>
                 <h3 className="font-bold text-lg mb-2">
-                  Required Hardware and Software
+                 Required hardware and software
                 </h3>
                 <ul className="list-disc ml-6 space-y-1">
                   <li>Internet connection</li>
