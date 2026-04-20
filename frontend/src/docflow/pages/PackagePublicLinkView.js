@@ -714,6 +714,7 @@ const PackagePublicLinkView = () => {
                               readOnly={false}
                               showSignatureModal={(fieldId, isInit) => openSignatureModal(doc.document_id, fieldId, isInit)}
                               externalFieldValues={docValues}
+                              signerName={userName || ''}
                             />
                           </div>
                         ) : (

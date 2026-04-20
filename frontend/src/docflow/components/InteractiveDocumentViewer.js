@@ -3,6 +3,7 @@ import { Document, Page, pdfjs } from 'react-pdf';
 import { CheckCircle, Layers, ScrollText, Check } from 'lucide-react';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
+import { computeInitials, isLegacyInitialsImage } from '../utils/initials';
 
 // Configure PDF.js worker
 pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
@@ -66,6 +67,7 @@ const InteractiveDocumentViewer = ({
   activeFieldId = null,      // For guided fill-in: the field to highlight + scroll to
   onHiddenFieldsChange,      // Callback: (Set<string>) => void — emitted when conditional-logic visibility changes
   onFieldClick,              // Optional: (fieldId) => void — called when any interactive field is clicked (for guided sync)
+  signerName = '',           // Full name of the active signer (used to auto-derive initials, DocuSign-style)
 }) => {
   // Normalize incoming fields so EVERY field has a fieldKey. Backward-compat:
   // legacy templates without fieldKey get a UNIQUE auto-generated key per field,
@@ -152,6 +154,36 @@ const InteractiveDocumentViewer = ({
       return next;
     });
   }, [fields, onFieldsChange]);
+
+  // ─── Auto-fill INITIALS fields from signer name (DocuSign-style) ───
+  // The Initials field is identity-based: it shows the signer's initials
+  // ("Rohit Singh" → "RS") rather than a drawn signature. Whenever the
+  // signer name is known (or changes) and a field has no value yet — OR
+  // only has a legacy drawn-signature data-URL from the old behavior —
+  // we auto-populate the computed initials. Users can still override by
+  // editing the field inline.
+  useEffect(() => {
+    if (!fields || fields.length === 0) return;
+    const computed = computeInitials(signerName);
+    if (!computed) return;
+    setFieldValues(prev => {
+      let changed = false;
+      const next = { ...prev };
+      fields.forEach(f => {
+        if ((f.type || f.field_type) !== 'initials') return;
+        if (f.field_disabled || f.field_hidden) return;
+        const existing = next[f.id];
+        // Auto-fill when empty OR carrying a legacy drawn-signature image.
+        if (!existing || isLegacyInitialsImage(existing)) {
+          next[f.id] = computed;
+          changed = true;
+        }
+      });
+      if (!changed) return prev;
+      if (onFieldsChange) onFieldsChange(next);
+      return next;
+    });
+  }, [fields, signerName, onFieldsChange]);
 
   const onDocumentLoadSuccess = ({ numPages }) => {
     setNumPages(numPages);
@@ -704,29 +736,75 @@ const InteractiveDocumentViewer = ({
       }
 
       case 'initials': {
-        const hasInitials = Boolean(fieldValue);
-        const iniAlign = field.style?.textAlign || field.alignment || 'center';
+        // DocuSign-style Initials: identity-based TEXT (not a drawn image).
+        // Auto-filled from signerName via the effect above. Click = instant
+        // fill if somehow still empty; user may edit to override.
+        const computedInitials = computeInitials(signerName);
+        const rawVal = fieldValue;
+        const displayVal = rawVal && !isLegacyInitialsImage(rawVal)
+          ? rawVal
+          : computedInitials;
+        const baseIniFs = Number((field.style?.fontSize || '').toString().replace('px', '')) || 16;
+        const iniFs = resolveResponsiveFontSize(baseIniFs, field.height, field.width);
+        const iniAlign = field.style?.textAlign || 'center';
         const iniJustify = iniAlign === 'left' ? 'justify-start' : iniAlign === 'right' ? 'justify-end' : 'justify-center';
+        const handleInitialsClick = () => {
+          if (isDisabled) return;
+          // Ensure a value is set the moment the user interacts, even if the
+          // auto-fill effect hasn't yet run (e.g. signerName arrived later).
+          if (!displayVal) return; // nothing to fill — name unknown
+          if (!rawVal || isLegacyInitialsImage(rawVal)) {
+            handleFieldChange(field.id, computedInitials);
+          }
+        };
+        const iniStyle = {
+          fontFamily: field.style?.fontFamily || undefined,
+          fontSize: `${iniFs}px`,
+          fontWeight: field.style?.fontWeight || 600,
+          fontStyle: field.style?.fontStyle || undefined,
+          textDecoration: field.style?.textDecoration || undefined,
+          textAlign: iniAlign,
+          color: field.style?.color || undefined,
+          whiteSpace: 'nowrap',
+          textOverflow: 'ellipsis',
+          lineHeight: 1.1,
+          letterSpacing: '0.04em',
+        };
+        // Editable inline input (DocuSign lets you override). readOnly fields
+        // stay read-only; assigned-to-others fields stay disabled.
         return (
-          <div 
-            onClick={!isDisabled ? () => showSignatureModal && showSignatureModal(field.id, true) : null}
-            className={`w-full h-full border-2 rounded flex items-center ${iniJustify} transition-colors ${
+          <div
+            onClick={handleInitialsClick}
+            className={`w-full h-full border-2 rounded flex items-center ${iniJustify} overflow-hidden transition-colors ${
               field.field_disabled
                 ? 'border-gray-300 bg-gray-50'
-                : hasInitials
+                : displayVal
                   ? 'border-indigo-500 bg-white'
                   : 'border-indigo-500 bg-indigo-50/70 hover:bg-indigo-100'
-            } ${!isDisabled && !hasInitials ? 'cursor-pointer' : ''} ${disabledStyle}`}
-            title={field.field_disabled ? (field.field_hint || 'Assigned to another recipient') : 'Click for initials'}
+            } ${!isDisabled ? 'cursor-text' : ''} ${disabledStyle}`}
+            title={field.field_disabled
+              ? (field.field_hint || 'Assigned to another recipient')
+              : (displayVal ? 'Click to edit initials' : 'Enter your full name to auto-fill initials')}
             data-testid={`field-${field.id}`}
           >
-            {hasInitials ? (
-              <img src={fieldValue} alt="Initials" className="max-w-full max-h-full object-contain" />
-            ) : (
-              <span className="text-[11px] font-medium text-indigo-700 truncate px-1">
-                {field.field_disabled ? 'Other recipient' : 'Click for initials'}
-              </span>
-            )}
+            <input
+              type="text"
+              value={displayVal || ''}
+              onChange={(e) => {
+                if (isDisabled) return;
+                // Keep uppercase + short — DocuSign caps initials too.
+                const v = (e.target.value || '').toUpperCase().slice(0, 6);
+                handleFieldChange(field.id, v);
+              }}
+              disabled={isDisabled}
+              placeholder={field.field_disabled ? 'Other recipient' : (computedInitials ? computedInitials : 'Initials')}
+              className={`w-full h-full bg-transparent border-0 outline-none px-1 ${
+                iniAlign === 'left' ? 'text-left' : iniAlign === 'right' ? 'text-right' : 'text-center'
+              }`}
+              style={iniStyle}
+              onClick={(e) => e.stopPropagation()}
+              data-testid={`field-${field.id}-input`}
+            />
           </div>
         );
       }

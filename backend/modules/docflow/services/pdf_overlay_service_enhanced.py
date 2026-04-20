@@ -468,11 +468,20 @@ class PDFOverlayService:
     def _draw_initials_field(self, c: canvas.Canvas, x: float, y: float, width: float,
                             height: float, field_id: str, field_values: Dict[str, Any],
                             field: Optional[Dict[str, Any]] = None):
-        """Draw initials on PDF with aspect-fit + alignment (Phase 58)."""
+        """Draw initials on PDF.
+
+        Phase 61 (DocuSign-style):
+          • New path: value is plain TEXT (e.g. "RS"). Drawn as bold text
+            with font/alignment honouring field.style.
+          • Legacy path: value starts with 'data:image/...' (drawn-initials
+            image from the old behavior). Rendered as aspect-fit image so
+            previously-signed docs still look correct.
+        """
         initials_data = field_values.get(field_id)
         if not initials_data:
             return
 
+        # Legacy drawn-initials image → keep existing aspect-fit rendering.
         if isinstance(initials_data, str) and 'data:image' in initials_data:
             try:
                 base64_data = initials_data.split(',')[1] if ',' in initials_data else initials_data
@@ -502,10 +511,29 @@ class PDFOverlayService:
                 sub_y = y + (height - fit_h) / 2
 
                 c.drawImage(img_reader, sub_x, sub_y, width=fit_w, height=fit_h, mask='auto')
-
-                logger.info(f"Drew initials at ({sub_x}, {sub_y}) align={align}")
+                logger.info(f"Drew legacy initials image at ({sub_x}, {sub_y}) align={align}")
+                return
             except Exception as e:
-                logger.error(f"Error drawing initials: {e}")
+                logger.error(f"Error drawing legacy initials image: {e}")
+                return
+
+        # DocuSign-style text initials (e.g. "RS", "RKS"). Render as bold text.
+        try:
+            text = str(initials_data).strip()
+            if not text:
+                return
+            # Use a sane default base size for initials (larger than body text).
+            style = (field or {}).get('style') or {}
+            merged_field = dict(field or {})
+            merged_style = dict(style)
+            # Ensure bold unless author explicitly overrode.
+            if 'fontWeight' not in merged_style:
+                merged_style['fontWeight'] = 'bold'
+            merged_field['style'] = merged_style
+            self._draw_text_with_style(c, x, y, width, height, text, merged_field)
+            logger.info(f"Drew initials text '{text}' at ({x}, {y})")
+        except Exception as e:
+            logger.error(f"Error drawing initials text: {e}")
     
 
     def _draw_merge_field(self, c: canvas.Canvas, x: float, y: float, width: float,

@@ -446,6 +446,8 @@ const PublicDocumentViewEnhanced = () => {
           }
         } else if (field.type === 'initials' && fieldValue) {
           if (fieldValue.startsWith('data:image')) {
+            // Legacy drawn-initials image (from old behavior). Keep support
+            // for back-compat so previously-signed docs still render.
             try {
               const base64Data = fieldValue.split(',')[1];
               const imageBytes = Uint8Array.from(atob(base64Data), c => c.charCodeAt(0));
@@ -463,6 +465,30 @@ const PublicDocumentViewEnhanced = () => {
                 page.drawImage(image, { x: subX, y: subY, width: fitW, height: fitH });
               }
             } catch (error) { console.error('Error embedding initials:', error); }
+          } else {
+            // Phase 61: DocuSign-style text initials — draw as bold text.
+            // Font metrics mirror the text/date branch so sizing stays inside
+            // the author's bounding box across all renderers.
+            try {
+              const drawValue = String(fieldValue);
+              const baseFs = (parseInt(field.style?.fontSize || '16') || 16) * scale;
+              const hCap = Math.max(8, (ptHeight - 4) * 0.70);
+              const wCap = Math.max(8, ptWidth / 3);
+              const fSize = Math.max(8, Math.min(baseFs, hCap, wCap, 28));
+              const pad = 5 * scale;
+              const textW = measureTextWidth(drawValue, fSize);
+              let xOff;
+              if (field.style?.textAlign === 'left') xOff = pad;
+              else if (field.style?.textAlign === 'right') xOff = Math.max(pad, ptWidth - textW - pad);
+              else xOff = Math.max(pad, (ptWidth - textW) / 2);
+              page.drawText(drawValue, {
+                x: x + xOff,
+                y: y + (ptHeight / 2) - (fSize * 0.35),
+                size: fSize,
+                font: helv,
+                color: rgb(0, 0, 0),
+              });
+            } catch (error) { console.error('Error drawing initials text:', error); }
           }
         } else if ((field.type === 'text' || field.type === 'date') && (fieldValue || (field.type === 'date' && (field.dateMode || 'auto') === 'auto'))) {
           // For 'date' type:
@@ -1234,6 +1260,7 @@ const PublicDocumentViewEnhanced = () => {
                     activeFieldId={activeFieldId}
                     onHiddenFieldsChange={setHiddenFieldIds}
                     onFieldClick={syncGuidedFromClick}
+                    signerName={formData?.signer_name || ''}
                   />
                 );
               })()}
