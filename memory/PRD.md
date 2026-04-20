@@ -787,3 +787,20 @@ Phase 55 shipped with a "Maximum update depth exceeded" console error caught by 
 **Testing** (iteration_15): 11/11 backend code-review tests passed; frontend signing flow (Start/Next/Previous/Finish), guided nav, and page navigation all PASS. Only remaining console note: dev-only "Cannot update a component while rendering" warning — already mitigated with `setTimeout(fn, 0)` deferral in Phase 55.1; not blocking.
 
 
+
+### Phase 57: Radio Label Builder-Canvas Purge + Validation Noise Removal (Feb 2026)
+
+**(1) Radio labels on Builder canvas** — Phase 56 removed them from signing + final PDF but the Builder canvas was still rendering `<span>Option 1</span>` next to every radio field, defeating the clean DocuSign aesthetic. `MultiPageVisualBuilder.js` radio canvas render now shows only the circle + a hover tooltip for the author. Option Label + Option Value remain fully editable in the properties panel; stored in backend intact.
+
+**(2) Validation noise purge** — Per user request, recipient + routing-mode checks removed ENTIRELY from `validation_service.py`:
+- `CHECK_DEFINITIONS` trimmed from 8 → 6 entries (dropped `recipients`, `routing_mode`).
+- `validate_template_obj()` no longer invokes `_check_recipients` / `_check_routing_mode`.
+- Those methods physically removed with Phase 57 comment noting that recipient/routing validation is now enforced exclusively at Send time via `generate_links_routes.py`.
+- Validation categories now `{Template, CRM, Fields}` only — zero mentions of "recipient", "pre-configured", or "Routing mode 'sequential'" anywhere in the response.
+- Score math stays deterministic: all 6 pass → 100; 3/6 → 50.
+
+**Preserves**: page-sync (Phase 56), signature aspect-fit + alignment (Phase 56), all guided-nav + ConfirmSubmitDialog flows, backend/frontend PDF embed parity.
+
+**Testing** (iteration_16): 7/7 backend validation-API tests passed. Code review confirmed radio label removal on all 4 surfaces (builder canvas, signing page, backend PyMuPDF, frontend pdf-lib). ValidationPanel UI dynamically renders whatever check count the backend returns — no UI fix needed.
+
+
