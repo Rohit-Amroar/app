@@ -226,6 +226,56 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
   const [loadingDynamicFields, setLoadingDynamicFields] = useState(false);
   const [viewMode, setViewMode] = useState('pagination'); // 'pagination' | 'continuous'
 
+  // ─── Phase 59: Reconcile stale `page` values on mode switch ───
+  // Some fields carry a cumulative Y (from scroll-mode placement) but a stale
+  // `page: 1`. Whenever viewMode changes (or page geometry becomes known), walk
+  // every field and recompute `page` from its current Y coordinate using the
+  // PDF page offsets. Edge case: a field overlapping two pages is assigned by
+  // its TOP (y) position, per the spec. No-op when geometry not yet available.
+  const reconcileFieldPages = useCallback(() => {
+    const pageCount = pdfPageOffsets?.length || 0;
+    if (!pageCount) return;  // Offsets not computed yet
+    setDroppedFields(prev => {
+      let changed = false;
+      const next = prev.map(f => {
+        if (!f) return f;
+        const y = Number(f.y) || 0;
+        // Derive page index from cumulative Y. Fields already in page-relative
+        // coordinates (y < first page height) stay on `f.page` if valid.
+        const firstPageH = pdfPageHeights[0] || 1035;
+        const isPageRelative = y >= 0 && y <= firstPageH && (f.page || 1) >= 1;
+        if (isPageRelative && f.page) return f;
+        // Cumulative-Y → (page, pageRelativeY) lookup
+        let computedPage = 1;
+        let newY = y;
+        for (let i = 0; i < pageCount; i++) {
+          const nextOffset = i + 1 < pageCount ? pdfPageOffsets[i + 1] : Infinity;
+          if (y >= pdfPageOffsets[i] && y < nextOffset) {
+            computedPage = i + 1;
+            newY = y - pdfPageOffsets[i];
+            break;
+          }
+        }
+        if (computedPage !== f.page || newY !== f.y) {
+          changed = true;
+          return { ...f, page: computedPage, y: newY };
+        }
+        return f;
+      });
+      if (changed && onFieldsChange) {
+        // Propagate to parent so backend payload stays in sync.
+        onFieldsChange(next);
+      }
+      return changed ? next : prev;
+    });
+    // eslint-disable-next-line
+  }, [pdfPageOffsets, pdfPageHeights]);
+
+  // Run reconciliation whenever viewMode changes OR offsets first become known.
+  useEffect(() => {
+    reconcileFieldPages();
+  }, [viewMode, pdfPageOffsets, reconcileFieldPages]);
+
   useEffect(() => {
     const selectedField = droppedFields.find(f => f.id === selectedFieldId);
     if (selectedField?.type === 'merge') {
