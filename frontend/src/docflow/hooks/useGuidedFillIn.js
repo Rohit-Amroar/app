@@ -120,7 +120,48 @@ export default function useGuidedFillIn({
     return recipientIdSet.has(String(fieldAssigned));
   }, [assignedSet, recipientIdSet]);
 
-  // ─── Ordered list of required fields for this signer ───
+  // ─── ALL interactive fields (for Start/Next navigation) ───
+  // Previously `requiredFields` drove both navigation AND Finish-enabled logic,
+  // which meant Start/Next skipped optional fields. We now split them:
+  //   navigableFields  — ALL visible+assigned interactive fields (Start/Next traverses these)
+  //   requiredFields   — only required ones (drive the X/Y counter + Finish button)
+  const NON_INTERACTIVE_TYPES = new Set(['label', 'merge']);
+  const navigableFields = useMemo(() => {
+    const eligible = (fields || []).filter(f => {
+      if (!f || !f.id) return false;
+      if (hiddenFieldIds && hiddenFieldIds.has(f.id)) return false;
+      if (f.field_disabled) return false;
+      if (f.field_hidden) return false;
+      if (f.readOnly) return false;
+      if (!isAssignedToCurrentSigner(f)) return false;
+      const t = getFieldType(f);
+      // Label is static; merge is CRM-populated or rendered as read-only text —
+      // both are "not interactive" from the signer's perspective and are skipped.
+      if (NON_INTERACTIVE_TYPES.has(t)) return false;
+      // Merge with fallbackToInput is interactive → include
+      if (t === 'merge' && (f.fallbackToInput === true)) return true;
+      return true;
+    });
+    // De-dup radio groups
+    const seenGroups = new Set();
+    const deduped = [];
+    eligible.forEach(f => {
+      if (getFieldType(f) === 'radio') {
+        const group = GROUP_KEY_FOR(f);
+        if (group) {
+          if (seenGroups.has(group)) return;
+          seenGroups.add(group);
+        }
+      }
+      deduped.push(f);
+    });
+    deduped.sort(sortByReadingOrder);
+    return deduped;
+  }, [fields, hiddenFieldIds, isAssignedToCurrentSigner, NON_INTERACTIVE_TYPES]);
+
+  const navigableFieldIds = useMemo(() => navigableFields.map(f => f.id), [navigableFields]);
+
+  // ─── Ordered list of REQUIRED fields for this signer (drives Finish + counter) ───
   const requiredFields = useMemo(() => {
     const eligible = (fields || []).filter(f => {
       if (!f || !f.id) return false;
@@ -164,55 +205,63 @@ export default function useGuidedFillIn({
   const hasAnyRequired = totalRequired > 0;
   const allComplete = totalRequired > 0 && pendingFieldIds.length === 0;
 
-  // Auto-advance: if the current active field is filled, move to the next pending.
-  // Uses the sorted order so we pick the next one AFTER the current position.
+  // Auto-advance: after a field is filled, move to the next UNFILLED navigable
+  // field so the signer flows through everything (DocuSign-style), not just the
+  // required ones. Falls back to next navigable if all are filled.
   useEffect(() => {
     if (!activeFieldId) return;
 
-    // Check if the active field (or its radio group) is now filled.
-    const activeField = requiredFields.find(f => f.id === activeFieldId);
+    const activeField = navigableFields.find(f => f.id === activeFieldId);
     if (!activeField) {
-      // Active no longer required (e.g., hidden by conditional) → jump to first pending.
-      setActiveFieldId(pendingFieldIds[0] || null);
+      // Active no longer navigable (e.g., hidden by conditional) → first unfilled pending
+      setActiveFieldId(pendingFieldIds[0] || navigableFieldIds[0] || null);
       return;
     }
-    const stillPending = pendingFieldIds.includes(activeFieldId);
-    if (!stillPending) {
-      // Find the NEXT pending field after the current position in sorted order.
-      const currentIdx = requiredFieldIds.indexOf(activeFieldId);
-      const nextId = requiredFieldIds
+    // Compute unfilled across all navigable (required + optional)
+    const navUnfilled = navigableFields.filter(f => !isFilled(f, fieldValues)).map(f => f.id);
+    const wasFilled = !navUnfilled.includes(activeFieldId);
+    if (wasFilled) {
+      const currentIdx = navigableFieldIds.indexOf(activeFieldId);
+      // Next UNFILLED after current position; else first unfilled; else next navigable; else stay
+      const nextId = navigableFieldIds
         .slice(currentIdx + 1)
-        .find(id => pendingFieldIds.includes(id))
-        || pendingFieldIds[0]       // wrap around if any still pending
+        .find(id => navUnfilled.includes(id))
+        || navUnfilled[0]
+        || navigableFieldIds[currentIdx + 1]
         || null;
       setActiveFieldId(nextId);
     }
-  }, [pendingFieldIds, activeFieldId, requiredFieldIds, requiredFields]);
+  }, [fieldValues, navigableFields, navigableFieldIds, pendingFieldIds, activeFieldId]);
 
   const start = useCallback(() => {
     setStarted(true);
-    const first = pendingFieldIds[0] || null;
+    // Start at the first UNFILLED navigable field; if all are filled, land on first.
+    const firstUnfilled = navigableFields.find(f => !isFilled(f, fieldValues));
+    const first = (firstUnfilled ? firstUnfilled.id : navigableFieldIds[0]) || null;
     setActiveFieldId(first);
-  }, [pendingFieldIds]);
+  }, [navigableFields, navigableFieldIds, fieldValues]);
 
   const goToNext = useCallback(() => {
     setStarted(true);
     if (!activeFieldId) {
-      setActiveFieldId(pendingFieldIds[0] || null);
+      const firstUnfilled = navigableFields.find(f => !isFilled(f, fieldValues));
+      setActiveFieldId((firstUnfilled ? firstUnfilled.id : navigableFieldIds[0]) || null);
       return;
     }
-    const currentIdx = requiredFieldIds.indexOf(activeFieldId);
-    const nextId = requiredFieldIds
+    const currentIdx = navigableFieldIds.indexOf(activeFieldId);
+    // Prefer the next UNFILLED; if none after, wrap to first unfilled; else advance linearly.
+    const nextUnfilledAfter = navigableFields
       .slice(currentIdx + 1)
-      .find(id => pendingFieldIds.includes(id))
-      || pendingFieldIds.find(id => id !== activeFieldId)
+      .find(f => !isFilled(f, fieldValues));
+    const nextId = nextUnfilledAfter?.id
+      || (navigableFields.find(f => !isFilled(f, fieldValues)) || {}).id
+      || navigableFieldIds[(currentIdx + 1) % Math.max(1, navigableFieldIds.length)]
       || null;
     setActiveFieldId(nextId);
-  }, [pendingFieldIds, requiredFieldIds, activeFieldId]);
+  }, [navigableFields, navigableFieldIds, activeFieldId, fieldValues]);
 
   const syncFromClick = useCallback((fieldId) => {
-    // Only sync if the clicked field is part of the required list — avoids hijacking
-    // clicks on optional fields. For radio, map to the group's first field id.
+    // Clicking ANY navigable field should sync the guided cursor (not just required).
     if (!fieldId) return;
     const clicked = (fields || []).find(f => f.id === fieldId);
     if (!clicked) return;
@@ -220,15 +269,21 @@ export default function useGuidedFillIn({
     if (getFieldType(clicked) === 'radio') {
       const group = GROUP_KEY_FOR(clicked);
       if (group) {
-        const groupLead = requiredFields.find(f => GROUP_KEY_FOR(f) === group);
+        const groupLead = navigableFields.find(f => GROUP_KEY_FOR(f) === group);
         if (groupLead) targetId = groupLead.id;
       }
     }
-    if (requiredFieldIds.includes(targetId)) {
+    if (navigableFieldIds.includes(targetId)) {
       setStarted(true);
       setActiveFieldId(targetId);
     }
-  }, [fields, requiredFieldIds, requiredFields]);
+  }, [fields, navigableFieldIds, navigableFields]);
+
+  // Navigation availability — Start/Next should appear whenever there's any
+  // navigable field (required OR optional). "Finish" still keys off required.
+  const navUnfilledCount = navigableFields.filter(f => !isFilled(f, fieldValues)).length;
+  const hasAnyNavigable = navigableFieldIds.length > 0;
+  const navAllComplete = hasAnyNavigable && navUnfilledCount === 0;
 
   return {
     requiredFieldIds,
@@ -238,6 +293,12 @@ export default function useGuidedFillIn({
     totalRequired,
     allComplete,
     hasAnyRequired,
+    // NEW — navigation-specific (all interactive fields)
+    navigableFieldIds,
+    hasAnyNavigable,
+    navUnfilledCount,
+    navAllComplete,
+    // flow controls
     started,
     start,
     goToNext,

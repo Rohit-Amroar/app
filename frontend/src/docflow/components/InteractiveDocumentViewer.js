@@ -38,6 +38,24 @@ const formatLocalMMDDYYYY = (date = new Date()) => formatDate(date, 'MM/DD/YYYY'
 // Resolve a field's radio-group identity (new `groupName` model preferred, fallback to field.id)
 const getRadioGroupName = (field) => field.groupName || field.group_name || `__single_${field.id}`;
 
+/**
+ * Responsive font-size for text-like fields. Never exceeds the author's
+ * configured size; scales down when the box is too small to fit. Keeps the
+ * field content strictly inside its bounding box.
+ *
+ *   baseSize — px value from field.style.fontSize (or default)
+ *   fieldHeight — field height in px
+ *   fieldWidth  — field width in px (used to clamp very narrow fields)
+ */
+const resolveResponsiveFontSize = (baseSize, fieldHeight, fieldWidth) => {
+  const base = Math.max(6, Number(baseSize) || 10);
+  // Leave ~4px total vertical padding; font-size should be roughly 70% of remaining height.
+  const heightCap = Math.max(6, Math.floor((fieldHeight - 4) * 0.70));
+  // Hard cap by width too so very narrow boxes don't crowd — 1em ≈ 0.55px per char.
+  const widthCap = Math.max(6, Math.floor(fieldWidth / 3));
+  return Math.min(base, heightCap, widthCap);
+};
+
 const InteractiveDocumentViewer = ({
   pdfUrl,
   fields: rawFields = [],
@@ -413,14 +431,22 @@ const InteractiveDocumentViewer = ({
     
     switch (field.type || field.field_type) {
       case 'text': {
+        const baseFs = Number((field.style?.fontSize || '').toString().replace('px', '')) || 13;
+        const effectiveFs = resolveResponsiveFontSize(baseFs, field.height, field.width);
         const textStyle = {
           fontFamily: field.style?.fontFamily || undefined,
-          fontSize: field.style?.fontSize ? `${field.style.fontSize}px` : undefined,
+          fontSize: `${effectiveFs}px`,
           fontWeight: field.style?.fontWeight || undefined,
           fontStyle: field.style?.fontStyle || undefined,
           textDecoration: field.style?.textDecoration || undefined,
           textAlign: field.style?.textAlign || undefined,
           color: field.style?.color || undefined,
+          // Keep text on a single line — prevents multi-line wrap that would
+          // visually overflow a short-height box. `text-overflow` kicks in
+          // naturally because the outer wrapper already has overflow:hidden.
+          whiteSpace: 'nowrap',
+          textOverflow: 'ellipsis',
+          lineHeight: 1.1,
         };
         return (
           <input
@@ -429,7 +455,7 @@ const InteractiveDocumentViewer = ({
             onChange={(e) => !isDisabled && handleFieldChange(field.id, e.target.value)}
             placeholder={field.defaultValue || field.label || 'Enter text...'}
             disabled={isDisabled}
-            className={`w-full h-full px-2 py-1 text-sm border-2 border-blue-400 bg-blue-50 rounded focus:ring-2 focus:ring-blue-400 focus:border-transparent ${disabledStyle}`}
+            className={`w-full h-full px-2 py-1 border-2 border-blue-400 bg-blue-50 rounded focus:ring-2 focus:ring-blue-400 focus:border-transparent ${disabledStyle}`}
             style={textStyle}
             title={field.field_disabled ? (field.field_hint || 'Assigned to another recipient') : ''}
             data-testid={`field-${field.id}`}
@@ -446,6 +472,10 @@ const InteractiveDocumentViewer = ({
             ? 'justify-end'
             : 'justify-start';
         const textAlign = field.style?.textAlign || 'left';
+        // Responsive date typography: shrinks to fit a small box so a value
+        // like "12/31/2026" never spills beyond the author's bounding box.
+        const baseDateFs = Number((field.style?.fontSize || '').toString().replace('px', '')) || 13;
+        const dateFs = resolveResponsiveFontSize(baseDateFs, field.height, field.width);
 
         // Parse any stored format back to a Date. Accept all 4 formats so that
         // a field whose format changed later still renders the stored value.
@@ -474,11 +504,12 @@ const InteractiveDocumentViewer = ({
           if (isDisabled) {
             return (
               <div
-                className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded flex items-center ${alignJustify} ${disabledStyle}`}
+                className={`w-full h-full px-2 py-1 border-2 border-green-400 bg-green-50 rounded flex items-center ${alignJustify} ${disabledStyle}`}
+                style={{ fontSize: `${dateFs}px`, lineHeight: 1.1 }}
                 title={isFieldReadOnly ? 'Read-only' : ''}
                 data-testid={`field-${field.id}`}
               >
-                <span className="text-gray-800 font-medium">{fieldValue || dateFormat}</span>
+                <span className="text-gray-800 font-medium truncate">{fieldValue || dateFormat}</span>
               </div>
             );
           }
@@ -492,8 +523,8 @@ const InteractiveDocumentViewer = ({
                 const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
                 if (mm) handleFieldChange(field.id, formatDate(new Date(+mm[1], +mm[2] - 1, +mm[3]), dateFormat));
               }}
-              className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded focus:ring-2 focus:ring-green-400 focus:border-transparent`}
-              style={{ textAlign }}
+              className={`w-full h-full px-2 py-1 border-2 border-green-400 bg-green-50 rounded focus:ring-2 focus:ring-green-400 focus:border-transparent`}
+              style={{ textAlign, fontSize: `${dateFs}px`, lineHeight: 1.1 }}
               data-testid={`field-${field.id}`}
             />
           );
@@ -501,15 +532,17 @@ const InteractiveDocumentViewer = ({
 
         // Auto mode: fill with today's date in the field's chosen format.
         const displayValue = fieldValue || formatDate(new Date(), dateFormat);
+        // Hide the small check icon when the box is too short to comfortably fit it.
+        const showCheckIcon = (field.height || 0) >= 24;
         return (
           <div
-            className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded flex items-center ${alignJustify} ${disabledStyle}`}
-            style={{ textAlign }}
+            className={`w-full h-full px-2 py-1 border-2 border-green-400 bg-green-50 rounded flex items-center ${alignJustify} ${disabledStyle}`}
+            style={{ fontSize: `${dateFs}px`, lineHeight: 1.1 }}
             title={isFieldReadOnly ? 'Read-only' : 'Automatically filled with today\'s date'}
             data-testid={`field-${field.id}`}
           >
-            <Check className="h-3.5 w-3.5 text-green-600 mr-1.5 flex-shrink-0" />
-            <span className="text-gray-800 font-medium">{displayValue}</span>
+            {showCheckIcon && <Check className="h-3 w-3 text-green-600 mr-1 flex-shrink-0" />}
+            <span className="text-gray-800 font-medium truncate">{displayValue}</span>
           </div>
         );
       }
@@ -643,7 +676,7 @@ const InteractiveDocumentViewer = ({
             {hasSignature ? (
               <img src={fieldValue} alt="Signature" className="max-w-full max-h-full object-contain" />
             ) : (
-              <span className="text-xs font-medium text-indigo-700">
+              <span className="text-[11px] font-medium text-indigo-700 truncate px-1">
                 {field.field_disabled ? 'Other recipient' : 'Click to sign'}
               </span>
             )}
@@ -671,7 +704,7 @@ const InteractiveDocumentViewer = ({
             {hasInitials ? (
               <img src={fieldValue} alt="Initials" className="max-w-full max-h-full object-contain" />
             ) : (
-              <span className="text-xs font-medium text-indigo-700">
+              <span className="text-[11px] font-medium text-indigo-700 truncate px-1">
                 {field.field_disabled ? 'Other recipient' : 'Click for initials'}
               </span>
             )}
@@ -722,18 +755,22 @@ const InteractiveDocumentViewer = ({
         }
 
         const displayValue = crmValue || userEnteredValue;
+        const baseMergeFs = Number((field.style?.fontSize || '').toString().replace('px', '')) || 13;
+        const mergeFs = resolveResponsiveFontSize(baseMergeFs, field.height, field.width);
         const mergeStyle = {
           fontFamily: field.style?.fontFamily || undefined,
-          fontSize: field.style?.fontSize ? `${field.style.fontSize}px` : undefined,
+          fontSize: `${mergeFs}px`,
           fontWeight: field.style?.fontWeight || undefined,
           fontStyle: field.style?.fontStyle || undefined,
           textDecoration: field.style?.textDecoration || undefined,
           textAlign: field.style?.textAlign || undefined,
           color: field.style?.color || undefined,
           justifyContent: field.style?.textAlign === 'center' ? 'center' : field.style?.textAlign === 'right' ? 'flex-end' : 'flex-start',
+          lineHeight: 1.1,
+          whiteSpace: 'nowrap',
         };
         return (
-          <div className="w-full h-full px-2 py-1 border-2 border-orange-300 bg-orange-50 rounded flex items-center text-sm text-gray-700" style={mergeStyle} data-testid={`field-${field.id}`}>
+          <div className="w-full h-full px-2 py-1 border-2 border-orange-300 bg-orange-50 rounded flex items-center text-gray-700 truncate" style={mergeStyle} data-testid={`field-${field.id}`}>
             {displayValue || field.mergePattern}
           </div>
         );
@@ -815,6 +852,11 @@ const InteractiveDocumentViewer = ({
                   top: `${field.y}px`,
                   width: `${field.width}px`,
                   height: `${field.height}px`,
+                  // Strict containment — content must never overflow the
+                  // author's bounding box. Signature images, long text, and
+                  // date strings all get clipped to this rectangle.
+                  overflow: 'hidden',
+                  boxSizing: 'border-box',
                   pointerEvents: 'auto',
                   zIndex: isActive ? 20 : 10,
                   animation: isActive ? 'pulseActiveField 1.6s ease-in-out infinite' : undefined,
@@ -967,6 +1009,10 @@ const InteractiveDocumentViewer = ({
                         top: `${field.y}px`,
                         width: `${field.width}px`,
                         height: `${field.height}px`,
+                        // Strict containment — content must never overflow
+                        // the author's bounding box (Phase 54).
+                        overflow: 'hidden',
+                        boxSizing: 'border-box',
                         pointerEvents: 'auto',
                         zIndex: isActive ? 20 : 10,
                         animation: isActive ? 'pulseActiveField 1.6s ease-in-out infinite' : undefined,

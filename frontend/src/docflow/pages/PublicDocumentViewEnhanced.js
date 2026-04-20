@@ -85,6 +85,8 @@ const PublicDocumentViewEnhanced = () => {
     totalRequired,
     allComplete: guidedAllComplete,
     hasAnyRequired,
+    hasAnyNavigable,
+    navUnfilledCount,
     started: guidedStarted,
     start: startGuided,
     goToNext: goToNextField,
@@ -824,8 +826,11 @@ const PublicDocumentViewEnhanced = () => {
 
           const pendingCount = pendingFieldIds.length;
           const progressPct = totalRequired > 0 ? Math.round((completedCount / totalRequired) * 100) : 0;
-          const showStart = hasAnyRequired && !guidedStarted && pendingCount > 0;
-          const showNext = hasAnyRequired && guidedStarted && pendingCount > 0;
+          // Start/Next appear whenever there are ANY navigable (interactive)
+          // fields with room to advance — required OR optional. Finish still
+          // depends only on required-field completion.
+          const showStart = hasAnyNavigable && !guidedStarted && navUnfilledCount > 0;
+          const showNext  = hasAnyNavigable && guidedStarted  && navUnfilledCount > 0;
           const canFinish = (guidedAllComplete || !hasAnyRequired) && !signing && canSign();
 
           return (
