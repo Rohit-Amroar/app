@@ -8,16 +8,32 @@ import 'react-pdf/dist/esm/Page/TextLayer.css';
 pdfjs.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
 
 // ─── Helpers ──────────────────────────────────────────────
-// Format a JS Date (local timezone) as DD/MM/YYYY (India/EU-friendly default).
-const formatLocalDDMMYYYY = (date = new Date()) => {
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  const yyyy = date.getFullYear();
-  return `${dd}/${mm}/${yyyy}`;
+// Supported date formats for field-level date rendering.
+const DATE_FORMATS = ['MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD', 'MMM DD, YYYY'];
+const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+/**
+ * Format a JS Date in the given format.
+ * Accepted: MM/DD/YYYY (default) | DD/MM/YYYY | YYYY-MM-DD | MMM DD, YYYY
+ */
+const formatDate = (date = new Date(), fmt = 'MM/DD/YYYY') => {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  const mmm = MONTH_SHORT[d.getMonth()];
+  switch (fmt) {
+    case 'DD/MM/YYYY':   return `${dd}/${mm}/${yyyy}`;
+    case 'YYYY-MM-DD':   return `${yyyy}-${mm}-${dd}`;
+    case 'MMM DD, YYYY': return `${mmm} ${dd}, ${yyyy}`;
+    case 'MM/DD/YYYY':
+    default:             return `${mm}/${dd}/${yyyy}`;
+  }
 };
-// Backward-compat alias: formatLocalMMDDYYYY is imported by other modules.
-// Keep the name, but emit DD/MM/YYYY so all callers stay consistent.
-const formatLocalMMDDYYYY = formatLocalDDMMYYYY;
+
+// Default (MM/DD/YYYY) — named for readability in callers
+const formatLocalMMDDYYYY = (date = new Date()) => formatDate(date, 'MM/DD/YYYY');
 
 // Resolve a field's radio-group identity (new `groupName` model preferred, fallback to field.id)
 const getRadioGroupName = (field) => field.groupName || field.group_name || `__single_${field.id}`;
@@ -69,12 +85,11 @@ const InteractiveDocumentViewer = ({
     }
   }, [externalFieldValues]);
 
-  // ─── Auto-fill date fields with today's local date (MM/DD/YYYY) ───
+  // ─── Auto-fill date fields with today's local date (field-chosen format) ───
   // Only date fields in 'auto' mode (or legacy with undefined dateMode) are auto-
   // filled. 'manual' mode fields stay empty for the signer to pick.
   useEffect(() => {
     if (!fields || fields.length === 0) return;
-    const today = formatLocalMMDDYYYY();
     setFieldValues(prev => {
       let changed = false;
       const next = { ...prev };
@@ -83,11 +98,38 @@ const InteractiveDocumentViewer = ({
         const mode = f.dateMode || 'auto';
         if (mode !== 'auto') return;
         if (next[f.id]) return;
-        next[f.id] = today;
+        const fmt = DATE_FORMATS.includes(f.dateFormat) ? f.dateFormat : 'MM/DD/YYYY';
+        next[f.id] = formatDate(new Date(), fmt);
         changed = true;
       });
       if (!changed) return prev;
-      // Propagate upward so parent's signed-PDF embed gets the auto-filled date
+      if (onFieldsChange) onFieldsChange(next);
+      return next;
+    });
+  }, [fields, onFieldsChange]);
+
+  // ─── Auto-select default radio option ───
+  // If the signer hasn't made a choice yet AND a radio field is flagged
+  // `defaultChecked`, pre-select it so recipients see the intended default
+  // (they can still change it). One default per group — first wins.
+  useEffect(() => {
+    if (!fields || fields.length === 0) return;
+    setFieldValues(prev => {
+      let changed = false;
+      const next = { ...prev };
+      const seenGroups = new Set();
+      fields.forEach(f => {
+        if ((f.type || f.field_type) !== 'radio') return;
+        if (!f.defaultChecked) return;
+        const group = getRadioGroupName(f);
+        if (seenGroups.has(group)) return;
+        seenGroups.add(group);
+        if (next[group] !== undefined && next[group] !== '') return; // user already chose / value already set
+        const val = f.optionValue || f.option_value || f.id;
+        next[group] = val;
+        changed = true;
+      });
+      if (!changed) return prev;
       if (onFieldsChange) onFieldsChange(next);
       return next;
     });
@@ -341,14 +383,24 @@ const InteractiveDocumentViewer = ({
     if (viewMode === 'page' && f.page && f.page !== currentPage) {
       setCurrentPage(f.page);
     }
-    // Wait for DOM update before scrolling
-    const t = setTimeout(() => {
+    // Wait for DOM update before scrolling. In page mode the PDF page may still
+    // be loading when the effect fires → retry with short polling up to ~1s.
+    const timers = [];
+    let attempts = 0;
+    const MAX_ATTEMPTS = 8;    // 8 × 120ms ≈ 960ms
+    const attempt = () => {
+      attempts += 1;
       const el = document.querySelector(`[data-field-wrapper="${activeFieldId}"]`);
       if (el && typeof el.scrollIntoView === 'function') {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
       }
-    }, 80);
-    return () => clearTimeout(t);
+      if (attempts < MAX_ATTEMPTS) {
+        timers.push(setTimeout(attempt, 120));
+      }
+    };
+    timers.push(setTimeout(attempt, 60));
+    return () => timers.forEach(clearTimeout);
   }, [activeFieldId, viewMode, currentPage, fieldsById]);
 
   const renderField = (field) => {
@@ -387,36 +439,46 @@ const InteractiveDocumentViewer = ({
 
       case 'date': {
         const dateMode = field.dateMode || 'auto';
+        const dateFormat = DATE_FORMATS.includes(field.dateFormat) ? field.dateFormat : 'MM/DD/YYYY';
         const alignJustify = field.style?.textAlign === 'center'
           ? 'justify-center'
           : field.style?.textAlign === 'right'
             ? 'justify-end'
             : 'justify-start';
+        const textAlign = field.style?.textAlign || 'left';
+
+        // Parse any stored format back to a Date. Accept all 4 formats so that
+        // a field whose format changed later still renders the stored value.
+        const parseStoredDate = (s) => {
+          if (!s) return null;
+          let m;
+          if ((m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s))) {
+            // Ambiguous MM/DD vs DD/MM — resolve via the CURRENT format.
+            if (dateFormat === 'DD/MM/YYYY') return new Date(+m[3], +m[2] - 1, +m[1]);
+            return new Date(+m[3], +m[1] - 1, +m[2]); // MM/DD/YYYY
+          }
+          if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s))) {
+            return new Date(+m[1], +m[2] - 1, +m[3]);
+          }
+          if ((m = /^([A-Za-z]{3})\s+(\d{2}),\s*(\d{4})$/.exec(s))) {
+            const mi = MONTH_SHORT.indexOf(m[1]);
+            if (mi >= 0) return new Date(+m[3], mi, +m[2]);
+          }
+          const d = new Date(s);
+          return Number.isNaN(d.getTime()) ? null : d;
+        };
 
         if (dateMode === 'manual') {
-          // Convert DD/MM/YYYY <-> YYYY-MM-DD for <input type=date>
-          const toIso = (s) => {
-            if (!s) return '';
-            const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
-            // stored display is DD/MM/YYYY → ISO is YYYY-MM-DD
-            return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
-          };
-          const fromIso = (s) => {
-            if (!s) return '';
-            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-            // ISO YYYY-MM-DD → DD/MM/YYYY display
-            return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
-          };
-          const isoValue = toIso(fieldValue || '');
+          const parsed = parseStoredDate(fieldValue || '');
+          const isoValue = parsed ? formatDate(parsed, 'YYYY-MM-DD') : '';
           if (isDisabled) {
-            // Read-only or disabled: show static value (or placeholder dashes)
             return (
               <div
                 className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded flex items-center ${alignJustify} ${disabledStyle}`}
                 title={isFieldReadOnly ? 'Read-only' : ''}
                 data-testid={`field-${field.id}`}
               >
-                <span className="text-gray-800 font-medium">{fieldValue || 'DD/MM/YYYY'}</span>
+                <span className="text-gray-800 font-medium">{fieldValue || dateFormat}</span>
               </div>
             );
           }
@@ -424,19 +486,25 @@ const InteractiveDocumentViewer = ({
             <input
               type="date"
               value={isoValue}
-              onChange={(e) => handleFieldChange(field.id, fromIso(e.target.value))}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (!v) { handleFieldChange(field.id, ''); return; }
+                const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+                if (mm) handleFieldChange(field.id, formatDate(new Date(+mm[1], +mm[2] - 1, +mm[3]), dateFormat));
+              }}
               className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded focus:ring-2 focus:ring-green-400 focus:border-transparent`}
-              style={{ textAlign: field.style?.textAlign || 'left' }}
+              style={{ textAlign }}
               data-testid={`field-${field.id}`}
             />
           );
         }
 
-        // Auto mode: filled with today's date, read-only display
-        const displayValue = fieldValue || formatLocalMMDDYYYY();
+        // Auto mode: fill with today's date in the field's chosen format.
+        const displayValue = fieldValue || formatDate(new Date(), dateFormat);
         return (
           <div
             className={`w-full h-full px-2 py-1 text-sm border-2 border-green-400 bg-green-50 rounded flex items-center ${alignJustify} ${disabledStyle}`}
+            style={{ textAlign }}
             title={isFieldReadOnly ? 'Read-only' : 'Automatically filled with today\'s date'}
             data-testid={`field-${field.id}`}
           >
@@ -519,6 +587,10 @@ const InteractiveDocumentViewer = ({
         const optionLabel = field.optionLabel || field.option_label || field.label || 'Option';
         const groupValue = fieldValues[group] ?? externalFieldValues[group];
         const checked = groupValue === optionValue;
+        // Hide the option label in the "completed" (read-only) view when
+        // `hideLabelOnFinal` is set AND the option is unchecked — this keeps
+        // the final document clean of unrelated option chrome.
+        const hideLabel = !!field.hideLabelOnFinal && isDisabled && !checked;
         return (
           <label
             className={`flex items-center gap-2 w-full h-full px-2 rounded border-2 transition-colors ${
@@ -544,17 +616,21 @@ const InteractiveDocumentViewer = ({
               />
               {checked && <span className="w-2.5 h-2.5 rounded-full bg-pink-600" />}
             </span>
-            <span className="text-xs text-gray-800 font-medium truncate select-none">{optionLabel}</span>
+            {!hideLabel && (
+              <span className="text-xs text-gray-800 font-medium truncate select-none">{optionLabel}</span>
+            )}
           </label>
         );
       }
 
       case 'signature': {
         const hasSignature = Boolean(fieldValue);
+        const sigAlign = field.style?.textAlign || field.alignment || 'center';
+        const sigJustify = sigAlign === 'left' ? 'justify-start' : sigAlign === 'right' ? 'justify-end' : 'justify-center';
         return (
           <div 
             onClick={!isDisabled ? () => showSignatureModal && showSignatureModal(field.id, false) : null}
-            className={`w-full h-full border-2 rounded flex items-center justify-center transition-colors ${
+            className={`w-full h-full border-2 rounded flex items-center ${sigJustify} transition-colors ${
               field.field_disabled
                 ? 'border-gray-300 bg-gray-50'
                 : hasSignature
@@ -577,10 +653,12 @@ const InteractiveDocumentViewer = ({
 
       case 'initials': {
         const hasInitials = Boolean(fieldValue);
+        const iniAlign = field.style?.textAlign || field.alignment || 'center';
+        const iniJustify = iniAlign === 'left' ? 'justify-start' : iniAlign === 'right' ? 'justify-end' : 'justify-center';
         return (
           <div 
             onClick={!isDisabled ? () => showSignatureModal && showSignatureModal(field.id, true) : null}
-            className={`w-full h-full border-2 rounded flex items-center justify-center transition-colors ${
+            className={`w-full h-full border-2 rounded flex items-center ${iniJustify} transition-colors ${
               field.field_disabled
                 ? 'border-gray-300 bg-gray-50'
                 : hasInitials
@@ -605,9 +683,14 @@ const InteractiveDocumentViewer = ({
         const mergeObj = field.merge_object || field.mergeObject || '';
         const mergeField = field.merge_field || field.mergeField || '';
         const fullKey = `${mergeObj}.${mergeField}`;
+        // crmValue = true CRM/merge value only (never the user-entered input).
+        // Previously we also accepted externalFieldValues[field.id] here, which
+        // broke "convert to input": the moment the user typed 1 character, that
+        // value flowed back into externalFieldValues via onFieldsChange and then
+        // re-classified the field as "has CRM value", unmounting the <input/>.
         const crmValue = fieldValues[fullKey] || fieldValues[mergeField]
-          || externalFieldValues[field.id] || externalFieldValues[fullKey] || externalFieldValues[mergeField] || '';
-        const userEnteredValue = fieldValue || fieldValues[`${field.id}_fallback`] || '';
+          || externalFieldValues[fullKey] || externalFieldValues[mergeField] || '';
+        const userEnteredValue = fieldValue || '';
         
         if (!crmValue && field.fallbackToInput) {
           const inputType = field.fallbackInputType || 'text';
@@ -939,5 +1022,5 @@ const InteractiveDocumentViewer = ({
   );
 };
 
-export { formatLocalMMDDYYYY, getRadioGroupName };
+export { formatLocalMMDDYYYY, formatDate, DATE_FORMATS, getRadioGroupName };
 export default InteractiveDocumentViewer;

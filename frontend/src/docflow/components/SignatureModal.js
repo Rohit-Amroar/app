@@ -23,10 +23,28 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
   const showApplyToAll = otherFields.length > 0;
 
   useEffect(() => {
-    if (isOpen && mode === 'draw') {
-      initializeCanvas();
+    if (isOpen) {
+      // Reset state every time the modal opens so the signer can't accidentally
+      // carry text from a previous field (e.g., typing "John Doe" for signature
+      // and having it pre-filled into the next Initials modal).
+      setMode('draw');
+      setTypedText('');
+      setSelectedFont(0);
+      setHasDrawn(false);
+      setApplyToAll(false);
+      if (mode === 'draw') {
+        initializeCanvas();
+      }
     }
-  }, [isOpen, mode]);
+    // eslint-disable-next-line
+  }, [isOpen]);
+
+  // Re-initialize the canvas whenever mode switches to 'draw' (after the canvas
+  // DOM node remounts). Separate from the open-reset effect above.
+  useEffect(() => {
+    if (isOpen && mode === 'draw') initializeCanvas();
+    // eslint-disable-next-line
+  }, [mode, isOpen]);
 
   const initializeCanvas = () => {
     const canvas = canvasRef.current;

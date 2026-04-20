@@ -15,7 +15,7 @@ const FIELD_TYPES = [
   { id: 'signature', label: 'Signature', icon: Edit3, color: '#3B82F6', bgColor: '#DBEAFE', borderColor: '#3B82F6', width: 200, height: 80 },
   { id: 'initials', label: 'Initials', icon: FileText, color: '#6366F1', bgColor: '#E0E7FF', borderColor: '#6366F1', width: 80, height: 40 },
   { id: 'text', label: 'Text Input', icon: Type, color: '#10B981', bgColor: '#D1FAE5', borderColor: '#10B981', width: 150, height: 40 },
-  { id: 'date', label: 'Date', icon: Calendar, color: '#8B5CF6', bgColor: '#EDE9FE', borderColor: '#8B5CF6', width: 120, height: 40 },
+  { id: 'date', label: 'Date Signed', icon: Calendar, color: '#8B5CF6', bgColor: '#EDE9FE', borderColor: '#8B5CF6', width: 120, height: 40 },
   { id: 'checkbox', label: 'Checkbox + Label', icon: CheckSquare, color: '#F59E0B', bgColor: '#FEF3C7', borderColor: '#F59E0B', width: 160, height: 30, hasLabel: true },
   { id: 'radio', label: 'Radio Group', icon: CircleDot, color: '#EC4899', bgColor: '#FCE7F3', borderColor: '#EC4899', width: 160, height: 80, hasOptions: true },
   { id: 'merge', label: 'Merge Field', icon: BracesIcon, color: '#F97316', bgColor: '#FFEDD5', borderColor: '#F97316', width: 150, height: 40 },
@@ -383,6 +383,12 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
         isStatic: true
       }),
       ...(draggingFromPalette.id === 'signature' && { signatureSize: 'medium' }),
+      ...(draggingFromPalette.id === 'date' && {
+        dateMode: 'auto',
+        dateFormat: 'MM/DD/YYYY',
+        // Friendlier default label per Phase 53 — surfaces as tooltip / a11y name
+        label: 'Date Signed',
+      }),
       ...(draggingFromPalette.id === 'text' && { fieldSubType: 'single-line', defaultValue: '', characterLimit: 100 }),
       ...(draggingFromPalette.id === 'checkbox' && { checkboxLabel: 'Check to agree', checked: false }),
       ...(draggingFromPalette.id === 'radio' && {
@@ -1257,8 +1263,8 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                 </div>
               )}
 
-              {/* Text Styling Controls — for Label, Text Input, Date, and Merge Field */}
-              {['label', 'text', 'merge', 'date'].includes(selectedField.type) && (
+              {/* Text Styling Controls — for Label, Text Input, Date, Merge Field, Signature and Initials */}
+              {['label', 'text', 'merge', 'date', 'signature', 'initials'].includes(selectedField.type) && (
                 <div className="border-t border-gray-100 pt-3 mt-1 space-y-3" data-testid="text-styling-section">
                   <label className="block text-xs font-semibold text-gray-800 flex items-center gap-1.5">
                     <svg className="h-3.5 w-3.5 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
@@ -1527,22 +1533,50 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
 
               {/* Date mode dropdown (alignment + styling now comes from Text Styling section below) */}
               {selectedField.type === 'date' && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Date Mode</label>
-                  <select
-                    data-testid="date-mode-select"
-                    value={selectedField.dateMode || 'auto'}
-                    onChange={(e) => updateFieldProperty(selectedField.id, 'dateMode', e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="auto">Auto-fill with today's date</option>
-                    <option value="manual">Allow manual selection</option>
-                  </select>
-                  <p className="mt-1 text-[10px] text-gray-500 leading-snug">
-                    {(selectedField.dateMode || 'auto') === 'auto'
-                      ? "Signer's local date is filled automatically in DD/MM/YYYY."
-                      : "Signer picks a date via a date picker (DD/MM/YYYY)."}
-                  </p>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Date Mode</label>
+                    <select
+                      data-testid="date-mode-select"
+                      value={selectedField.dateMode || 'auto'}
+                      onChange={(e) => updateFieldProperty(selectedField.id, 'dateMode', e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="auto">Auto-fill with today's date</option>
+                      <option value="manual">Allow manual selection</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Date Format</label>
+                    <select
+                      data-testid="date-format-select"
+                      value={selectedField.dateFormat || 'MM/DD/YYYY'}
+                      onChange={(e) => updateFieldProperty(selectedField.id, 'dateFormat', e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="MM/DD/YYYY">MM/DD/YYYY (e.g. 12/31/2026)</option>
+                      <option value="DD/MM/YYYY">DD/MM/YYYY (e.g. 31/12/2026)</option>
+                      <option value="YYYY-MM-DD">YYYY-MM-DD (e.g. 2026-12-31)</option>
+                      <option value="MMM DD, YYYY">MMM DD, YYYY (e.g. Dec 31, 2026)</option>
+                    </select>
+                    <p className="mt-1 text-[10px] text-gray-500 leading-snug">
+                      Applies everywhere this field appears: signing page, completed document, and the final PDF.
+                    </p>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Field Label (tooltip)</label>
+                    <input
+                      data-testid="date-label-input"
+                      type="text"
+                      value={selectedField.label || 'Date Signed'}
+                      onChange={(e) => updateFieldProperty(selectedField.id, 'label', e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500"
+                      placeholder="Date Signed"
+                    />
+                    <p className="mt-1 text-[10px] text-gray-500 leading-snug">
+                      Shown as a tooltip/hover label — defaults to "Date Signed".
+                    </p>
+                  </div>
                 </div>
               )}
 
@@ -1695,6 +1729,30 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                         placeholder="e.g. email"
                         className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded focus:ring-1 focus:ring-indigo-500 font-mono"
                       />
+                    </div>
+                    {/* NEW — Default selected + Hide label on final document */}
+                    <div className="pt-2 border-t border-gray-100 space-y-2">
+                      <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer" data-testid="radio-default-checked-wrap">
+                        <input
+                          type="checkbox"
+                          data-testid="radio-default-checked"
+                          checked={!!selectedField.defaultChecked}
+                          onChange={(e) => updateFieldProperty(selectedField.id, 'defaultChecked', e.target.checked)}
+                          className="w-3.5 h-3.5 text-indigo-600 rounded"
+                        />
+                        Default-selected option
+                        <span className="text-[10px] text-gray-400">(signer can change)</span>
+                      </label>
+                      <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer" data-testid="radio-hide-label-wrap">
+                        <input
+                          type="checkbox"
+                          data-testid="radio-hide-label"
+                          checked={!!selectedField.hideLabelOnFinal}
+                          onChange={(e) => updateFieldProperty(selectedField.id, 'hideLabelOnFinal', e.target.checked)}
+                          className="w-3.5 h-3.5 text-indigo-600 rounded"
+                        />
+                        Hide option label on completed document
+                      </label>
                     </div>
                     <button
                       data-testid="duplicate-radio-option-btn"

@@ -11,6 +11,7 @@ import InteractiveDocumentViewer from '../components/InteractiveDocumentViewer';
 import SignatureModal from '../components/SignatureModal';
 import SignatureReusePrompt from '../components/SignatureReusePrompt';
 import ConsentScreen, { hasAcceptedConsent } from '../components/ConsentScreen';
+import ConfirmSubmitDialog from '../components/ConfirmSubmitDialog';
 import useSessionSignature from '../hooks/useSessionSignature';
 
 const API_URL = process.env.REACT_APP_BACKEND_URL || '';
@@ -68,6 +69,11 @@ const PackagePublicView = () => {
   // Reuse prompt state (shown when a cached signature exists for this session)
   const [reusePrompt, setReusePrompt] = useState({ open: false, docId: null, fieldId: null, isInitials: false });
   const pollingRef = useRef(null);
+
+  // Confirm-submit dialog state (replaces the legacy "I have reviewed…" checkbox).
+  // `action` encodes the pending action so we know whether the Confirm button
+  // should sign / approve / mark reviewed.
+  const [confirmDialog, setConfirmDialog] = useState({ open: false, action: null });
 
   // Consent screen acceptance — declared at the top of the component (before any
   // early returns) to satisfy the Rules of Hooks. The key that drives the effect
@@ -714,10 +720,11 @@ const PackagePublicView = () => {
   // Whether to use the full signing experience (fields exist)
   const useFieldSigning = isSigner && hasAnyFields;
 
-  // Can sign = acknowledged + all required fields completed
+  // Can sign = all required fields completed (acknowledgement is now captured
+  // via the Confirm-Submit dialog at submission time, replacing the old checkbox).
   const canComplete = isSigner
-    ? (acknowledged && (useFieldSigning ? allRequiredFieldsComplete : true))
-    : acknowledged;
+    ? (useFieldSigning ? allRequiredFieldsComplete : true)
+    : true;
 
   // ── Main Package View ──
   // Consent gate — required BEFORE interacting with the package documents.
@@ -929,30 +936,22 @@ const PackagePublicView = () => {
           })}
         </div>
 
-        {/* VIEW_ONLY: Acknowledge + Mark Reviewed */}
+        {/* VIEW_ONLY: Mark Reviewed (confirmation via dialog) */}
         {isViewOnly && !recipientCompleted && (
           <div className="bg-white rounded-xl border border-gray-200 p-5" data-testid="review-action-section">
-            <h3 className="text-sm font-semibold text-gray-800 mb-4">Complete Your Review</h3>
+            <h3 className="text-sm font-semibold text-gray-800 mb-2">Complete Your Review</h3>
+            <p className="text-xs text-gray-500 mb-4">
+              When you're done reviewing {documents.length > 1 ? 'all documents in' : 'the document in'} this package, click below to confirm and submit your review.
+            </p>
             <button
-              onClick={() => setAcknowledged(!acknowledged)}
-              className="flex items-start gap-3 w-full text-left p-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors mb-4"
-              data-testid="acknowledge-checkbox"
-            >
-              {acknowledged ? <CheckSquare className="h-5 w-5 text-indigo-600 shrink-0 mt-0.5" /> : <Square className="h-5 w-5 text-gray-400 shrink-0 mt-0.5" />}
-              <div>
-                <p className="text-sm font-medium text-gray-800">I have reviewed {documents.length > 1 ? 'all documents in' : 'the document in'} this package</p>
-                <p className="text-xs text-gray-500 mt-0.5">By checking this box, you confirm that you have reviewed the contents.</p>
-              </div>
-            </button>
-            <button
-              onClick={() => handleAction('mark-reviewed', 'mark as reviewed')}
-              disabled={!acknowledged || submitting}
+              onClick={() => setConfirmDialog({ open: true, action: 'review' })}
+              disabled={submitting}
               className={`w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold transition-all ${
-                acknowledged && !submitting ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm' : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                !submitting ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm' : 'bg-gray-100 text-gray-400 cursor-not-allowed'
               }`}
               data-testid="mark-reviewed-btn"
             >
-              {submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Submitting...</> : <><CheckCircle2 className="h-4 w-4" /> Mark as Reviewed</>}
+              <CheckCircle2 className="h-4 w-4" /> Mark as Reviewed
             </button>
           </div>
         )}
@@ -1005,29 +1004,14 @@ const PackagePublicView = () => {
             )}
 
             <button
-              onClick={() => setAcknowledged(!acknowledged)}
-              className="flex items-start gap-3 w-full text-left p-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors mb-4"
-              data-testid="sign-acknowledge-checkbox"
-            >
-              {acknowledged ? <CheckSquare className="h-5 w-5 text-indigo-600 shrink-0 mt-0.5" /> : <Square className="h-5 w-5 text-gray-400 shrink-0 mt-0.5" />}
-              <div>
-                <p className="text-sm font-medium text-gray-800">
-                  I have reviewed and agree to sign {documents.length > 1 ? 'all documents in' : 'the document in'} this package
-                </p>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  By checking this box, you confirm that you have read the contents and consent to signing electronically.
-                </p>
-              </div>
-            </button>
-            <button
-              onClick={useFieldSigning ? handleSignWithFields : () => handleAction('mark-signed', 'sign')}
+              onClick={() => setConfirmDialog({ open: true, action: 'sign' })}
               disabled={!canComplete || submitting}
               className={`w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold transition-all ${
                 canComplete && !submitting ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm' : 'bg-gray-100 text-gray-400 cursor-not-allowed'
               }`}
               data-testid="complete-signing-btn"
             >
-              {submitting ? <><Loader2 className="h-4 w-4 animate-spin" /> Signing...</> : <><FileText className="h-4 w-4" /> Complete Signing</>}
+              <FileText className="h-4 w-4" /> Complete Signing
             </button>
           </div>
         )}
@@ -1045,38 +1029,27 @@ const PackagePublicView = () => {
               <>
                 <h3 className="text-sm font-semibold text-gray-800 mb-2">Your Decision</h3>
                 <p className="text-xs text-gray-500 mb-5">Review the signed documents above, then approve or reject this package.</p>
-                <button
-                  onClick={() => setAcknowledged(!acknowledged)}
-                  className="flex items-start gap-3 w-full text-left p-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors mb-5"
-                  data-testid="approve-acknowledge-checkbox"
-                >
-                  {acknowledged ? <CheckSquare className="h-5 w-5 text-indigo-600 shrink-0 mt-0.5" /> : <Square className="h-5 w-5 text-gray-400 shrink-0 mt-0.5" />}
-                  <div>
-                    <p className="text-sm font-medium text-gray-800">I have reviewed {documents.length > 1 ? 'all documents in' : 'the document in'} this package</p>
-                    <p className="text-xs text-gray-500 mt-0.5">You must review the documents before making a decision.</p>
-                  </div>
-                </button>
                 <div className="flex gap-3">
                   <button
                     onClick={() => setShowRejectDialog(true)}
-                    disabled={!acknowledged || submitting}
+                    disabled={submitting}
                     className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold border transition-all ${
-                      acknowledged && !submitting ? 'border-red-200 text-red-600 bg-red-50 hover:bg-red-100' : 'border-gray-200 text-gray-400 cursor-not-allowed'
+                      !submitting ? 'border-red-200 text-red-600 bg-red-50 hover:bg-red-100' : 'border-gray-200 text-gray-400 cursor-not-allowed'
                     }`}
                     data-testid="reject-btn"
                   >
                     <ThumbsDown className="h-4 w-4" /> Reject
                   </button>
                   <button
-                    onClick={() => handleAction('approve', 'approve')}
-                    disabled={!acknowledged || submitting}
+                    onClick={() => setConfirmDialog({ open: true, action: 'approve' })}
+                    disabled={submitting}
                     className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold transition-all ${
-                      acknowledged && !submitting ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm' : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                      !submitting ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm' : 'bg-gray-100 text-gray-400 cursor-not-allowed'
                     }`}
                     data-testid="approve-btn"
                   >
-                    {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ThumbsUp className="h-4 w-4" />}
-                    {submitting ? 'Approving...' : 'Approve'}
+                    <ThumbsUp className="h-4 w-4" />
+                    Approve
                   </button>
                 </div>
               </>
@@ -1134,6 +1107,47 @@ const PackagePublicView = () => {
         onClose={() => setReusePrompt({ open: false, docId: null, fieldId: null, isInitials: false })}
         onReuse={handleReuseAccept}
         onDrawNew={handleReuseDrawNew}
+      />
+
+      {/* Final submit confirmation dialog — replaces the old acknowledgement checkbox */}
+      <ConfirmSubmitDialog
+        open={confirmDialog.open}
+        submitting={submitting}
+        title={
+          confirmDialog.action === 'sign'    ? 'Confirm signing' :
+          confirmDialog.action === 'approve' ? 'Confirm approval' :
+          confirmDialog.action === 'review'  ? 'Confirm review' :
+                                               'Are you sure?'
+        }
+        message={
+          confirmDialog.action === 'sign'
+            ? (useFieldSigning
+                ? 'You have completed all required fields. Are you sure you want to submit your signature?'
+                : `Are you sure you want to sign ${documents.length > 1 ? 'all documents in this package' : 'this document'}?`)
+            : confirmDialog.action === 'approve'
+              ? `Are you sure you want to approve ${documents.length > 1 ? 'this package' : 'this document'}? This action cannot be undone.`
+              : `Are you sure you have reviewed ${documents.length > 1 ? 'all documents in' : 'the document in'} this package and want to submit your review?`
+        }
+        confirmLabel={
+          confirmDialog.action === 'sign'    ? 'Confirm & Sign' :
+          confirmDialog.action === 'approve' ? 'Confirm & Approve' :
+                                               'Confirm & Submit'
+        }
+        confirmTone={confirmDialog.action === 'approve' ? 'emerald' : 'indigo'}
+        onCancel={() => setConfirmDialog({ open: false, action: null })}
+        onConfirm={async () => {
+          const action = confirmDialog.action;
+          // Close immediately so the spinner on the target button takes over.
+          setConfirmDialog({ open: false, action: null });
+          if (action === 'sign') {
+            if (useFieldSigning) await handleSignWithFields();
+            else await handleAction('mark-signed', 'sign');
+          } else if (action === 'approve') {
+            await handleAction('approve', 'approve');
+          } else if (action === 'review') {
+            await handleAction('mark-reviewed', 'mark as reviewed');
+          }
+        }}
       />
 
       {/* Reject Dialog */}

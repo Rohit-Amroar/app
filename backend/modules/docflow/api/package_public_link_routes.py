@@ -358,10 +358,49 @@ async def submit_public_link(
                     try:
                         font_size = float(field.get("style", {}).get("fontSize", 10) or 10) * scale
                         font_size = max(6, min(font_size, 24))
-                        text_point = fitz.Point(x + 2 * scale, y + h - 4 * scale)
-                        page.insert_text(text_point, str(field_value), fontsize=font_size, color=(0, 0, 0))
+                        text_str = str(field_value)
+                        align = (field.get("style") or {}).get("textAlign") or "left"
+                        try:
+                            text_w = fitz.get_text_length(text_str, fontname="helv", fontsize=font_size)
+                        except Exception:
+                            text_w = 0
+                        if align == "center":
+                            tx = x + max(0, (w - text_w) / 2)
+                        elif align == "right":
+                            tx = x + max(0, w - text_w - 2 * scale)
+                        else:
+                            tx = x + 2 * scale
+                        page.insert_text(fitz.Point(tx, y + h - 4 * scale), text_str, fontsize=font_size, color=(0, 0, 0))
                     except Exception as e:
                         logger.warning(f"Failed to embed text for field {field_id}: {e}")
+
+                elif field_type == "radio":
+                    try:
+                        group = field.get("groupName") or field.get("group_name")
+                        option_value = field.get("optionValue") or field.get("option_value") or field_id
+                        selected_val = field_data_for_doc.get(group) if group else None
+                        if selected_val is None:
+                            selected_val = field_data_for_doc.get(field_id)
+                        if selected_val != option_value:
+                            continue
+                        radius = min(7 * scale, (h / 2) - 2 * scale)
+                        cx = x + radius + 2 * scale
+                        cy = y + h / 2
+                        page.draw_circle(fitz.Point(cx, cy), radius, color=(0, 0, 0), width=1 * scale)
+                        page.draw_circle(fitz.Point(cx, cy), radius * 0.55, color=(0, 0, 0), fill=(0, 0, 0), width=0)
+                        if not field.get("hideLabelOnFinal"):
+                            label_txt = field.get("optionLabel") or field.get("option_label") or ""
+                            if label_txt:
+                                font_size = float((field.get("style") or {}).get("fontSize", 10) or 10) * scale
+                                font_size = max(6, min(font_size, 24))
+                                page.insert_text(
+                                    fitz.Point(cx + radius + 4 * scale, cy + font_size / 3),
+                                    str(label_txt),
+                                    fontsize=font_size,
+                                    color=(0, 0, 0),
+                                )
+                    except Exception as e:
+                        logger.warning(f"Failed to embed radio field {field_id}: {e}")
 
                 elif field_type == "checkbox":
                     try:

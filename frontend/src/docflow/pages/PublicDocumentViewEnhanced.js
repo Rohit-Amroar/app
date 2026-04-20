@@ -3,10 +3,11 @@ import { useParams } from 'react-router-dom';
 import { CheckCircle, FileText, Download, Eye, Loader2, Send, ArrowLeft, XCircle, Play, ChevronRight } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { PDFDocument, rgb } from 'pdf-lib';
-import InteractiveDocumentViewer, { formatLocalMMDDYYYY, getRadioGroupName } from '../components/InteractiveDocumentViewer';
+import InteractiveDocumentViewer, { formatLocalMMDDYYYY, formatDate, DATE_FORMATS, getRadioGroupName } from '../components/InteractiveDocumentViewer';
 import SignatureModal from '../components/SignatureModal';
 import SignatureReusePrompt from '../components/SignatureReusePrompt';
 import ConsentScreen, { hasAcceptedConsent } from '../components/ConsentScreen';
+import ConfirmSubmitDialog from '../components/ConfirmSubmitDialog';
 import useSessionSignature from '../hooks/useSessionSignature';
 import useGuidedFillIn from '../hooks/useGuidedFillIn';
 
@@ -36,7 +37,10 @@ const PublicDocumentViewEnhanced = () => {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [showApproveConfirm, setShowApproveConfirm] = useState(false);
+  // Kept for backward-compat references elsewhere, but no longer user-facing —
+  // the Finish flow now uses `showFinishConfirm` + ConfirmSubmitDialog instead.
   const [signerConfirmed, setSignerConfirmed] = useState(false);
+  const [showFinishConfirm, setShowFinishConfirm] = useState(false);
 
   // User identity + verification
   const [formData, setFormData] = useState({ signer_name: '', signer_email: '' });
@@ -390,6 +394,12 @@ const PublicDocumentViewEnhanced = () => {
       const pdfBytes = await pdfResponse.arrayBuffer();
       const pdfDoc = await PDFDocument.load(pdfBytes);
       const pages = pdfDoc.getPages();
+      // Embed Helvetica up-front so we can measure text width for alignment.
+      const { StandardFonts } = await import('pdf-lib');
+      const helv = await pdfDoc.embedFont(StandardFonts.Helvetica);
+      const measureTextWidth = (text, size) => {
+        try { return helv.widthOfTextAtSize(String(text ?? ''), size); } catch { return 0; }
+      };
 
       for (const field of template?.field_placements || []) {
         const pageIndex = field.page - 1;
@@ -432,15 +442,20 @@ const PublicDocumentViewEnhanced = () => {
           }
         } else if ((field.type === 'text' || field.type === 'date') && (fieldValue || (field.type === 'date' && (field.dateMode || 'auto') === 'auto'))) {
           // For 'date' type:
-          //   - auto mode: always draw (fallback to today's local date)
+          //   - auto mode: always draw (fallback to today's local date in the field's chosen format)
           //   - manual mode: draw only if user picked a value
+          const dateFmt = DATE_FORMATS.includes(field.dateFormat) ? field.dateFormat : 'MM/DD/YYYY';
           const drawValue = field.type === 'date'
-            ? (fieldValue || formatLocalMMDDYYYY())
+            ? (fieldValue || formatDate(new Date(), dateFmt))
             : fieldValue;
           const fSize = (parseInt(field.style?.fontSize || '10') || 10) * scale;
           const pad = 5 * scale;
-          const xOff = field.style?.textAlign === 'center' ? ptWidth / 2 : field.style?.textAlign === 'right' ? ptWidth - pad : pad;
-          page.drawText(drawValue.toString(), { x: x + xOff, y: y + (ptHeight / 2) - (fSize * 0.35), size: fSize, color: rgb(0, 0, 0) });
+          const textW = measureTextWidth(drawValue, fSize);
+          let xOff;
+          if (field.style?.textAlign === 'center') xOff = Math.max(pad, (ptWidth - textW) / 2);
+          else if (field.style?.textAlign === 'right') xOff = Math.max(pad, ptWidth - textW - pad);
+          else xOff = pad;
+          page.drawText(drawValue.toString(), { x: x + xOff, y: y + (ptHeight / 2) - (fSize * 0.35), size: fSize, font: helv, color: rgb(0, 0, 0) });
         } else if (field.type === 'checkbox') {
           const boxSize = Math.min(14 * scale, ptHeight - 4 * scale);
           const boxX = x + 2 * scale;
@@ -479,36 +494,49 @@ const PublicDocumentViewEnhanced = () => {
             const optionLabel = field.optionLabel || field.option_label || field.label || 'Option';
             const groupVal = fieldValues[group];
             const checked = groupVal === optionValue;
+            // Only render the SELECTED option in the final PDF. Unchecked
+            // options are omitted so the completed document stays clean.
+            if (!checked) continue;
             const optSize = Math.min(12 * scale, ptHeight - 4 * scale);
             const optX = x + 2 * scale;
             const optY = y + (ptHeight - optSize) / 2;
-            // Outer circle
             page.drawCircle({ x: optX + optSize / 2, y: optY + optSize / 2, size: optSize / 2, borderColor: rgb(0, 0, 0), borderWidth: 1 });
-            if (checked) {
-              // Inner filled dot
-              page.drawCircle({ x: optX + optSize / 2, y: optY + optSize / 2, size: optSize / 2 - 2.5 * scale, color: rgb(0, 0, 0) });
+            page.drawCircle({ x: optX + optSize / 2, y: optY + optSize / 2, size: optSize / 2 - 2.5 * scale, color: rgb(0, 0, 0) });
+            // Respect `hideLabelOnFinal` — Phase 53 option to suppress the option label
+            if (!field.hideLabelOnFinal) {
+              page.drawText(optionLabel, {
+                x: optX + optSize + 4 * scale,
+                y: optY + (optSize / 2) - 3 * scale,
+                size: 9 * scale,
+                font: helv,
+                color: rgb(0, 0, 0)
+              });
             }
-            // Label to the right of the circle
-            page.drawText(optionLabel, {
-              x: optX + optSize + 4 * scale,
-              y: optY + (optSize / 2) - 3 * scale,
-              size: 9 * scale,
-              color: rgb(0, 0, 0)
-            });
           }
         } else if (field.type === 'merge') {
           const mergeObj = field.merge_object || field.mergeObject || '';
           const mField = field.merge_field || field.mergeField || '';
           const fullKey = `${mergeObj}.${mField}`;
-          const mergeValue = fieldValue || fieldValues[`${field.id}_fallback`] || fieldValues[fullKey] || fieldValues[mField] || field.defaultValue || '';
+          const mergeValue = fieldValue || fieldValues[fullKey] || fieldValues[mField] || field.defaultValue || '';
           if (mergeValue) {
-            page.drawText(mergeValue.toString(), { x: x + 2 * scale, y: y + (ptHeight / 2) - 3 * scale, size: 10 * scale, color: rgb(0, 0, 0) });
+            const fSize = 10 * scale;
+            const textW = measureTextWidth(mergeValue, fSize);
+            const pad = 2 * scale;
+            let xOff;
+            if (field.style?.textAlign === 'center') xOff = Math.max(pad, (ptWidth - textW) / 2);
+            else if (field.style?.textAlign === 'right') xOff = Math.max(pad, ptWidth - textW - pad);
+            else xOff = pad;
+            page.drawText(mergeValue.toString(), { x: x + xOff, y: y + (ptHeight / 2) - 3 * scale, size: fSize, font: helv, color: rgb(0, 0, 0) });
           }
         } else if (field.type === 'label' && field.text) {
           const labelSize = (parseInt(field.style?.fontSize || '12') || 12) * scale;
           const pad = 2 * scale;
-          const xOff = field.style?.textAlign === 'center' ? ptWidth / 2 : field.style?.textAlign === 'right' ? ptWidth - pad : pad;
-          page.drawText(field.text.toString(), { x: x + xOff, y: y + (ptHeight / 2) - (labelSize * 0.35), size: labelSize, color: rgb(0, 0, 0) });
+          const textW = measureTextWidth(field.text, labelSize);
+          let xOff;
+          if (field.style?.textAlign === 'center') xOff = Math.max(pad, (ptWidth - textW) / 2);
+          else if (field.style?.textAlign === 'right') xOff = Math.max(pad, ptWidth - textW - pad);
+          else xOff = pad;
+          page.drawText(field.text.toString(), { x: x + xOff, y: y + (ptHeight / 2) - (labelSize * 0.35), size: labelSize, font: helv, color: rgb(0, 0, 0) });
         }
       }
 
@@ -798,7 +826,7 @@ const PublicDocumentViewEnhanced = () => {
           const progressPct = totalRequired > 0 ? Math.round((completedCount / totalRequired) * 100) : 0;
           const showStart = hasAnyRequired && !guidedStarted && pendingCount > 0;
           const showNext = hasAnyRequired && guidedStarted && pendingCount > 0;
-          const canFinish = (guidedAllComplete || !hasAnyRequired) && signerConfirmed && !signing && canSign();
+          const canFinish = (guidedAllComplete || !hasAnyRequired) && !signing && canSign();
 
           return (
             <div
@@ -849,7 +877,7 @@ const PublicDocumentViewEnhanced = () => {
                     </button>
                   )}
                   <button
-                    onClick={handleSign}
+                    onClick={() => setShowFinishConfirm(true)}
                     disabled={!canFinish}
                     className={`inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg transition-all shadow-sm ${
                       canFinish
@@ -858,11 +886,9 @@ const PublicDocumentViewEnhanced = () => {
                     }`}
                     data-testid="guided-finish-btn"
                     title={
-                      !canFinish && !signerConfirmed
-                        ? 'Please confirm you have reviewed the document (left panel)'
-                        : !canFinish && !guidedAllComplete
-                          ? 'Fill all required fields first'
-                          : undefined
+                      !canFinish && !guidedAllComplete
+                        ? 'Fill all required fields first'
+                        : undefined
                     }
                   >
                     <CheckCircle className="h-4 w-4" />
@@ -907,18 +933,9 @@ const PublicDocumentViewEnhanced = () => {
                     </div>
                   </div>
                   <div className="pt-4 border-t border-gray-200 space-y-3">
-                    <label className="flex items-start gap-2.5 cursor-pointer select-none" data-testid="signer-confirm-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={signerConfirmed}
-                        onChange={(e) => setSignerConfirmed(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
-                      />
-                      <span className="text-sm text-gray-600 leading-tight">I confirm that I have reviewed and completed this document.</span>
-                    </label>
                     <button
-                      onClick={handleSign}
-                      disabled={!canSign() || signing || !isVerified || !signerConfirmed}
+                      onClick={() => setShowFinishConfirm(true)}
+                      disabled={!canSign() || signing || !isVerified}
                       className="hidden"
                       data-testid="complete-signing-btn"
                       aria-hidden="true"
@@ -926,7 +943,7 @@ const PublicDocumentViewEnhanced = () => {
                       {signing ? 'Signing...' : 'Complete Signing'}
                     </button>
                     <p className="text-[11px] text-gray-500 leading-snug pt-1">
-                      When all required fields are filled, click <strong className="text-indigo-600">Finish</strong> in the top bar to complete signing.
+                      When all required fields are filled, click <strong className="text-indigo-600">Finish</strong> in the top bar to complete signing. You'll be asked to confirm before submitting.
                     </p>
                   </div>
                 </div>
@@ -1289,6 +1306,24 @@ const PublicDocumentViewEnhanced = () => {
           </div>
         </div>
       )}
+
+      {/* Finish-signing confirmation dialog (replaces acknowledgement checkbox) */}
+      <ConfirmSubmitDialog
+        open={showFinishConfirm}
+        submitting={signing}
+        title="Confirm signing"
+        message="You have completed all required fields. Are you sure you want to submit your signature?"
+        confirmLabel="Confirm & Sign"
+        confirmTone="indigo"
+        onCancel={() => setShowFinishConfirm(false)}
+        onConfirm={async () => {
+          // Satisfy legacy gate used by a couple of older render paths,
+          // then close the dialog and run the actual sign flow.
+          setSignerConfirmed(true);
+          setShowFinishConfirm(false);
+          await handleSign();
+        }}
+      />
     </div>
   );
 };
