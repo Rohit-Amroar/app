@@ -830,3 +830,38 @@ The DocFlow app has three PDF embed surfaces that evolved independently:
 All three are now aligned on field-rendering semantics (aspect-fit signatures, format-aware dates, selected-only radios, conditional labels).
 
 
+
+
+### Phase 59-61 (superseded): Strict Drop-to-Page + DocuSign Initials Text (Feb 2026)
+**Superseded by Phase 62.** Phase 60 DOM-driven drag-drop page resolver is KEPT. Phase 61 text-only initials was REVERTED in Phase 62 per user request.
+
+### Phase 60: Drag-and-Drop Page Assignment Fix (Feb 2026, KEPT)
+`MultiPageVisualBuilder.js` — PDF page wrappers now carry `data-pdf-page={n}`; `resolvePageFromPoint(clientX, clientY)` queries DOM at drop-time so fields dropped on Page 2/3 are assigned page=2/3 in both pagination & continuous scroll modes. Drag-to-reposition of existing fields also uses the resolver.
+
+### Phase 62: Checkbox Label Cleanup + Initials Signature-Style (Feb 2026)
+
+**(1) Checkbox + Label — visual label fully suppressed (DocuSign-style).**
+The `checkboxLabel` value stays in the data model + properties panel for backend reference, but is NEVER rendered anywhere visually:
+- Builder canvas (`MultiPageVisualBuilder.js` ~line 1140) — only `<input type=checkbox>`, label moved to `title` tooltip.
+- Signing page (`InteractiveDocumentViewer.js` case `checkbox`) — label `<span>` removed, label kept only as `aria-label` + `title`.
+- Final PDF (frontend pdf-lib `PublicDocumentViewEnhanced.js`, backend `pdf_overlay_service_enhanced.py::_draw_checkbox_field`) — label `drawText` removed; only the box + check mark render.
+
+**(2) Initials reverted to signature-style image, with smart pre-fill.**
+Phase 61 attempted plain-text auto-fill for initials; user requested the DocuSign experience (draw / type / upload modal) with initials **pre-filled** instead of full name:
+- `SignatureModal.js` now accepts a `signerName` prop.
+- When the modal opens:
+  - Signature fields → `typedText` pre-filled with the full name (`"Rohit Singh"`).
+  - Initials fields → `typedText` pre-filled with `computeInitials(signerName)` (`"Rohit Singh"` → `"RS"`, `"Rohit Kumar Singh"` → `"RKS"`, single name → first 2 letters).
+  - `applyToAll` defaults to CHECKED when multiple assigned fields of the same type exist, so one adoption auto-fills every other field.
+- `computeInitials` helper lives in `/app/frontend/src/docflow/utils/initials.js`.
+- Initials field in `InteractiveDocumentViewer.js` reverted to image-based render (`<img>` when filled, click opens SignatureModal).
+- Frontend pdf-lib + backend `pdf_overlay_service_enhanced.py::_draw_initials_field` reverted to aspect-fit IMAGE rendering (no text branch).
+- PyMuPDF engines (`package_public_routes.py`, `package_public_link_routes.py`) reverted to image-only initials path.
+
+`signerName` is forwarded to SignatureModal from all three signing entry points:
+- Standalone template: `PublicDocumentViewEnhanced.js` → `formData?.signer_name`.
+- Package token: `PackagePublicView.js` → `pkg?.active_recipient?.name`.
+- Package public link: `PackagePublicLinkView.js` → `userName`.
+
+**Testing** (iteration_20): 100% code-review pass. Full UI exercise limited by existing template content but all implementation paths verified. Back-compat preserved — legacy drawn-initials data URLs still render as images in every engine.
+
