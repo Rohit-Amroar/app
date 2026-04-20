@@ -635,8 +635,15 @@ async def sign_with_fields(
 
                 elif field_type in ("text", "date") and field_value:
                     try:
-                        font_size = float(field.get("style", {}).get("fontSize", 10) or 10) * scale
-                        font_size = max(6, min(font_size, 24))
+                        base_fs = float(field.get("style", {}).get("fontSize", 10) or 10)
+                        # Scale from 800px canvas to PDF points, then clamp to the
+                        # field's own bounding box so text never outgrows the
+                        # author-designed rectangle (matches frontend
+                        # resolveResponsiveFontSize in InteractiveDocumentViewer).
+                        font_size = base_fs * scale
+                        height_cap = max(6, (h - 4 * scale) * 0.70)
+                        width_cap  = max(6, w / 3)
+                        font_size = max(6, min(font_size, height_cap, width_cap, 24))
                         # Honour field alignment (left / center / right) in the final PDF.
                         text_str = str(field_value)
                         align = (field.get("style") or {}).get("textAlign") or "left"
@@ -686,8 +693,11 @@ async def sign_with_fields(
                         # White background to cover placeholder text
                         bg_rect = fitz.Rect(x, y, x + w, y + h)
                         page.draw_rect(bg_rect, color=None, fill=(1, 1, 1))
-                        font_size = float(field.get("style", {}).get("fontSize", 10) or 10) * scale
-                        font_size = max(6, min(font_size, 24))
+                        base_fs = float(field.get("style", {}).get("fontSize", 10) or 10)
+                        font_size = base_fs * scale
+                        height_cap = max(6, (h - 4 * scale) * 0.70)
+                        width_cap  = max(6, w / 3)
+                        font_size = max(6, min(font_size, height_cap, width_cap, 24))
                         text_str = str(field_value)
                         align = (field.get("style") or {}).get("textAlign") or "left"
                         try:

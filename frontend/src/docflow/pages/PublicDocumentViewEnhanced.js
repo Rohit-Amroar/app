@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import { CheckCircle, FileText, Download, Eye, Loader2, Send, ArrowLeft, XCircle, Play, ChevronRight } from 'lucide-react';
+import { CheckCircle, FileText, Download, Eye, Loader2, Send, ArrowLeft, XCircle, Play, ChevronLeft, ChevronRight } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { PDFDocument, rgb } from 'pdf-lib';
 import InteractiveDocumentViewer, { formatLocalMMDDYYYY, formatDate, DATE_FORMATS, getRadioGroupName } from '../components/InteractiveDocumentViewer';
@@ -85,11 +85,13 @@ const PublicDocumentViewEnhanced = () => {
     totalRequired,
     allComplete: guidedAllComplete,
     hasAnyRequired,
+    navigableFieldIds,
     hasAnyNavigable,
     navUnfilledCount,
     started: guidedStarted,
     start: startGuided,
     goToNext: goToNextField,
+    goToPrev: goToPrevField,
     syncFromClick: syncGuidedFromClick,
   } = useGuidedFillIn({
     fields: template?.field_placements || [],
@@ -450,7 +452,12 @@ const PublicDocumentViewEnhanced = () => {
           const drawValue = field.type === 'date'
             ? (fieldValue || formatDate(new Date(), dateFmt))
             : fieldValue;
-          const fSize = (parseInt(field.style?.fontSize || '10') || 10) * scale;
+          // Match the frontend signing-page clamp (resolveResponsiveFontSize)
+          // so text never outgrows the author's rectangle in the final PDF.
+          const baseFs = (parseInt(field.style?.fontSize || '10') || 10) * scale;
+          const hCap = Math.max(6, (ptHeight - 4) * 0.70);
+          const wCap = Math.max(6, ptWidth / 3);
+          const fSize = Math.max(6, Math.min(baseFs, hCap, wCap, 24));
           const pad = 5 * scale;
           const textW = measureTextWidth(drawValue, fSize);
           let xOff;
@@ -521,7 +528,10 @@ const PublicDocumentViewEnhanced = () => {
           const fullKey = `${mergeObj}.${mField}`;
           const mergeValue = fieldValue || fieldValues[fullKey] || fieldValues[mField] || field.defaultValue || '';
           if (mergeValue) {
-            const fSize = 10 * scale;
+            const baseFs = (parseInt(field.style?.fontSize || '10') || 10) * scale;
+            const hCap = Math.max(6, (ptHeight - 4) * 0.70);
+            const wCap = Math.max(6, ptWidth / 3);
+            const fSize = Math.max(6, Math.min(baseFs, hCap, wCap, 24));
             const textW = measureTextWidth(mergeValue, fSize);
             const pad = 2 * scale;
             let xOff;
@@ -531,7 +541,10 @@ const PublicDocumentViewEnhanced = () => {
             page.drawText(mergeValue.toString(), { x: x + xOff, y: y + (ptHeight / 2) - 3 * scale, size: fSize, font: helv, color: rgb(0, 0, 0) });
           }
         } else if (field.type === 'label' && field.text) {
-          const labelSize = (parseInt(field.style?.fontSize || '12') || 12) * scale;
+          const baseFs = (parseInt(field.style?.fontSize || '12') || 12) * scale;
+          const hCap = Math.max(6, (ptHeight - 4) * 0.70);
+          const wCap = Math.max(6, ptWidth / 3);
+          const labelSize = Math.max(6, Math.min(baseFs, hCap, wCap, 24));
           const pad = 2 * scale;
           const textW = measureTextWidth(field.text, labelSize);
           let xOff;
@@ -831,6 +844,9 @@ const PublicDocumentViewEnhanced = () => {
           // depends only on required-field completion.
           const showStart = hasAnyNavigable && !guidedStarted && navUnfilledCount > 0;
           const showNext  = hasAnyNavigable && guidedStarted  && navUnfilledCount > 0;
+          // Previous: enabled once we're somewhere past the first navigable field.
+          const prevCurrentIdx = activeFieldId ? (navigableFieldIds || []).indexOf(activeFieldId) : -1;
+          const showPrev = hasAnyNavigable && guidedStarted && prevCurrentIdx > 0;
           const canFinish = (guidedAllComplete || !hasAnyRequired) && !signing && canSign();
 
           return (
@@ -861,6 +877,16 @@ const PublicDocumentViewEnhanced = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
+                  {showPrev && (
+                    <button
+                      onClick={goToPrevField}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors shadow-sm"
+                      data-testid="guided-prev-btn"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      Previous
+                    </button>
+                  )}
                   {showStart && (
                     <button
                       onClick={startGuided}

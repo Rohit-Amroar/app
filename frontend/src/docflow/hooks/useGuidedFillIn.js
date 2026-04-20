@@ -260,6 +260,17 @@ export default function useGuidedFillIn({
     setActiveFieldId(nextId);
   }, [navigableFields, navigableFieldIds, activeFieldId, fieldValues]);
 
+  const goToPrev = useCallback(() => {
+    setStarted(true);
+    if (!activeFieldId) {
+      setActiveFieldId(navigableFieldIds[0] || null);
+      return;
+    }
+    const currentIdx = navigableFieldIds.indexOf(activeFieldId);
+    if (currentIdx <= 0) return; // Already at first — Previous is a no-op (button also disabled).
+    setActiveFieldId(navigableFieldIds[currentIdx - 1]);
+  }, [navigableFieldIds, activeFieldId]);
+
   const syncFromClick = useCallback((fieldId) => {
     // Clicking ANY navigable field should sync the guided cursor (not just required).
     if (!fieldId) return;
@@ -302,6 +313,7 @@ export default function useGuidedFillIn({
     started,
     start,
     goToNext,
+    goToPrev,
     setActiveFieldId,
     syncFromClick,
   };

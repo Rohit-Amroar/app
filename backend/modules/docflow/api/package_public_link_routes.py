@@ -356,8 +356,11 @@ async def submit_public_link(
 
                 elif field_type in ("text", "date") and field_value:
                     try:
-                        font_size = float(field.get("style", {}).get("fontSize", 10) or 10) * scale
-                        font_size = max(6, min(font_size, 24))
+                        base_fs = float(field.get("style", {}).get("fontSize", 10) or 10)
+                        font_size = base_fs * scale
+                        height_cap = max(6, (h - 4 * scale) * 0.70)
+                        width_cap  = max(6, w / 3)
+                        font_size = max(6, min(font_size, height_cap, width_cap, 24))
                         text_str = str(field_value)
                         align = (field.get("style") or {}).get("textAlign") or "left"
                         try:

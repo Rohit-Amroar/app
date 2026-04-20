@@ -852,21 +852,32 @@ const InteractiveDocumentViewer = ({
                   top: `${field.y}px`,
                   width: `${field.width}px`,
                   height: `${field.height}px`,
-                  // Strict containment — content must never overflow the
-                  // author's bounding box. Signature images, long text, and
-                  // date strings all get clipped to this rectangle.
-                  overflow: 'hidden',
-                  boxSizing: 'border-box',
                   pointerEvents: 'auto',
                   zIndex: isActive ? 20 : 10,
                   animation: isActive ? 'pulseActiveField 1.6s ease-in-out infinite' : undefined,
                 }}
                 onClick={() => onFieldClick && onFieldClick(field.id)}
               >
-                {renderField(field)}
+                {/* Inner contained rect — clips field content strictly inside
+                    the author's bounding box. The "Fill In" badge is rendered
+                    as a SIBLING (below) so it isn't clipped. */}
+                <div
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    overflow: 'hidden',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  {renderField(field)}
+                </div>
                 {isActive && (
                   <div
-                    className="absolute right-full top-1/2 -translate-y-1/2 mr-2 flex items-center gap-1 pointer-events-none whitespace-nowrap"
+                    className={`absolute flex items-center gap-1 pointer-events-none whitespace-nowrap z-30 ${
+                      field.x < 90
+                        ? 'left-0 top-full mt-1'            /* Field near left edge → show below-left */
+                        : 'right-full top-1/2 -translate-y-1/2 mr-2'  /* Default: pointer from the left */
+                    }`}
                     data-testid="guided-fill-in-arrow"
                   >
                     <div className="bg-emerald-500 text-white px-3 py-1.5 rounded-l-full rounded-r shadow-lg text-xs font-semibold">
@@ -1009,20 +1020,32 @@ const InteractiveDocumentViewer = ({
                         top: `${field.y}px`,
                         width: `${field.width}px`,
                         height: `${field.height}px`,
-                        // Strict containment — content must never overflow
-                        // the author's bounding box (Phase 54).
-                        overflow: 'hidden',
-                        boxSizing: 'border-box',
                         pointerEvents: 'auto',
                         zIndex: isActive ? 20 : 10,
                         animation: isActive ? 'pulseActiveField 1.6s ease-in-out infinite' : undefined,
                       }}
                       onClick={() => onFieldClick && onFieldClick(field.id)}
                     >
-                      {renderField(field)}
+                      {/* Inner contained rect — clips field content inside the
+                          author's bounding box. The "Fill In" badge is a sibling
+                          so it isn't clipped. */}
+                      <div
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          overflow: 'hidden',
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        {renderField(field)}
+                      </div>
                       {isActive && (
                         <div
-                          className="absolute right-full top-1/2 -translate-y-1/2 mr-2 flex items-center gap-1 pointer-events-none whitespace-nowrap"
+                          className={`absolute flex items-center gap-1 pointer-events-none whitespace-nowrap z-30 ${
+                            field.x < 90
+                              ? 'left-0 top-full mt-1'
+                              : 'right-full top-1/2 -translate-y-1/2 mr-2'
+                          }`}
                           data-testid="guided-fill-in-arrow"
                         >
                           <div className="bg-emerald-500 text-white px-3 py-1.5 rounded-l-full rounded-r shadow-lg text-xs font-semibold">
