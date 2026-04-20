@@ -1,25 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { ShieldCheck, ChevronRight, FileText } from 'lucide-react';
+import React, { useState, useEffect } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  Download,
+  X,
+} from "lucide-react";
 
-/**
- * ConsentScreen — E-Sign Disclosure / "Review and Continue"
- *
- * Shown ONCE per session (keyed by sessionKey) before the signing UI.
- * All roles (Signer, Approver, Reviewer) must accept to proceed.
- *
- * Props:
- *   open: boolean
- *   sessionKey: string    — unique key per signer (e.g., `${token}::${email}`)
- *   documentName: string
- *   onContinue: () => void
- *   recipientName?: string
- */
-const STORAGE_PREFIX = 'docflow.consent.v1';
+const STORAGE_PREFIX = "docflow.consent.v1";
 
 export const hasAcceptedConsent = (sessionKey) => {
   if (!sessionKey) return false;
   try {
-    return sessionStorage.getItem(`${STORAGE_PREFIX}.${sessionKey}`) === '1';
+    return sessionStorage.getItem(`${STORAGE_PREFIX}.${sessionKey}`) === "1";
   } catch {
     return false;
   }
@@ -28,15 +21,13 @@ export const hasAcceptedConsent = (sessionKey) => {
 export const setAcceptedConsent = (sessionKey) => {
   if (!sessionKey) return;
   try {
-    sessionStorage.setItem(`${STORAGE_PREFIX}.${sessionKey}`, '1');
-  } catch {
-    /* noop */
-  }
+    sessionStorage.setItem(`${STORAGE_PREFIX}.${sessionKey}`, "1");
+  } catch {}
 };
 
-const ConsentScreen = ({ open, sessionKey, documentName, onContinue, recipientName }) => {
+const ConsentScreen = ({ open, sessionKey, onContinue }) => {
   const [agreed, setAgreed] = useState(false);
-  const [language, setLanguage] = useState('en-US');
+  const [language, setLanguage] = useState("en-US");
   const [showDisclosure, setShowDisclosure] = useState(false);
 
   useEffect(() => {
@@ -52,118 +43,290 @@ const ConsentScreen = ({ open, sessionKey, documentName, onContinue, recipientNa
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-indigo-900 via-purple-900 to-slate-900 p-4 overflow-y-auto"
-      data-testid="consent-screen"
-    >
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl my-8 overflow-hidden">
+    <div className="fixed inset-0 z-50 bg-[#201046] flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+      <div className="w-full max-w-5xl bg-white rounded-2xl shadow-2xl overflow-hidden">
+
         {/* Header */}
-        <div className="px-8 pt-8 pb-4 border-b border-gray-100">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-indigo-50">
-              <ShieldCheck className="h-5 w-5 text-indigo-600" />
-            </div>
-            <div>
-              <h2 className="text-xl font-semibold text-gray-900">Review and continue</h2>
-              <p className="text-xs text-gray-500">Electronic Record &amp; Signature Disclosure</p>
-            </div>
+        <div className="border-b border-gray-200 px-5 sm:px-8 py-5 flex items-center justify-between bg-gray-50">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-semibold text-[#2f2350]">
+              {showDisclosure
+                ? "Agreement to do business "
+                : "Review and Continue"}
+            </h2>
+            <p className="text-sm text-gray-500 mt-1">
+              Electronic Record & Signature Consent
+            </p>
           </div>
+
+          <button
+            onClick={() => setShowDisclosure(false)}
+            className="text-gray-500 hover:text-gray-700"
+          >
+            <X size={22} />
+          </button>
         </div>
 
         {/* Body */}
-        <div className="px-8 py-6 space-y-4 text-sm text-gray-700 leading-relaxed">
-          <p>
-            {recipientName ? <>Dear <strong>{recipientName}</strong>,<br /><br /></> : null}
-            You have been requested to review{documentName ? <> and take action on <strong>{documentName}</strong></> : null}.
-            On the next page please review the document, and if you agree to use electronic records and signatures, click <strong>Continue</strong> to proceed.
-          </p>
+        <div className="px-5 sm:px-8 py-6 max-h-[68vh] overflow-y-auto text-[#34284f]">
 
-          <p>
-            Signing will not be complete until you have reviewed the document, filled all required fields,
-            and confirmed your signature by clicking <strong>Finish</strong> in the top-right of the page.
-          </p>
+          {!showDisclosure ? (
+            <div className="space-y-6 text-sm sm:text-base leading-8">
 
-          <p>
-            Once completed, you will receive a copy of the signed document by email.
-          </p>
+              <p>Dear BatonCare Member,</p>
 
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={() => setShowDisclosure(!showDisclosure)}
-              className="text-indigo-600 hover:text-indigo-700 text-xs font-medium underline"
-              data-testid="consent-toggle-disclosure"
-            >
-              {showDisclosure ? 'Hide' : 'Read'} the Electronic Record and Signature Disclosure
-            </button>
-            {showDisclosure && (
-              <div className="mt-3 p-4 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-600 leading-relaxed max-h-48 overflow-y-auto" data-testid="consent-disclosure-text">
-                <p className="mb-2 font-semibold text-gray-800">Electronic Record and Signature Disclosure</p>
-                <p className="mb-2">
-                  By checking the box below you agree that: (1) any electronic records we provide are the equivalent of paper records; (2) your electronic signature on any document is legally binding; (3) you are accessing these records on a device that can view PDFs; and (4) you can print or download a copy at any time.
-                </p>
-                <p className="mb-2">
-                  You may withdraw your consent at any time before signing by closing this window. After you sign, the document becomes legally binding.
+              <p>
+                Thank you for choosing BatonCare, where your health is our
+                priority.
+              </p>
+
+              <p>
+                To initiate your BatonCare membership, please click{" "}
+                <strong>"REVIEW DOCUMENTS"</strong> above.
+              </p>
+
+              <p>
+                On the next page, please review and agree to the use of
+                electronic records and signatures, then click{" "}
+                <strong>"Continue"</strong> to begin the process of reviewing
+                and signing your documents.
+              </p>
+
+              <p>
+                Signing will not be complete until you have reviewed the
+                agreement and confirmed your signature by clicking{" "}
+                <strong>"Finish"</strong>.
+              </p>
+
+              <p>
+                Once completed, you will receive instructions to create a
+                username and password to access the BatonCare portal and manage
+                your healthcare needs.
+              </p>
+
+              <p>
+                Should you have any questions or require assistance, please do
+                not hesitate to contact us at{" "}
+                <strong>support@batoncare.com</strong> or{" "}
+                <strong>(561) 303-0007</strong>.
+              </p>
+
+              <p>
+                Thank you,
+                <br />
+                <strong>The BatonCare Team</strong>
+              </p>
+
+              <div className="border-t pt-5 text-sm text-gray-600 leading-7">
+                <p>
+                  You are receiving this email because you opted in via our
+                  website or prior communications.
                 </p>
                 <p>
-                  For support or to request paper copies, contact the sender of this document.
+                  To unsubscribe, email "Unsubscribe" to
+                  support@batoncare.com.
                 </p>
               </div>
-            )}
-          </div>
 
-          {/* Checkbox */}
-          <label className="flex items-start gap-3 pt-4 cursor-pointer select-none" data-testid="consent-checkbox-label">
-            <input
-              type="checkbox"
-              checked={agreed}
-              onChange={(e) => setAgreed(e.target.checked)}
-              className="mt-0.5 w-4 h-4 accent-indigo-600 cursor-pointer"
-              data-testid="consent-checkbox"
-            />
-            <span className="text-sm text-gray-800">
-              I agree to use electronic records and signatures.
-              <span className="text-red-500 ml-0.5">*</span>
-            </span>
-          </label>
+              <button
+                onClick={() => setShowDisclosure(true)}
+                className="underline font-medium text-[#2f2350] hover:text-indigo-700"
+              >
+                Please read the Electronic Record and Signature Disclosure
+              </button>
+
+              <label className="flex gap-3 items-start border rounded-xl p-4 bg-gray-50 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                  className="mt-1 h-4 w-4 accent-[#8bc53f]"
+                />
+
+                <span className="text-sm">
+                  I agree to use electronic records and signatures.
+                  <span className="text-red-500 ml-1">*</span>
+                </span>
+              </label>
+
+            </div>
+          ) : (
+            <div className="space-y-7 text-sm sm:text-base leading-8">
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+                  ELECTRONIC RECORD AND SIGNATURE DISCLOSURE
+                </h3>
+                <p>
+                  From time to time, BatonCare (we, us or Company) may be required by law to provide to you certain written notices or disclosures. Described below are the terms and conditions for providing to you such notices and disclosures electronically through the DocuSign system. Please read the information below carefully and thoroughly, and if you can access this information electronically to your satisfaction and agree to this Electronic Record and Signature Disclosure (ERSD), please confirm your agreement by selecting the check-box next to ‘I agree to use electronic records and signatures’ before clicking ‘CONTINUE’ within the DocuSign system.
+                </p>
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">Getting Paper Copies</h3>
+                <p>
+                 At any time, you may request from us a paper copy of any record provided or made available electronically to you by us. You will have the ability to download and print documents we send to you through the DocuSign system during and immediately after the signing session and, if you elect to create a DocuSign account, you may access the documents for a limited period of time (usually 30 days) after such documents are first sent to you. After such time, if you wish for us to send you paper copies of any such documents from our office to you, you will be charged a $0.00 per-page fee. You may request delivery of such paper copies from us by following the procedure described below.
+                </p>
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+                  Withdrawing Your Consent
+                </h3>
+                <p>
+                 If you decide to receive notices and disclosures from us electronically, you may at any time change your mind and tell us that thereafter you want to receive required notices and disclosures only in paper format. How you must inform us of your decision to receive future notices and disclosure in paper format and withdraw your consent to receive notices and disclosures electronically is described below.
+                </p>
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+                  Consequences of Changing Your Mind
+                </h3>
+                <p>
+              If you elect to receive required notices and disclosures only in paper format, it will slow the speed at which we can complete certain steps in transactions with you and delivering services to you because we will need first to send the required notices or disclosures to you in paper format, and then wait until we receive back from you your acknowledgment of your receipt of such paper notices or disclosures. Further, you will no longer be able to use the DocuSign system to receive required notices and consents electronically from us or to sign electronically documents from us.
+                </p>
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+               All notices and disclosures will be sent to you electronically
+                </h3>
+                <p>
+                 Unless you tell us otherwise in accordance with the procedures described herein, we will provide electronically to you through the DocuSign system all required notices, disclosures, authorizations, acknowledgements, and other documents that are required to be provided or made available to you during the course of our relationship with you. To reduce the chance of you inadvertently not receiving any notice or disclosure, we prefer to provide all of the required notices and disclosures to you by the same method and to the same address that you have given us. Thus, you can receive all the disclosures and notices electronically or in paper format through the paper mail delivery system. If you do not agree with this process, please let us know as described below. Please also see the paragraph immediately above that describes the consequences of your electing not to receive delivery of the notices and disclosures electronically from us.
+                </p>
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+                  How to Contact BatonCare
+                </h3>
+                <p>
+                 You may contact us to let us know of your changes as to how we may contact you electronically, to request paper copies of certain information from us, and to withdraw your prior consent to receive notices and disclosures electronically as follows:
+                </p>
+                <p>
+                  To contact us by email send messages to: <strong>support@batoncare.com</strong>
+                </p>
+                  
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+                  To advise BatonCare of your new email address
+                </h3>
+                <p>
+                To let us know of a change in your email address where we should send notices and disclosures electronically to you, you must send an email message to us at support@batoncare.com and in the body of such request you must state: your previous email address, your new email address.  We do not require any other information from you to change your email address 
+
+If you created a DocuSign account, you may update it with your new email address through your account preferences.
+                </p>
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+                 To request paper copies from BatonCare
+                </h3>
+                <p>
+                  Include your full name, mailing address, telephone number and
+                  email address in your request.
+                </p>
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+                  Withdraw Consent
+                </h3>
+                <p>You may:</p>
+                <ul className="list-disc ml-6 mt-2 space-y-1">
+                  <li>Decline to sign during the signing session, or</li>
+                  <li>
+                    Send us an email requesting withdrawal of consent.
+                  </li>
+                </ul>
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+                  Required Hardware and Software
+                </h3>
+                <ul className="list-disc ml-6 space-y-1">
+                  <li>Internet connection</li>
+                  <li>Valid email access</li>
+                  <li>Modern browser</li>
+                  <li>PDF viewer</li>
+                  <li>Ability to print or save files</li>
+                </ul>
+              </section>
+
+              <section>
+                <h3 className="font-bold text-lg mb-2">
+                  Acknowledging Your Access and Consent
+                </h3>
+                <p>
+                  By selecting the checkbox next to{" "}
+                  <strong>
+                    I agree to use electronic records and signatures
+                  </strong>
+                  , you confirm that:
+                </p>
+
+                <ul className="list-disc ml-6 mt-2 space-y-1">
+                  <li>You can access and read this disclosure.</li>
+                  <li>You can print or save this disclosure.</li>
+                  <li>
+                    You consent to receive documents electronically.
+                  </li>
+                  <li>You consent to sign documents electronically.</li>
+                </ul>
+              </section>
+
+            </div>
+          )}
         </div>
 
         {/* Footer */}
-        <div className="px-8 py-5 bg-gray-50 border-t border-gray-100 flex items-center justify-between gap-3 flex-wrap">
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="px-3 py-2 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            data-testid="consent-language-select"
-            aria-label="Language"
-          >
-            <option value="en-US">English (US)</option>
-            <option value="en-GB">English (UK)</option>
-          </select>
+        <div className="border-t border-gray-200 px-5 sm:px-8 py-5 bg-gray-50 flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-              data-testid="consent-print-btn"
+          <div className="flex gap-3 w-full sm:w-auto">
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="px-4 py-2 rounded-lg border bg-white text-sm"
             >
-              <FileText className="h-3.5 w-3.5" />
-              Print
-            </button>
+              <option value="en-US">English (US)</option>
+              <option value="en-GB">English (UK)</option>
+            </select>
+
+           
+          </div>
+
+          <div className="flex gap-3 w-full sm:w-auto">
+            {showDisclosure && (
+              <>
+                <button
+                  onClick={() => window.print()}
+                  className="px-4 py-2 rounded-lg border bg-white text-sm flex items-center gap-2"
+                >
+                  <FileText size={16} />
+                  Print
+                </button>
+
+                <button className="px-4 py-2 rounded-lg border bg-white text-sm flex items-center gap-2">
+                  <Download size={16} />
+                  Download
+                </button>
+              </>
+            )}
+
             <button
-              type="button"
-              disabled={!agreed}
               onClick={handleContinue}
-              className={`inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg transition-all ${
+              disabled={!agreed}
+              className={`px-6 py-2 rounded-lg text-sm font-medium flex items-center gap-2 ${
                 agreed
-                  ? 'bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm hover:shadow-md'
-                  : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                  ? "bg-[#8bc53f] text-white hover:opacity-90"
+                  : "bg-gray-300 text-gray-500 cursor-not-allowed"
               }`}
-              data-testid="consent-continue-btn"
             >
               Continue
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight size={16} />
             </button>
           </div>
         </div>

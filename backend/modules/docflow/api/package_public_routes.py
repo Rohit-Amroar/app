@@ -623,12 +623,44 @@ async def sign_with_fields(
                 h = field.get("height", 30) * scale
 
                 if field_type in ("signature", "initials") and field_value:
-                    # Embed base64 image
+                    # Embed base64 image as an aspect-preserving sub-rect inside
+                    # the author's bounding box, aligned per field.style.textAlign
+                    # (left/center/right). Previously `insert_image(full_rect)`
+                    # stretched the signature to fill — now it fits inside with
+                    # the correct alignment (DocuSign-style).
                     try:
                         if isinstance(field_value, str) and field_value.startswith("data:image"):
                             b64_data = field_value.split(",", 1)[1]
                             img_bytes = base64.b64decode(b64_data)
-                            img_rect = fitz.Rect(x, y, x + w, y + h)
+                            # Determine native image size via Pixmap (PyMuPDF)
+                            try:
+                                pm = fitz.Pixmap(img_bytes)
+                                img_w, img_h = pm.width, pm.height
+                                pm = None
+                            except Exception:
+                                img_w = img_h = 0
+                            # Compute aspect-fit rect within (w × h) — never overflow.
+                            align = (field.get("style") or {}).get("textAlign") or "center"
+                            if img_w > 0 and img_h > 0:
+                                aspect = img_w / img_h
+                                # Height-constrained: fit to h, width = h * aspect.
+                                fit_w = h * aspect
+                                fit_h = h
+                                if fit_w > w:
+                                    fit_w = w
+                                    fit_h = w / aspect
+                            else:
+                                fit_w, fit_h = w, h
+                            # Horizontal alignment
+                            if align == "left":
+                                sub_x = x
+                            elif align == "right":
+                                sub_x = x + (w - fit_w)
+                            else:
+                                sub_x = x + (w - fit_w) / 2
+                            # Vertical center
+                            sub_y = y + (h - fit_h) / 2
+                            img_rect = fitz.Rect(sub_x, sub_y, sub_x + fit_w, sub_y + fit_h)
                             page.insert_image(img_rect, stream=img_bytes)
                     except Exception as e:
                         logger.warning(f"Failed to embed {field_type} for field {field_id}: {e}")
@@ -748,20 +780,8 @@ async def sign_with_fields(
                         # Inner filled dot
                         page.draw_circle(fitz.Point(cx, cy), radius * 0.55, color=(0, 0, 0), fill=(0, 0, 0), width=0)
 
-                        # Optional label (omitted if `hideLabelOnFinal` is set)
-                        if not field.get("hideLabelOnFinal"):
-                            label_txt = field.get("optionLabel") or field.get("option_label") or ""
-                            if label_txt:
-                                font_size = float((field.get("style") or {}).get("fontSize", 10) or 10) * scale
-                                font_size = max(6, min(font_size, 24))
-                                label_x = cx + radius + 4 * scale
-                                label_y = cy + font_size / 3
-                                page.insert_text(
-                                    fitz.Point(label_x, label_y),
-                                    str(label_txt),
-                                    fontsize=font_size,
-                                    color=(0, 0, 0),
-                                )
+                        # Phase 56: Option label is NEVER drawn in the final PDF
+                        # (DocuSign-style — circle-only, clean output).
                     except Exception as e:
                         logger.warning(f"Failed to embed radio field {field_id}: {e}")
 

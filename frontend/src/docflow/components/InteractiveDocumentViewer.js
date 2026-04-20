@@ -641,18 +641,19 @@ const InteractiveDocumentViewer = ({
         const optionLabel = field.optionLabel || field.option_label || field.label || 'Option';
         const groupValue = fieldValues[group] ?? externalFieldValues[group];
         const checked = groupValue === optionValue;
-        // Hide the option label in the "completed" (read-only) view when
-        // `hideLabelOnFinal` is set AND the option is unchecked — this keeps
-        // the final document clean of unrelated option chrome.
-        const hideLabel = !!field.hideLabelOnFinal && isDisabled && !checked;
+        // DocuSign-style UX: option labels are NEVER shown to the signer or
+        // in the completed document — only the radio circle renders. The label
+        // stays available for the Builder config panel and backend value
+        // storage, accessible via aria-label for screen readers.
         return (
           <label
-            className={`flex items-center gap-2 w-full h-full px-2 rounded border-2 transition-colors ${
+            className={`flex items-center justify-center w-full h-full rounded border-2 transition-colors ${
               checked
                 ? 'border-pink-500 bg-pink-50'
                 : 'border-pink-400 bg-pink-50/60'
             } ${!isDisabled ? 'cursor-pointer hover:bg-pink-100' : ''} ${disabledStyle}`}
             data-testid={`field-${field.id}`}
+            title={optionLabel /* hover tooltip, no visible text */}
           >
             <span
               className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full border-2 flex-shrink-0 transition-colors ${
@@ -670,9 +671,6 @@ const InteractiveDocumentViewer = ({
               />
               {checked && <span className="w-2.5 h-2.5 rounded-full bg-pink-600" />}
             </span>
-            {!hideLabel && (
-              <span className="text-xs text-gray-800 font-medium truncate select-none">{optionLabel}</span>
-            )}
           </label>
         );
       }

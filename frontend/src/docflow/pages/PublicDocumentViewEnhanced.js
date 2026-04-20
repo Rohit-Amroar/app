@@ -430,7 +430,18 @@ const PublicDocumentViewEnhanced = () => {
               let image;
               if (fieldValue.includes('data:image/png')) image = await pdfDoc.embedPng(imageBytes);
               else if (fieldValue.includes('data:image/jpeg') || fieldValue.includes('data:image/jpg')) image = await pdfDoc.embedJpg(imageBytes);
-              if (image) page.drawImage(image, { x, y, width: ptWidth, height: ptHeight });
+              if (image) {
+                // Aspect-fit + align (Phase 56) — signature respects
+                // field.style.textAlign (left/center/right) inside the box.
+                const aspect = image.width / image.height || 1;
+                let fitW = ptHeight * aspect;
+                let fitH = ptHeight;
+                if (fitW > ptWidth) { fitW = ptWidth; fitH = ptWidth / aspect; }
+                const align = field.style?.textAlign || 'center';
+                const subX = align === 'left' ? x : align === 'right' ? x + (ptWidth - fitW) : x + (ptWidth - fitW) / 2;
+                const subY = y + (ptHeight - fitH) / 2;
+                page.drawImage(image, { x: subX, y: subY, width: fitW, height: fitH });
+              }
             } catch (error) { console.error('Error embedding signature:', error); }
           }
         } else if (field.type === 'initials' && fieldValue) {
@@ -441,7 +452,16 @@ const PublicDocumentViewEnhanced = () => {
               let image;
               if (fieldValue.includes('data:image/png')) image = await pdfDoc.embedPng(imageBytes);
               else if (fieldValue.includes('data:image/jpeg') || fieldValue.includes('data:image/jpg')) image = await pdfDoc.embedJpg(imageBytes);
-              if (image) page.drawImage(image, { x, y, width: ptWidth, height: ptHeight });
+              if (image) {
+                const aspect = image.width / image.height || 1;
+                let fitW = ptHeight * aspect;
+                let fitH = ptHeight;
+                if (fitW > ptWidth) { fitW = ptWidth; fitH = ptWidth / aspect; }
+                const align = field.style?.textAlign || 'center';
+                const subX = align === 'left' ? x : align === 'right' ? x + (ptWidth - fitW) : x + (ptWidth - fitW) / 2;
+                const subY = y + (ptHeight - fitH) / 2;
+                page.drawImage(image, { x: subX, y: subY, width: fitW, height: fitH });
+              }
             } catch (error) { console.error('Error embedding initials:', error); }
           }
         } else if ((field.type === 'text' || field.type === 'date') && (fieldValue || (field.type === 'date' && (field.dateMode || 'auto') === 'auto'))) {
@@ -511,16 +531,7 @@ const PublicDocumentViewEnhanced = () => {
             const optY = y + (ptHeight - optSize) / 2;
             page.drawCircle({ x: optX + optSize / 2, y: optY + optSize / 2, size: optSize / 2, borderColor: rgb(0, 0, 0), borderWidth: 1 });
             page.drawCircle({ x: optX + optSize / 2, y: optY + optSize / 2, size: optSize / 2 - 2.5 * scale, color: rgb(0, 0, 0) });
-            // Respect `hideLabelOnFinal` — Phase 53 option to suppress the option label
-            if (!field.hideLabelOnFinal) {
-              page.drawText(optionLabel, {
-                x: optX + optSize + 4 * scale,
-                y: optY + (optSize / 2) - 3 * scale,
-                size: 9 * scale,
-                font: helv,
-                color: rgb(0, 0, 0)
-              });
-            }
+            // Phase 56: Option label is NEVER drawn in the final PDF (DocuSign-style).
           }
         } else if (field.type === 'merge') {
           const mergeObj = field.merge_object || field.mergeObject || '';

@@ -486,7 +486,11 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
             }
             return { ...f, x: newX, y: Math.max(0, relativeY), page: newPage };
           }
-          return { ...f, x: newX, y: newY };
+          // Pagination (page) mode: keep the field pinned to whatever page the
+          // user is currently viewing. Previously `page` was only updated at
+          // initial drop, so fields kept a stale reference when re-dragged from
+          // a different page. Fixes the "placed list always shows Pg 1" bug.
+          return { ...f, x: newX, y: newY, page: currentPage };
         });
         droppedFieldsRef.current = newFields;
         return newFields;

@@ -349,8 +349,29 @@ async def submit_public_link(
                         if isinstance(field_value, str) and field_value.startswith("data:image"):
                             b64_data = field_value.split(",", 1)[1]
                             img_bytes = base64.b64decode(b64_data)
-                            img_rect = fitz.Rect(x, y, x + w, y + h)
-                            page.insert_image(img_rect, stream=img_bytes)
+                            # Aspect-fit + align inside the author's box (Phase 56).
+                            try:
+                                pm = fitz.Pixmap(img_bytes)
+                                img_w, img_h = pm.width, pm.height
+                                pm = None
+                            except Exception:
+                                img_w = img_h = 0
+                            align = (field.get("style") or {}).get("textAlign") or "center"
+                            if img_w > 0 and img_h > 0:
+                                aspect = img_w / img_h
+                                fit_w, fit_h = h * aspect, h
+                                if fit_w > w:
+                                    fit_w, fit_h = w, w / aspect
+                            else:
+                                fit_w, fit_h = w, h
+                            if align == "left":
+                                sub_x = x
+                            elif align == "right":
+                                sub_x = x + (w - fit_w)
+                            else:
+                                sub_x = x + (w - fit_w) / 2
+                            sub_y = y + (h - fit_h) / 2
+                            page.insert_image(fitz.Rect(sub_x, sub_y, sub_x + fit_w, sub_y + fit_h), stream=img_bytes)
                     except Exception as e:
                         logger.warning(f"Failed to embed {field_type} for field {field_id}: {e}")
 
@@ -391,17 +412,7 @@ async def submit_public_link(
                         cy = y + h / 2
                         page.draw_circle(fitz.Point(cx, cy), radius, color=(0, 0, 0), width=1 * scale)
                         page.draw_circle(fitz.Point(cx, cy), radius * 0.55, color=(0, 0, 0), fill=(0, 0, 0), width=0)
-                        if not field.get("hideLabelOnFinal"):
-                            label_txt = field.get("optionLabel") or field.get("option_label") or ""
-                            if label_txt:
-                                font_size = float((field.get("style") or {}).get("fontSize", 10) or 10) * scale
-                                font_size = max(6, min(font_size, 24))
-                                page.insert_text(
-                                    fitz.Point(cx + radius + 4 * scale, cy + font_size / 3),
-                                    str(label_txt),
-                                    fontsize=font_size,
-                                    color=(0, 0, 0),
-                                )
+                        # Phase 56: option labels never drawn in final PDF.
                     except Exception as e:
                         logger.warning(f"Failed to embed radio field {field_id}: {e}")
 
