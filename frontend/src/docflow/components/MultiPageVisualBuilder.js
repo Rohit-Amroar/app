@@ -1138,9 +1138,21 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                         onMouseDown={(e) => e.stopPropagation()}
                       />
                     ) : field.type === 'checkbox' ? (
-                      <div className="flex items-center gap-1.5 w-full px-1">
-                        <input type="checkbox" checked={field.checked || false} readOnly className="w-3.5 h-3.5 rounded pointer-events-none flex-shrink-0" />
-                        <span className="truncate text-xs" style={{ color: config.color }}>{field.checkboxLabel || 'Checkbox'}</span>
+                      // Phase 62: DocuSign-style — render ONLY the checkbox
+                      // square on the Builder canvas. The label text stays in
+                      // the properties panel (field.checkboxLabel) and is
+                      // exposed via tooltip for reference, but never drawn on
+                      // the canvas, signing page, or final PDF.
+                      <div
+                        className="flex items-center justify-center w-full h-full"
+                        title={field.checkboxLabel || ''}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={field.checked || false}
+                          readOnly
+                          className="w-3.5 h-3.5 rounded pointer-events-none flex-shrink-0"
+                        />
                       </div>
                     ) : field.type === 'radio' ? (
                       // Support both: NEW single-option model + LEGACY radioOptions array

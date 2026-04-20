@@ -714,7 +714,6 @@ const PackagePublicLinkView = () => {
                               readOnly={false}
                               showSignatureModal={(fieldId, isInit) => openSignatureModal(doc.document_id, fieldId, isInit)}
                               externalFieldValues={docValues}
-                              signerName={userName || ''}
                             />
                           </div>
                         ) : (
@@ -805,6 +804,7 @@ const PackagePublicLinkView = () => {
           onSave={handleSignatureSave}
           fieldId={currentSignFieldId}
           isInitials={isInitialsField}
+          signerName={userName || ''}
         />
 
         <SignatureReusePrompt

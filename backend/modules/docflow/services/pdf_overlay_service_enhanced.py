@@ -371,10 +371,14 @@ class PDFOverlayService:
     def _draw_checkbox_field(self, c: canvas.Canvas, x: float, y: float, width: float,
                             height: float, field_id: str, field_values: Dict[str, Any],
                             field: Optional[Dict[str, Any]] = None):
-        """Draw checkbox (box always visible; check mark only when checked) + optional label."""
+        """Draw checkbox — box always visible; check mark only when checked.
+
+        Phase 62 (DocuSign-style): the label text (field.checkboxLabel) is
+        NEVER drawn in the final PDF. It lives in the field definition for
+        backend/reference purposes only.
+        """
         field = field or {}
         is_checked = (field_values or {}).get(field_id) in [True, 'true', '1', 'yes', 'checked']
-        label_text = field.get('checkboxLabel') or field.get('label') or ''
 
         try:
             box_size = min(height - 4, 14)
@@ -391,14 +395,6 @@ class PDFOverlayService:
                 c.setLineWidth(2)
                 c.line(box_x + 3, box_y + box_size/2, box_x + box_size/2, box_y + 3)
                 c.line(box_x + box_size/2, box_y + 3, box_x + box_size - 3, box_y + box_size - 3)
-
-            # Phase 58: Checkbox label is drawn ONLY when the author explicitly
-            # sets `checkboxLabel` AND does NOT set `hideLabelOnFinal=True`.
-            # Fields created without a label stay clean (no accidental chrome).
-            if label_text and not field.get('hideLabelOnFinal'):
-                c.setFillColorRGB(0, 0, 0)
-                c.setFont("Helvetica", 9)
-                c.drawString(box_x + box_size + 4, box_y + (box_size / 2) - 3, str(label_text))
 
             logger.info(f"Drew checkbox (checked={is_checked}) at ({x}, {y})")
         except Exception as e:
@@ -468,20 +464,11 @@ class PDFOverlayService:
     def _draw_initials_field(self, c: canvas.Canvas, x: float, y: float, width: float,
                             height: float, field_id: str, field_values: Dict[str, Any],
                             field: Optional[Dict[str, Any]] = None):
-        """Draw initials on PDF.
-
-        Phase 61 (DocuSign-style):
-          • New path: value is plain TEXT (e.g. "RS"). Drawn as bold text
-            with font/alignment honouring field.style.
-          • Legacy path: value starts with 'data:image/...' (drawn-initials
-            image from the old behavior). Rendered as aspect-fit image so
-            previously-signed docs still look correct.
-        """
+        """Draw initials on PDF with aspect-fit + alignment (Phase 58)."""
         initials_data = field_values.get(field_id)
         if not initials_data:
             return
 
-        # Legacy drawn-initials image → keep existing aspect-fit rendering.
         if isinstance(initials_data, str) and 'data:image' in initials_data:
             try:
                 base64_data = initials_data.split(',')[1] if ',' in initials_data else initials_data
@@ -511,29 +498,10 @@ class PDFOverlayService:
                 sub_y = y + (height - fit_h) / 2
 
                 c.drawImage(img_reader, sub_x, sub_y, width=fit_w, height=fit_h, mask='auto')
-                logger.info(f"Drew legacy initials image at ({sub_x}, {sub_y}) align={align}")
-                return
-            except Exception as e:
-                logger.error(f"Error drawing legacy initials image: {e}")
-                return
 
-        # DocuSign-style text initials (e.g. "RS", "RKS"). Render as bold text.
-        try:
-            text = str(initials_data).strip()
-            if not text:
-                return
-            # Use a sane default base size for initials (larger than body text).
-            style = (field or {}).get('style') or {}
-            merged_field = dict(field or {})
-            merged_style = dict(style)
-            # Ensure bold unless author explicitly overrode.
-            if 'fontWeight' not in merged_style:
-                merged_style['fontWeight'] = 'bold'
-            merged_field['style'] = merged_style
-            self._draw_text_with_style(c, x, y, width, height, text, merged_field)
-            logger.info(f"Drew initials text '{text}' at ({x}, {y})")
-        except Exception as e:
-            logger.error(f"Error drawing initials text: {e}")
+                logger.info(f"Drew initials at ({sub_x}, {sub_y}) align={align}")
+            except Exception as e:
+                logger.error(f"Error drawing initials: {e}")
     
 
     def _draw_merge_field(self, c: canvas.Canvas, x: float, y: float, width: float,

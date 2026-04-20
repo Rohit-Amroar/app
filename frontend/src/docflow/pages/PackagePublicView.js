@@ -894,7 +894,6 @@ const PackagePublicView = () => {
                               readOnly={false}
                               showSignatureModal={(fieldId, isInit) => openSignatureModal(doc.document_id, fieldId, isInit)}
                               externalFieldValues={docValues}
-                              signerName={pkg?.active_recipient?.name || ''}
                             />
                           </div>
                         ) : (
@@ -1077,6 +1076,7 @@ const PackagePublicView = () => {
         onSave={handleSignatureSave}
         fieldId={currentSignFieldId}
         isInitials={isInitialsField}
+        signerName={pkg?.active_recipient?.name || ''}
         assignedSignatureFieldIds={(() => {
           if (!currentSignDocId || !pkg) return [];
           const fieldType = isInitialsField ? 'initials' : 'signature';

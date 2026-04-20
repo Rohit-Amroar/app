@@ -446,8 +446,6 @@ const PublicDocumentViewEnhanced = () => {
           }
         } else if (field.type === 'initials' && fieldValue) {
           if (fieldValue.startsWith('data:image')) {
-            // Legacy drawn-initials image (from old behavior). Keep support
-            // for back-compat so previously-signed docs still render.
             try {
               const base64Data = fieldValue.split(',')[1];
               const imageBytes = Uint8Array.from(atob(base64Data), c => c.charCodeAt(0));
@@ -465,30 +463,6 @@ const PublicDocumentViewEnhanced = () => {
                 page.drawImage(image, { x: subX, y: subY, width: fitW, height: fitH });
               }
             } catch (error) { console.error('Error embedding initials:', error); }
-          } else {
-            // Phase 61: DocuSign-style text initials — draw as bold text.
-            // Font metrics mirror the text/date branch so sizing stays inside
-            // the author's bounding box across all renderers.
-            try {
-              const drawValue = String(fieldValue);
-              const baseFs = (parseInt(field.style?.fontSize || '16') || 16) * scale;
-              const hCap = Math.max(8, (ptHeight - 4) * 0.70);
-              const wCap = Math.max(8, ptWidth / 3);
-              const fSize = Math.max(8, Math.min(baseFs, hCap, wCap, 28));
-              const pad = 5 * scale;
-              const textW = measureTextWidth(drawValue, fSize);
-              let xOff;
-              if (field.style?.textAlign === 'left') xOff = pad;
-              else if (field.style?.textAlign === 'right') xOff = Math.max(pad, ptWidth - textW - pad);
-              else xOff = Math.max(pad, (ptWidth - textW) / 2);
-              page.drawText(drawValue, {
-                x: x + xOff,
-                y: y + (ptHeight / 2) - (fSize * 0.35),
-                size: fSize,
-                font: helv,
-                color: rgb(0, 0, 0),
-              });
-            } catch (error) { console.error('Error drawing initials text:', error); }
           }
         } else if ((field.type === 'text' || field.type === 'date') && (fieldValue || (field.type === 'date' && (field.dateMode || 'auto') === 'auto'))) {
           // For 'date' type:
@@ -520,9 +494,8 @@ const PublicDocumentViewEnhanced = () => {
             page.drawLine({ start: { x: boxX + 2 * scale, y: boxY + boxSize / 2 }, end: { x: boxX + boxSize / 2, y: boxY + 2 * scale }, color: rgb(0, 0, 0), thickness: 1.5 });
             page.drawLine({ start: { x: boxX + boxSize / 2, y: boxY + 2 * scale }, end: { x: boxX + boxSize - 2 * scale, y: boxY + boxSize - 2 * scale }, color: rgb(0, 0, 0), thickness: 1.5 });
           }
-          if (field.checkboxLabel) {
-            page.drawText(field.checkboxLabel, { x: boxX + boxSize + 4 * scale, y: boxY + (boxSize / 2) - 3 * scale, size: 9 * scale, color: rgb(0, 0, 0) });
-          }
+          // Phase 62: checkbox labels are NEVER drawn in the final PDF
+          // (DocuSign-style). Label data stays in the field definition.
         } else if (field.type === 'radio') {
           // Support both models:
           //   Legacy: { radioOptions: ['A','B'], fieldValue = 'A' }  → draw all options + filled circle next to selected
@@ -1260,7 +1233,6 @@ const PublicDocumentViewEnhanced = () => {
                     activeFieldId={activeFieldId}
                     onHiddenFieldsChange={setHiddenFieldIds}
                     onFieldClick={syncGuidedFromClick}
-                    signerName={formData?.signer_name || ''}
                   />
                 );
               })()}
@@ -1277,6 +1249,7 @@ const PublicDocumentViewEnhanced = () => {
         onSave={handleSignatureSave}
         fieldId={currentFieldId}
         isInitials={isInitialsField}
+        signerName={formData?.signer_name || ''}
         assignedSignatureFieldIds={(() => {
           const fieldType = isInitialsField ? 'initials' : 'signature';
           const activeRecipient = docData?.active_recipient;

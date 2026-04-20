@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Pencil, Type, Upload, Check } from 'lucide-react';
+import { computeInitials } from '../utils/initials';
 
 const SIGNATURE_FONTS = [
   { name: 'Classic', family: "'Dancing Script', cursive", weight: 700 },
@@ -9,7 +10,7 @@ const SIGNATURE_FONTS = [
   { name: 'Smooth', family: "'Pacifico', cursive", weight: 400 },
 ];
 
-const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, assignedSignatureFieldIds = [] }) => {
+const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, assignedSignatureFieldIds = [], signerName = '' }) => {
   const [mode, setMode] = useState('draw');
   const [typedText, setTypedText] = useState('');
   const [selectedFont, setSelectedFont] = useState(0);
@@ -28,10 +29,18 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
       // carry text from a previous field (e.g., typing "John Doe" for signature
       // and having it pre-filled into the next Initials modal).
       setMode('draw');
-      setTypedText('');
+      // Pre-fill for DocuSign-style UX:
+      //   • Signature field → full name (e.g. "Rohit Singh")
+      //   • Initials field  → derived initials (e.g. "RS")
+      // In both cases the signer can overwrite before saving.
+      const nameToSeed = (signerName || '').trim();
+      setTypedText(nameToSeed ? (isInitials ? computeInitials(nameToSeed) : nameToSeed) : '');
       setSelectedFont(0);
       setHasDrawn(false);
-      setApplyToAll(false);
+      // Default-enable "apply to all" so that once the user adopts initials /
+      // signature once, every other assigned field of the same type gets the
+      // same image automatically (DocuSign-style reuse).
+      setApplyToAll(otherFields.length > 0);
       if (mode === 'draw') {
         initializeCanvas();
       }

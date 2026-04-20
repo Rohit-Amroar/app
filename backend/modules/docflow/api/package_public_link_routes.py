@@ -345,40 +345,8 @@ async def submit_public_link(
                 h = field.get("height", 30) * scale
 
                 if field_type in ("signature", "initials") and field_value:
-                    # Phase 61: Initials may be plain text (DocuSign-style).
-                    is_image_value = (isinstance(field_value, str)
-                                      and field_value.startswith("data:image"))
-                    if field_type == "initials" and not is_image_value:
-                        try:
-                            base_fs = float(field.get("style", {}).get("fontSize", 16) or 16)
-                            font_size = base_fs * scale
-                            height_cap = max(8, (h - 4 * scale) * 0.70)
-                            width_cap  = max(8, w / 3)
-                            font_size = max(8, min(font_size, height_cap, width_cap, 28))
-                            text_str = str(field_value).strip()
-                            align = (field.get("style") or {}).get("textAlign") or "center"
-                            try:
-                                text_w = fitz.get_text_length(text_str, fontname="hebo", fontsize=font_size)
-                            except Exception:
-                                text_w = 0
-                            if align == "left":
-                                tx = x + 2 * scale
-                            elif align == "right":
-                                tx = x + max(0, w - text_w - 2 * scale)
-                            else:
-                                tx = x + max(0, (w - text_w) / 2)
-                            page.insert_text(
-                                fitz.Point(tx, y + h - 4 * scale),
-                                text_str,
-                                fontsize=font_size,
-                                fontname="hebo",
-                                color=(0, 0, 0),
-                            )
-                        except Exception as e:
-                            logger.warning(f"Failed to embed initials text for field {field_id}: {e}")
-                        continue
                     try:
-                        if is_image_value:
+                        if isinstance(field_value, str) and field_value.startswith("data:image"):
                             b64_data = field_value.split(",", 1)[1]
                             img_bytes = base64.b64decode(b64_data)
                             # Aspect-fit + align inside the author's box (Phase 56).
