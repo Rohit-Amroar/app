@@ -382,8 +382,24 @@ const InteractiveDocumentViewer = ({
   }, [fields, fieldValues, externalFieldValues]);
 
   // Emit hidden field IDs to parent so guided fill-in can skip them.
+  // Compare by contents to avoid triggering a state update (and subsequent
+  // re-render loop) when the Set reference changed but the hidden IDs are
+  // logically the same.
+  const lastEmittedHiddenRef = useRef(null);
   useEffect(() => {
-    if (onHiddenFieldsChange) onHiddenFieldsChange(hiddenFieldIds);
+    if (!onHiddenFieldsChange) return;
+    const prev = lastEmittedHiddenRef.current;
+    const prevSize = prev ? prev.size : -1;
+    const sameSize = prev && prev.size === hiddenFieldIds.size;
+    let sameContents = sameSize;
+    if (sameContents) {
+      for (const id of hiddenFieldIds) {
+        if (!prev.has(id)) { sameContents = false; break; }
+      }
+    }
+    if (sameContents && prevSize !== -1) return;
+    lastEmittedHiddenRef.current = hiddenFieldIds;
+    onHiddenFieldsChange(hiddenFieldIds);
   }, [hiddenFieldIds, onHiddenFieldsChange]);
 
   // When the active required field changes, switch to the correct page

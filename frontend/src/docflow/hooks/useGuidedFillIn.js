@@ -72,13 +72,17 @@ const isFilled = (field, values) => {
   return raw !== undefined && raw !== null && String(raw).trim() !== '';
 };
 
+// Module-scope constant — never recreated per render. Previously lived inside
+// the hook body which caused the `navigableFields` memo to invalidate every
+// render → auto-advance effect re-ran → infinite render loop.
+const NON_INTERACTIVE_TYPES = new Set(['label', 'merge']);
+
 const shouldIncludeAsRequired = (field) => {
   const type = getFieldType(field);
   if (isExplicitlyOptional(field)) return false;
   if (isExplicitlyRequired(field)) return true;
   // Default: signature/initials are required; others need explicit required=true
-  return isRequiredByDefault(type);
-};
+  return isRequiredByDefault(type);};
 
 const sortByReadingOrder = (a, b) => {
   const pa = a.page || 1, pb = b.page || 1;
@@ -125,7 +129,6 @@ export default function useGuidedFillIn({
   // which meant Start/Next skipped optional fields. We now split them:
   //   navigableFields  — ALL visible+assigned interactive fields (Start/Next traverses these)
   //   requiredFields   — only required ones (drive the X/Y counter + Finish button)
-  const NON_INTERACTIVE_TYPES = new Set(['label', 'merge']);
   const navigableFields = useMemo(() => {
     const eligible = (fields || []).filter(f => {
       if (!f || !f.id) return false;
@@ -135,11 +138,12 @@ export default function useGuidedFillIn({
       if (f.readOnly) return false;
       if (!isAssignedToCurrentSigner(f)) return false;
       const t = getFieldType(f);
-      // Label is static; merge is CRM-populated or rendered as read-only text —
-      // both are "not interactive" from the signer's perspective and are skipped.
-      if (NON_INTERACTIVE_TYPES.has(t)) return false;
       // Merge with fallbackToInput is interactive → include
       if (t === 'merge' && (f.fallbackToInput === true)) return true;
+      // Label is static; merge (without fallback) is CRM-populated or rendered
+      // as read-only text — both are "not interactive" from the signer's
+      // perspective and are skipped.
+      if (NON_INTERACTIVE_TYPES.has(t)) return false;
       return true;
     });
     // De-dup radio groups
@@ -157,7 +161,7 @@ export default function useGuidedFillIn({
     });
     deduped.sort(sortByReadingOrder);
     return deduped;
-  }, [fields, hiddenFieldIds, isAssignedToCurrentSigner, NON_INTERACTIVE_TYPES]);
+  }, [fields, hiddenFieldIds, isAssignedToCurrentSigner]);
 
   const navigableFieldIds = useMemo(() => navigableFields.map(f => f.id), [navigableFields]);
 
