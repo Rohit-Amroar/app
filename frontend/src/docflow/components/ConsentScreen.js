@@ -119,12 +119,16 @@ const ConsentScreen = ({ open, sessionKey, onContinue }) => {
 
               <div className="border-t pt-5 text-sm text-gray-600 leading-7">
                 <p>
-                  You are receiving this email because you opted in via our
-                  website or prior communications.
+                  You are receiving this email because you opted in via our website or prior communications.  
+                 To unsubscribe, email "Unsubscribe" to support@batoncare.com.
                 </p>
                 <p>
-                  To unsubscribe, email "Unsubscribe" to
-                  support@batoncare.com.
+
+This email and any attachments may contain confidential or legally protected information intended solely for the use of the individual or entity to whom it is addressed. If you are not the intended recipient, please notify the sender immediately and delete this message. Any unauthorized review, use, disclosure, or distribution is prohibited.
+
+                </p>
+                <p>
+© 2026 BatonCare | 980 North Federal Highway, Suite 110 #1068, Boca Raton, FL 33432 | support@batoncare.com
                 </p>
               </div>
 
@@ -249,34 +253,27 @@ To withdraw your consent with BatonCare
                 <h3 className="font-bold text-lg mb-2">
                  Required hardware and software
                 </h3>
-                <ul className="list-disc ml-6 space-y-1">
-                  <li>Internet connection</li>
-                  <li>Valid email access</li>
-                  <li>Modern browser</li>
-                  <li>PDF viewer</li>
-                  <li>Ability to print or save files</li>
-                </ul>
+               <p>The minimum system requirements for using the DocuSign system may change over time. The current system requirements are found here: https://support.docusign.com/guides/signer-guide-signing-system-requirements.</p>
               </section>
 
               <section>
                 <h3 className="font-bold text-lg mb-2">
-                  Acknowledging Your Access and Consent
+                  Acknowledging your access and consent to receive and sign documents electronically
                 </h3>
                 <p>
-                  By selecting the checkbox next to{" "}
-                  <strong>
-                    I agree to use electronic records and signatures
-                  </strong>
-                  , you confirm that:
+                  To confirm to us that you can access this information electronically, which will be similar to other electronic notices and disclosures that we will provide to you, please confirm that you have read this ERSD, and (i) that you are able to print on paper or electronically save this ERSD for your future reference and access; or (ii) that you are able to email this ERSD to an email address where you will be able to print on paper or save it for your future reference and access. Further, if you consent to receiving notices and disclosures exclusively in electronic format as described herein, then select the check-box next to ‘I agree to use electronic records and signatures’ before clicking ‘CONTINUE’ within the DocuSign system.
+                </p>
+                <p>
+                  By selecting the check-box next to ‘I agree to use electronic records and signatures’, you confirm that:
                 </p>
 
                 <ul className="list-disc ml-6 mt-2 space-y-1">
-                  <li>You can access and read this disclosure.</li>
-                  <li>You can print or save this disclosure.</li>
+                  <li>You can access and read this Electronic Record and Signature Disclosure</li>
+                  <li>You can print on paper this Electronic Record and Signature Disclosure, or save or send this Electronic Record and Disclosure to a location where you can print it, for future reference and access.</li>
                   <li>
-                    You consent to receive documents electronically.
+                    Until or unless you notify BatonCare as described above, you consent to receive exclusively through electronic means all notices, disclosures, authorizations, acknowledgements, and other documents that are required to be provided or made available to you by BatonCare during the course of your relationship with BatonCare.
                   </li>
-                  <li>You consent to sign documents electronically.</li>
+             
                 </ul>
               </section>
 

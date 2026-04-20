@@ -1069,9 +1069,17 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                           ))}
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1.5 w-full px-1">
-                          <div className="w-3.5 h-3.5 rounded-full border-2 flex-shrink-0" style={{ borderColor: config.color }} />
-                          <span className="truncate text-xs" style={{ color: config.color }}>{field.optionLabel || field.option_label || 'Option'}</span>
+                        // Phase 57: clean radio circle only — no visible label
+                        // on the Builder canvas either (matches signing page
+                        // + final PDF). Tooltip shows the option value.
+                        <div
+                          className="flex items-center justify-center w-full h-full"
+                          title={field.optionLabel || field.option_label || 'Option'}
+                        >
+                          <div
+                            className="w-3.5 h-3.5 rounded-full border-2 flex-shrink-0"
+                            style={{ borderColor: config.color }}
+                          />
                         </div>
                       )
                     ) : (

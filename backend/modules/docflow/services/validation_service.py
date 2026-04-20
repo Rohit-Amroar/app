@@ -18,8 +18,8 @@ CHECK_DEFINITIONS: List[Dict[str, str]] = [
     {"id": "template_name",      "category": "Template",    "label": "Template name"},
     {"id": "document_file",      "category": "Template",    "label": "Document file"},
     {"id": "crm_connection",     "category": "CRM",         "label": "CRM connection"},
-    {"id": "recipients",         "category": "Recipients",  "label": "Recipients configured"},
-    {"id": "routing_mode",       "category": "Recipients",  "label": "Routing mode"},
+    # Phase 57: `recipients` and `routing_mode` removed — validation focuses on
+    # document structure + fields only. Recipients are validated at send time.
     {"id": "field_placements",   "category": "Fields",      "label": "Field placements"},
     {"id": "signature_fields",   "category": "Fields",      "label": "Signature fields"},
     {"id": "merge_fields",       "category": "Fields",      "label": "Merge fields"},
@@ -62,11 +62,9 @@ class ValidationService:
         # 3. CRM Connection
         checks.append(await self._check_crm_connection(template, tenant_id))
 
-        # 4. Recipients
-        checks.append(await self._check_recipients(template))
-
-        # 5. Routing mode
-        checks.append(await self._check_routing_mode(template))
+        # Phase 57: Recipient + Routing mode checks removed from validation.
+        # The user's validation engine should only focus on document structure
+        # and fields. Recipients are configured/validated at send time.
 
         # 6. Field placements
         checks.append(await self._check_field_placements(template))
@@ -159,61 +157,9 @@ class ValidationService:
             f"CRM object '{object_name}' is not found or inactive"
         )
 
-    async def _check_recipients(self, template: Dict[str, Any]) -> Dict[str, Any]:
-        definition = self._get_definition("recipients")
-        recipients = template.get("recipients", []) or []
-        if not recipients:
-            # Templates may be intentionally created without recipients yet (they're
-            # added at Send time or via the Generate Document flow). We no longer
-            # surface this as a UI warning since it creates noise during template
-            # drafting. Treated as PASSED so the total-check count stays deterministic.
-            return self._make_check(
-                definition, "passed",
-                "No recipients pre-configured (can be added at send time)"
-            )
-
-        signer_count = sum(1 for r in recipients if (r.get("role") or "").lower() == "signer")
-        return self._make_check(
-            definition, "passed",
-            f"{len(recipients)} recipient(s) configured ({signer_count} signer)"
-        )
-
-    async def _check_routing_mode(self, template: Dict[str, Any]) -> Dict[str, Any]:
-        definition = self._get_definition("routing_mode")
-        mode = template.get("routing_mode", "sequential")
-        if mode not in ("sequential", "parallel"):
-            return self._make_check(
-                definition, "error",
-                f"Invalid routing_mode '{mode}' (must be 'sequential' or 'parallel')"
-            )
-
-        recipients = template.get("recipients", []) or []
-        orders: List[int] = []
-        for r in recipients:
-            try:
-                orders.append(int(r.get("routing_order", 1)))
-            except (TypeError, ValueError):
-                return self._make_check(
-                    definition, "error",
-                    "Recipient routing_order must be an integer"
-                )
-
-        if any(o < 1 for o in orders):
-            return self._make_check(
-                definition, "error",
-                "Recipient routing_order must be >= 1"
-            )
-
-        if mode == "sequential" and orders and len(set(orders)) != len(orders):
-            return self._make_check(
-                definition, "error",
-                "Sequential routing requires unique routing_order per recipient"
-            )
-
-        return self._make_check(
-            definition, "passed",
-            f"Routing mode '{mode}' is valid"
-        )
+    # Phase 57: _check_recipients and _check_routing_mode intentionally removed.
+    # Recipient/routing validation is now handled exclusively at send time
+    # (see generate_links_routes.py).
 
     async def _check_field_placements(self, template: Dict[str, Any]) -> Dict[str, Any]:
         definition = self._get_definition("field_placements")
