@@ -352,47 +352,84 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
     e.dataTransfer.dropEffect = 'copy';
   };
 
+  // ─── Phase 60: DOM-driven page resolution for drag/drop ───
+  // Goal: fields dropped on Page N must ALWAYS be assigned page=N, regardless
+  // of view mode or stale measurement refs. This function inspects the actual
+  // rendered DOM at drop time (not cached offsets, which may lag React state).
+  //
+  // Returns { page, pageRelativeY } where pageRelativeY is measured from the
+  // TOP of the resolved page (0-based pixel, pre-zoom). Falls back gracefully
+  // for HTML mode (no per-page DOM markers) using the measured offsets array.
+  const resolvePageFromPoint = useCallback((clientX, clientY) => {
+    if (!pdfCanvasRef.current) return { page: 1, pageRelativeY: 0 };
+    const canvasRect = pdfCanvasRef.current.getBoundingClientRect();
+
+    // Pagination mode — only the active page is rendered, so drop coord is
+    // already relative to that page's top.
+    if (viewMode === 'pagination') {
+      return {
+        page: currentPage,
+        pageRelativeY: (clientY - canvasRect.top) / zoom,
+      };
+    }
+
+    // Continuous mode with PDF pages → query DOM page wrappers directly.
+    // Each wrapper has data-pdf-page={n}. This bypasses any ref-cache timing
+    // issues (heights still being measured, etc.).
+    const pageNodes = pdfCanvasRef.current.querySelectorAll('[data-pdf-page]');
+    if (pageNodes.length > 0) {
+      for (let i = 0; i < pageNodes.length; i++) {
+        const r = pageNodes[i].getBoundingClientRect();
+        if (clientY >= r.top && clientY <= r.bottom) {
+          const pageNum = parseInt(pageNodes[i].getAttribute('data-pdf-page'), 10) || (i + 1);
+          return {
+            page: pageNum,
+            pageRelativeY: Math.max(0, (clientY - r.top) / zoom),
+          };
+        }
+      }
+      // Above first page → snap to page 1. Below last → clamp to last page.
+      const firstR = pageNodes[0].getBoundingClientRect();
+      if (clientY < firstR.top) return { page: 1, pageRelativeY: 0 };
+      const lastIdx = pageNodes.length - 1;
+      const lastR = pageNodes[lastIdx].getBoundingClientRect();
+      const lastNum = parseInt(pageNodes[lastIdx].getAttribute('data-pdf-page'), 10) || (lastIdx + 1);
+      return {
+        page: lastNum,
+        pageRelativeY: Math.max(0, (lastR.bottom - lastR.top) / zoom),
+      };
+    }
+
+    // Continuous HTML mode — no per-page DOM; use measured content offsets.
+    const y = (clientY - canvasRect.top) / zoom;
+    const offsets = (pageOffsetsRef.current && pageOffsetsRef.current.length) ? pageOffsetsRef.current : [0];
+    let page = 1;
+    let relY = y;
+    for (let i = offsets.length - 1; i >= 0; i--) {
+      if (y >= offsets[i]) {
+        page = i + 1;
+        relY = y - offsets[i];
+        break;
+      }
+    }
+    return { page, pageRelativeY: Math.max(0, relY) };
+  }, [viewMode, currentPage, zoom]);
+
   const handlePaletteDrop = (e) => {
     e.preventDefault();
     if (!draggingFromPalette || !pdfCanvasRef.current) return;
 
     const rect = pdfCanvasRef.current.getBoundingClientRect();
     let x = (e.clientX - rect.left) / zoom;
-    let y = (e.clientY - rect.top) / zoom;
+
+    // Resolve target page + page-relative Y via DOM (reliable across modes)
+    const resolved = resolvePageFromPoint(e.clientX, e.clientY);
+    let fieldPage = resolved.page;
+    let fieldY = resolved.pageRelativeY;
 
     if (showGrid) {
       x = snapToGrid(x);
-      y = snapToGrid(y);
-    }
-
-    // In Scroll (continuous) mode, calculate the correct page from Y position
-    // using actual measured page content offsets (not fixed 1100px intervals)
-    let fieldPage = currentPage;
-    let fieldY = y;
-    if (viewMode === 'continuous' && isHtmlMode) {
-      const offsets = pageOffsetsRef.current;
-      // Find which page this Y position falls into
-      let foundPage = 1;
-      for (let i = offsets.length - 1; i >= 0; i--) {
-        if (y >= offsets[i]) {
-          foundPage = i + 1;
-          fieldY = y - offsets[i];
-          break;
-        }
-      }
-      fieldPage = foundPage;
-    } else if (viewMode === 'continuous') {
-      // PDF mode — use measured page offsets
-      const offsets = pdfPageOffsetsRef.current;
-      let foundPage = 1;
-      for (let i = offsets.length - 1; i >= 0; i--) {
-        if (y >= offsets[i]) {
-          foundPage = i + 1;
-          fieldY = y - offsets[i];
-          break;
-        }
-      }
-      fieldPage = foundPage;
+      fieldY = snapToGrid(fieldY);
     }
 
     let nextNumber = 1;
@@ -509,37 +546,31 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
       setDroppedFields(prev => {
         const newFields = prev.map(f => {
           if (f.id !== dragFieldIdRef.current) return f;
-          // In continuous mode, convert Y to page-relative coordinates
-          if (viewMode === 'continuous' && isHtmlMode) {
-            const offsets = pageOffsetsRef.current;
-            let newPage = 1;
-            let relativeY = newY;
-            for (let i = offsets.length - 1; i >= 0; i--) {
-              if (newY >= offsets[i]) {
-                newPage = i + 1;
-                relativeY = newY - offsets[i];
-                break;
-              }
+          // Continuous mode — resolve the actual page via DOM so the field's
+          // `page` follows the cursor across page boundaries (fixes the bug
+          // where repositioned fields snapped back to page 1).
+          if (viewMode === 'continuous') {
+            const resolved = resolvePageFromPoint(e.clientX, e.clientY);
+            // The resolved Y is measured from the page top at the cursor,
+            // but we need to preserve the drag offset so the field doesn't
+            // jump under the cursor. Adjust by subtracting the drag offset Y
+            // (already applied to newY). Recompute pageRelativeY by removing
+            // the cursor-to-page-top delta, then applying the drag offset.
+            const pageNode = pdfCanvasRef.current.querySelector(`[data-pdf-page="${resolved.page}"]`);
+            let pageTopClientY;
+            if (pageNode) {
+              pageTopClientY = pageNode.getBoundingClientRect().top;
+            } else {
+              // HTML continuous — derive from canvas + offsets
+              const canvasRect = pdfCanvasRef.current.getBoundingClientRect();
+              const offsets = (pageOffsetsRef.current && pageOffsetsRef.current.length) ? pageOffsetsRef.current : [0];
+              const off = offsets[resolved.page - 1] || 0;
+              pageTopClientY = canvasRect.top + off * zoom;
             }
-            return { ...f, x: newX, y: Math.max(0, relativeY), page: newPage };
-          } else if (viewMode === 'continuous') {
-            // PDF mode — use measured page offsets
-            const offsets = pdfPageOffsetsRef.current;
-            let newPage = 1;
-            let relativeY = newY;
-            for (let i = offsets.length - 1; i >= 0; i--) {
-              if (newY >= offsets[i]) {
-                newPage = i + 1;
-                relativeY = newY - offsets[i];
-                break;
-              }
-            }
-            return { ...f, x: newX, y: Math.max(0, relativeY), page: newPage };
+            const relY = Math.max(0, (e.clientY - pageTopClientY) / zoom - dragOffsetRef.current.y);
+            return { ...f, x: newX, y: relY, page: resolved.page };
           }
-          // Pagination (page) mode: keep the field pinned to whatever page the
-          // user is currently viewing. Previously `page` was only updated at
-          // initial drop, so fields kept a stale reference when re-dragged from
-          // a different page. Fixes the "placed list always shows Pg 1" bug.
+          // Pagination (page) mode: pin to currently viewed page.
           return { ...f, x: newX, y: newY, page: currentPage };
         });
         droppedFieldsRef.current = newFields;
@@ -569,7 +600,8 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
         return newFields;
       });
     }
-  }, [zoom, showGrid]);
+    // eslint-disable-next-line
+  }, [zoom, showGrid, viewMode, currentPage, resolvePageFromPoint]);
 
   const handleMouseUp = useCallback(() => {
     if (isDraggingRef.current || isResizingRef.current) {
@@ -1000,7 +1032,12 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                 >
                   {viewMode === 'continuous' ? (
                     Array.from({ length: numPages || 1 }, (_, i) => (
-                      <div key={i + 1} className={i > 0 ? 'mt-4 border-t border-gray-200 pt-4' : ''}>
+                      <div
+                        key={i + 1}
+                        data-pdf-page={i + 1}
+                        data-testid={`pdf-page-wrapper-${i + 1}`}
+                        className={i > 0 ? 'mt-4 border-t border-gray-200 pt-4' : ''}
+                      >
                         <Page
                           pageNumber={i + 1}
                           width={800}
