@@ -69,6 +69,20 @@ const PackagePublicView = () => {
   const [reusePrompt, setReusePrompt] = useState({ open: false, docId: null, fieldId: null, isInitials: false });
   const pollingRef = useRef(null);
 
+  // Consent screen acceptance — declared at the top of the component (before any
+  // early returns) to satisfy the Rules of Hooks. The key that drives the effect
+  // below is derived later from the loaded package; until `pkg` arrives the key
+  // is null and the effect is a no-op.
+  const [pkgConsentAccepted, setPkgConsentAccepted] = useState(false);
+  const _pkgConsentKeyForEffect = (pkg?.active_recipient?.email || pkg?.active_recipient?.id)
+    ? `pkg-${token}::${(pkg.active_recipient.email || pkg.active_recipient.id).toLowerCase()}`
+    : null;
+  useEffect(() => {
+    if (_pkgConsentKeyForEffect) {
+      setPkgConsentAccepted(hasAcceptedConsent(_pkgConsentKeyForEffect));
+    }
+  }, [_pkgConsentKeyForEffect]);
+
   // Restore session from sessionStorage on mount
   useEffect(() => {
     const stored = sessionStorage.getItem(`${SESSION_KEY_PREFIX}${token}`);
@@ -707,13 +721,13 @@ const PackagePublicView = () => {
 
   // ── Main Package View ──
   // Consent gate — required BEFORE interacting with the package documents.
+  // NOTE: `pkgConsentKey` is derived below from the active recipient, but the
+  // useState/useEffect for consent are declared near the top of the component
+  // (alongside other hooks) to satisfy React's Rules of Hooks — they MUST be
+  // called on every render regardless of the early-return loading/error gates.
   const pkgConsentKey = (pkg?.active_recipient?.email || pkg?.active_recipient?.id)
     ? `pkg-${token}::${(pkg.active_recipient.email || pkg.active_recipient.id).toLowerCase()}`
     : null;
-  const [pkgConsentAccepted, setPkgConsentAccepted] = useState(false);
-  useEffect(() => {
-    if (pkgConsentKey) setPkgConsentAccepted(hasAcceptedConsent(pkgConsentKey));
-  }, [pkgConsentKey]);
   const pkgShouldShowConsent = !!pkgConsentKey && !pkgConsentAccepted && !isPackageVoided;
 
   return (
