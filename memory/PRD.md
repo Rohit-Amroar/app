@@ -743,3 +743,29 @@ Dates, long text, "Fill In" chips were visually spilling outside the rectangles 
 **Testing** (iteration_12.json): 100% pass on all 7 guided-nav sub-tests + 5 overflow-containment checks + 7 regression checks. Lint clean.
 
 
+
+### Phase 55: "Fill In" Badge Visibility + Previous Button + Size Parity (Feb 2026)
+
+**Three fixes shipped together**:
+
+**(1) "Fill In" badge was invisible** (regression from Phase 54). The Phase 54 `overflow: hidden` on the field wrapper was clipping the DocuSign-style "Fill In" pill+arrow that sits to the LEFT of the active field. **Fix**: restructured the wrapper — the outer div keeps positioning & active-ring but no longer clips; a NEW inner div holds the `overflow: hidden + boxSizing: border-box` containment; the badge is a sibling of that inner div so it escapes the clip. Applied to both page-mode and scroll-mode render loops. Badge also flips to below-left (`left-0 top-full mt-1`) when `field.x < 90` so it never renders off-screen on left-edge fields.
+
+**(2) Previous button** — new `goToPrev` exported from `useGuidedFillIn.js`; new `guided-prev-btn` in the signing header (with `ChevronLeft`). Shown only when `guidedStarted` AND the current activeFieldId index in `navigableFieldIds` > 0 (hidden on first navigable, per user spec). No-op if already at index 0.
+
+**(3) Final-PDF size parity** — the frontend `resolveResponsiveFontSize` was clamping text within the field rect at signing time, but the backend PDF embed was drawing raw `fontSize*scale` with only an upper cap of 24. Small boxes could therefore render text bigger in the final PDF than in the signing page. **Fix**: applied the same clamp formula `max(6, min(baseFs*scale, 70%*(h-4*scale), w/3, 24))` to:
+- `package_public_routes.py` — text, date, merge
+- `package_public_link_routes.py` — text, date
+- `PublicDocumentViewEnhanced.js` (pdf-lib embed) — text, date, merge, label
+
+Now Visual Builder ≈ Signing Page ≈ Final PDF for all text-family fields.
+
+### Phase 55.1: Render-Loop Fix (Feb 2026)
+
+Phase 55 shipped with a "Maximum update depth exceeded" console error caught by iteration_13 testing. Root causes + fixes:
+
+- **`NON_INTERACTIVE_TYPES = new Set([...])`** lived inside `useGuidedFillIn` body and was listed in `navigableFields` memo deps → reference changed every render → memo invalidated → auto-advance effect ran → setState → re-render → loop. **Fix**: moved to module scope and dropped from deps.
+- **`onHiddenFieldsChange` effect** was calling the parent setter with a new `Set` reference every render (even when contents were identical), forcing a parent re-render → new fields array prop → new hiddenFieldIds Set → loop. **Fix**: added `lastEmittedHiddenRef` to compare contents (size + every id); only calls parent setter when contents truly changed. Also wrapped the call in `setTimeout(fn, 0)` to defer to next tick, silencing the "Cannot update a component while rendering" dev warning.
+
+**Testing** (iteration_14): 100% pass. No render warnings. Fill In badge, Previous/Next navigation, ConfirmSubmitDialog, hidden-field skip all verified.
+
+

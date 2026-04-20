@@ -399,7 +399,12 @@ const InteractiveDocumentViewer = ({
     }
     if (sameContents && prevSize !== -1) return;
     lastEmittedHiddenRef.current = hiddenFieldIds;
-    onHiddenFieldsChange(hiddenFieldIds);
+    // Defer to next tick to avoid React's "Cannot update a component while
+    // rendering a different component" warning when the parent is still mid-render.
+    const t = setTimeout(() => {
+      if (onHiddenFieldsChange) onHiddenFieldsChange(hiddenFieldIds);
+    }, 0);
+    return () => clearTimeout(t);
   }, [hiddenFieldIds, onHiddenFieldsChange]);
 
   // When the active required field changes, switch to the correct page
