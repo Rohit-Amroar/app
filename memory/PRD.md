@@ -804,3 +804,29 @@ Phase 55 shipped with a "Maximum update depth exceeded" console error caught by 
 **Testing** (iteration_16): 7/7 backend validation-API tests passed. Code review confirmed radio label removal on all 4 surfaces (builder canvas, signing page, backend PyMuPDF, frontend pdf-lib). ValidationPanel UI dynamically renders whatever check count the backend returns — no UI fix needed.
 
 
+
+### Phase 58: Third PDF Embed Path Parity — `pdf_overlay_service_enhanced.py` (Feb 2026)
+
+**Root cause of the "issues still pending"** — the user's reports of date alignment, signature alignment, and radio label leakage persisting after Phases 55-57 traced to a **third PDF embed path** that none of the earlier phases touched:
+
+- **Phase 53-57** fixed: `package_public_routes.py`, `package_public_link_routes.py` (both PyMuPDF), and `PublicDocumentViewEnhanced.js` (pdf-lib).
+- **Phase 58** fixes: `services/pdf_overlay_service_enhanced.py` (ReportLab-based) — used by the **standalone Generate Document flow** (`/api/v1/documents/generate-links` → `document_service_enhanced.generate_document` → this overlay service).
+
+**Changes** (all in `pdf_overlay_service_enhanced.py`):
+
+1. **`_draw_signature_field` / `_draw_initials_field`** — Aspect-fit via `ImageReader.getSize()`, horizontal align per `field.style.textAlign` (left/center/right), vertical center. No more stretch-to-fill. Callers updated to pass `field`.
+2. **`_draw_date_field`** — Re-parses the stored value via `datetime.strptime(...)` across all four input formats, then re-emits per `field.dateFormat` (`MM/DD/YYYY` / `DD/MM/YYYY` / `YYYY-MM-DD` / `MMM DD, YYYY`). Delegates final drawing to `_draw_text_with_style(field)` so alignment works the same as text fields.
+3. **`_draw_radio_field`** — Only the SELECTED option's circle is drawn; unselected options are skipped entirely. Label text never drawn (both legacy and new `groupName` paths).
+4. **`_draw_checkbox_field`** — Label only drawn when `checkboxLabel` is set AND `hideLabelOnFinal !== true`. Previously always drew label even for blank-label fields.
+
+**Testing** (iteration_17): 15/15 backend code-review tests passed; all 4 aspect-fit / format / label-suppression behaviors verified. Regression check passed for Phase 56 (PyMuPDF), Phase 57 (validation purge + radio canvas), and all frontend paths.
+
+### Why it took three phases to catch
+The DocFlow app has three PDF embed surfaces that evolved independently:
+1. **PyMuPDF** (`package_public_*`) — used by packaged signing flows.
+2. **pdf-lib** (`PublicDocumentViewEnhanced`) — client-side signed-PDF generation for standalone documents.
+3. **ReportLab** (`pdf_overlay_service_enhanced`) — server-side standalone document rendering.
+
+All three are now aligned on field-rendering semantics (aspect-fit signatures, format-aware dates, selected-only radios, conditional labels).
+
+
