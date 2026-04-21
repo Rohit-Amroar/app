@@ -921,3 +921,22 @@ Phase 61 attempted plain-text auto-fill for initials; user requested the DocuSig
 **What stayed untouched**: PDF engines (PyMuPDF/pdf-lib/ReportLab), signing completion progress logic, conditional logic, email flow, existing template data, Package flow routing. Package flow's public-link `package_public_link_routes.py` uses the same `__isAssigned` field-flag pattern as the Package token flow, so it already enforces per-recipient visibility via the upstream mapping step — no changes needed there.
 
 **Testing**: Per user direction, no automated test run — backend lint clean, frontend lint clean, services restart clean. User will validate manually via cross-recipient signing scenario.
+
+### Phase 65: Full Non-Interactivity + "Your Tasks" Strip (Feb 2026)
+
+Follow-up hardening after Phase 64. Two enhancements:
+
+**1. Complete non-interactivity for non-owned fields (`InteractiveDocumentViewer.js`)**
+- Absolute field wrapper (used in both continuous + pagination views) now flips to `pointer-events: none` when the field is `readOnly` or `field_disabled`. No `onClick`, no hover cursor, no guided-sync bleed.
+- Auto-fill effects (date + radio default) additionally skip `readOnly` fields (Phase 64 already covered `field_disabled` + `field_hidden`). Ensures a recipient whose view shows another signer's read-only values never has them re-stamped.
+- "Fill In" active-field badge will never attach to a non-owned field (`isActive` now requires `!isNonInteractive`).
+- New `data-readonly="true|false"` attribute on the wrapper to make state assertible from tests.
+
+**2. "Your Tasks" strip (DocuSign-style) (`PublicDocumentViewEnhanced.js`)**
+- Lightweight counter appended to the existing guided signing header, hidden on mobile to preserve space.
+- Shows: `Your Tasks: filled/total filled` where numerator counts filled navigable fields and denominator counts total assigned interactive fields — both already scoped to the active recipient by the `useGuidedFillIn` hook.
+- Turns emerald when everything is filled; neutral otherwise. Hidden when there are no navigable fields (role = APPROVER / REVIEWER).
+- `data-testid="your-tasks-strip"` + `data-testid="your-tasks-count"` for automation hooks.
+
+**Zero-regression guarantees**: PDF engines, backend validation, routing, conditional logic unchanged. Package flows use their own progress UI — not touched (user's screenshot was the template public flow). Builder defaults (30x20 Checkbox/Radio) retained.
+

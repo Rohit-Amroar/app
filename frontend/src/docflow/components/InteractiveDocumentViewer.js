@@ -108,7 +108,9 @@ const InteractiveDocumentViewer = ({
   // filled. 'manual' mode fields stay empty for the signer to pick.
   // Phase 64: Strict recipient ownership — skip fields the active recipient
   // doesn't own (field_disabled / field_hidden set by the parent mapping) so
-  // auto-fill never leaks values into another signer's fields.
+  // auto-fill never leaks values into another signer's fields. Phase 65 also
+  // skips readOnly fields (unassigned-but-already-signed values) to avoid
+  // re-stamping dates on another recipient's completed row.
   useEffect(() => {
     if (!fields || fields.length === 0) return;
     setFieldValues(prev => {
@@ -116,7 +118,7 @@ const InteractiveDocumentViewer = ({
       const next = { ...prev };
       fields.forEach(f => {
         if ((f.type || f.field_type) !== 'date') return;
-        if (f.field_disabled || f.field_hidden) return;
+        if (f.field_disabled || f.field_hidden || f.readOnly) return;
         const mode = f.dateMode || 'auto';
         if (mode !== 'auto') return;
         if (next[f.id]) return;
@@ -134,7 +136,7 @@ const InteractiveDocumentViewer = ({
   // If the signer hasn't made a choice yet AND a radio field is flagged
   // `defaultChecked`, pre-select it so recipients see the intended default
   // (they can still change it). One default per group — first wins.
-  // Phase 64: respect strict recipient ownership (skip disabled/hidden).
+  // Phase 64/65: respect strict recipient ownership (skip disabled/hidden/readOnly).
   useEffect(() => {
     if (!fields || fields.length === 0) return;
     setFieldValues(prev => {
@@ -143,7 +145,7 @@ const InteractiveDocumentViewer = ({
       const seenGroups = new Set();
       fields.forEach(f => {
         if ((f.type || f.field_type) !== 'radio') return;
-        if (f.field_disabled || f.field_hidden) return;
+        if (f.field_disabled || f.field_hidden || f.readOnly) return;
         if (!f.defaultChecked) return;
         const group = getRadioGroupName(f);
         if (seenGroups.has(group)) return;
@@ -861,7 +863,11 @@ const InteractiveDocumentViewer = ({
         {pageFields
           .filter(field => !hiddenFieldIds.has(field.id) && !field.field_hidden)
           .map((field) => {
-            const isActive = activeFieldId && (
+            // Phase 65: a field not owned by the current recipient (readOnly,
+            // or flagged field_disabled) must be COMPLETELY non-interactive:
+            // no click, no hover cursor, no modal trigger, no guided sync.
+            const isNonInteractive = Boolean(field.readOnly || field.field_disabled);
+            const isActive = activeFieldId && !isNonInteractive && (
               activeFieldId === field.id ||
               // For new-model radios, active can point at any sibling in the same group
               (((field.type || field.field_type || '').toLowerCase() === 'radio') &&
@@ -871,17 +877,18 @@ const InteractiveDocumentViewer = ({
               <div
                 key={field.id}
                 data-field-wrapper={field.id}
+                data-readonly={isNonInteractive ? 'true' : 'false'}
                 className={`absolute ${isActive ? 'ring-2 ring-offset-2 ring-emerald-500 rounded' : ''}`}
                 style={{
                   left: `${field.x}px`,
                   top: `${field.y}px`,
                   width: `${field.width}px`,
                   height: `${field.height}px`,
-                  pointerEvents: 'auto',
+                  pointerEvents: isNonInteractive ? 'none' : 'auto',
                   zIndex: isActive ? 20 : 10,
                   animation: isActive ? 'pulseActiveField 1.6s ease-in-out infinite' : undefined,
                 }}
-                onClick={() => onFieldClick && onFieldClick(field.id)}
+                onClick={isNonInteractive ? undefined : () => onFieldClick && onFieldClick(field.id)}
               >
                 {/* Inner contained rect — clips field content strictly inside
                     the author's bounding box. The "Fill In" badge is rendered
@@ -1030,7 +1037,9 @@ const InteractiveDocumentViewer = ({
               {currentPageFields
                 .filter(field => !hiddenFieldIds.has(field.id) && !field.field_hidden)
                 .map((field) => {
-                  const isActive = activeFieldId && (
+                  // Phase 65: non-owned fields must be FULLY non-interactive.
+                  const isNonInteractive = Boolean(field.readOnly || field.field_disabled);
+                  const isActive = activeFieldId && !isNonInteractive && (
                     activeFieldId === field.id ||
                     (((field.type || field.field_type || '').toLowerCase() === 'radio') &&
                       getRadioGroupName(field) === getRadioGroupName((fieldsById.get(activeFieldId) || {})))
@@ -1039,17 +1048,18 @@ const InteractiveDocumentViewer = ({
                     <div
                       key={field.id}
                       data-field-wrapper={field.id}
+                      data-readonly={isNonInteractive ? 'true' : 'false'}
                       className={`absolute ${isActive ? 'ring-2 ring-offset-2 ring-emerald-500 rounded' : ''}`}
                       style={{
                         left: `${field.x}px`,
                         top: `${field.y}px`,
                         width: `${field.width}px`,
                         height: `${field.height}px`,
-                        pointerEvents: 'auto',
+                        pointerEvents: isNonInteractive ? 'none' : 'auto',
                         zIndex: isActive ? 20 : 10,
                         animation: isActive ? 'pulseActiveField 1.6s ease-in-out infinite' : undefined,
                       }}
-                      onClick={() => onFieldClick && onFieldClick(field.id)}
+                      onClick={isNonInteractive ? undefined : () => onFieldClick && onFieldClick(field.id)}
                     >
                       {/* Inner contained rect — clips field content inside the
                           author's bounding box. The "Fill In" badge is a sibling

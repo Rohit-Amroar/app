@@ -902,6 +902,32 @@ const PublicDocumentViewEnhanced = () => {
                           : `${completedCount} of ${totalRequired} required completed — ${pendingCount} left`}
                     </span>
                   </div>
+                  {/* Phase 65: "Your Tasks" strip — compact DocuSign-style task
+                      counter scoped to the current recipient. Shows total
+                      assigned interactive fields (required + optional) and
+                      how many are filled. Hidden when there are none. */}
+                  {hasAnyNavigable && (
+                    <div
+                      className="hidden sm:flex items-center gap-1.5 text-xs text-gray-500 border-l border-gray-200 pl-3 whitespace-nowrap"
+                      data-testid="your-tasks-strip"
+                      title="Fields assigned to you"
+                    >
+                      <span className="font-semibold text-gray-600">Your Tasks:</span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-medium ${
+                          navUnfilledCount === 0
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-50 text-slate-700'
+                        }`}
+                        data-testid="your-tasks-count"
+                      >
+                        {navigableFieldIds.length - navUnfilledCount}
+                        <span className="text-gray-400">/</span>
+                        {navigableFieldIds.length}
+                        <span className="text-gray-400 text-[10px] ml-0.5">filled</span>
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {showPrev && (
