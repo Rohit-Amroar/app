@@ -865,3 +865,30 @@ Phase 61 attempted plain-text auto-fill for initials; user requested the DocuSig
 
 **Testing** (iteration_20): 100% code-review pass. Full UI exercise limited by existing template content but all implementation paths verified. Back-compat preserved — legacy drawn-initials data URLs still render as images in every engine.
 
+
+
+### Phase 63: Template Generate = Package Send UX Parity (Feb 2026)
+
+**Objective**: Standardize the document-sending experience so the Template "Generate Document" flow mirrors the Package "Send Package" flow 1:1 (UI, step progression, routing model, field assignment).
+
+**Scope — rewritten `GenerateDocumentWizard.js` to match `SendPackagePage.js`:**
+- **3-step header**: Delivery Mode → Configure Recipients → Review & Send (identical visual + logic to Package).
+- **Step 1 — Delivery Mode**: Email Only / Public Link Only cards (same two-tile layout as Package). `both` is no longer exposed; generate-links backend accepts all three values unchanged.
+- **Step 2 — Configure Recipients**: identical to Package. Wave-grouped routing with `+ Add Step` and `+ Parallel`; Name/Email/Role/Routing Order/Email Template per recipient; `Assign Fields to Recipients` panel with per-field dropdown (default `-- Unassigned --`).
+- **Step 3 — Review & Send**: Send Summary + Routing Flow preview, plus template-specific cards kept here: Version Selector, Document Expiry, OTP toggle.
+- **Navigation** uses the same `prev-step-btn` / `next-step-btn` flow; Public-Link mode auto-skips Step 2.
+
+**Backend contract preserved (zero regressions):**
+- Still calls `docflowService.generateLinks(...)` with the same payload shape.
+- Field→recipient map is converted to `recipients[].assigned_components` (array of field IDs) at send time — identical to the legacy shape so the backend `generate_links_routes.py` is untouched.
+- Back-compat: templates with pre-existing `recipients[].assigned_field_ids` / `assigned_components` auto-seed the new UI via `buildInitialAssignments()` — existing templates keep working.
+
+**Setup-Trigger safety (hidden but intact):**
+- `TriggerConfiguration` import + `triggerConfig` state preserved in the wizard (per explicit user requirement).
+- The "Setup Trigger" mode selector / tile is **not rendered** in the Template UI (hidden).
+- No backend or Package-side trigger code modified — Package flow still offers trigger configuration as before.
+- Re-enabling later only requires exposing the mode selector again.
+
+**What stayed untouched:** Package `SendPackagePage.js`, PDF engines, signing flow, field rendering, conditional logic, email sending, `generate_links_routes.py`, template data model. No other file was modified.
+
+**Validation**: Per user direction, no automated test run. Smoke screenshot verified compile/no-crash.
