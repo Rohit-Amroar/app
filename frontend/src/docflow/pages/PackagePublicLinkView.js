@@ -53,6 +53,15 @@ const PackagePublicLinkView = () => {
   // Completed state
   const [completedResult, setCompletedResult] = useState(null);
 
+  // Phase 69: Consent gate state for the package link signing flow.
+  // Hoisted to the top-level (alongside other useState/useEffect calls) so
+  // it is always executed on every render regardless of which branch the
+  // flow is currently in. Previously declared inline just before the
+  // `flowState === 'signing'` early-return block, which triggered
+  // "Rendered more hooks than during the previous render" when the user
+  // progressed past OTP into the signing step.
+  const [plConsentAccepted, setPlConsentAccepted] = useState(false);
+
   // Resend cooldown timer
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -61,6 +70,15 @@ const PackagePublicLinkView = () => {
     }, 1000);
     return () => clearInterval(timer);
   }, [resendCooldown]);
+
+  // Phase 69: Initialize consent-accepted state from session storage whenever
+  // the email/token combo changes. Kept at the top-level with the other hooks
+  // so call order is stable.
+  useEffect(() => {
+    const key = userEmail ? `pkglink-${token}::${userEmail.toLowerCase()}` : null;
+    if (key) setPlConsentAccepted(hasAcceptedConsent(key));
+    else setPlConsentAccepted(false);
+  }, [userEmail, token]);
 
   // Load package info on mount
   useEffect(() => {
@@ -595,12 +613,9 @@ const PackagePublicLinkView = () => {
   }
 
   // ── Signing Flow ──
-  // Consent gate for the package link signing flow
+  // Consent gate for the package link signing flow (state + effect are
+  // declared at the top of the component — see Phase 69 comment).
   const _plConsentKey = userEmail ? `pkglink-${token}::${userEmail.toLowerCase()}` : null;
-  const [plConsentAccepted, setPlConsentAccepted] = useState(false);
-  useEffect(() => {
-    if (_plConsentKey) setPlConsentAccepted(hasAcceptedConsent(_plConsentKey));
-  }, [_plConsentKey]);
 
   if (flowState === 'signing') {
     return (

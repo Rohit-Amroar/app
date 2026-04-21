@@ -998,3 +998,17 @@ Phase 67 made cross-page drag "work" but the user re-reported the same "stuck at
 **Net effect:** Drag Page 2 → Page 1 is now smooth, picks up the field at the exact grab point, updates `field.page` as the cursor crosses page boundaries, and releases cleanly with no residual state.
 
 No backend impact. Pagination mode untouched. All previous DocuSign-parity fixes (Phase 60 palette drop, Phase 67 auto-scroll, strict page resolver) preserved.
+
+### Phase 69: Package Public Link — Rules-of-Hooks Fix (Feb 2026)
+
+**Error**: `Uncaught runtime errors: Rendered more hooks than during the previous render.` — thrown inside `PackagePublicLinkView` when opening a package public link URL.
+
+**Root cause**: `const [plConsentAccepted, setPlConsentAccepted] = useState(false)` and its paired `useEffect` were declared INLINE, just before the `if (flowState === 'signing') return (...)` branch. All preceding render phases (loading, OTP, completed, etc.) returned early before reaching these hooks — so when the flow transitioned into `'signing'`, React saw a sudden extra hook call and threw.
+
+**Fix** (`/app/frontend/src/docflow/pages/PackagePublicLinkView.js`):
+- Hoisted `plConsentAccepted` state declaration to the top-level hook block (right after other `useState`s).
+- Hoisted the consent-initialization `useEffect` (now depends on `[userEmail, token]` so it always runs on every render pass, independent of flow state).
+- Removed the inline declarations from the signing-flow block; kept the derived `_plConsentKey` constant (pure computation — safe in conditional branch).
+
+No behavior change for the consent screen — it still opens on first entry into the signing flow and closes after the user continues. No impact on OTP flow, package load, signing submission, or backend.
+
