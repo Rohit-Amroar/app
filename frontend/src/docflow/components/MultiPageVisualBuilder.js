@@ -524,9 +524,37 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
     dragFieldIdRef.current = field.id;
     setSelectedFieldId(field.id);
 
+    // Phase 68: offset.y must be computed in the SAME coordinate system
+    // that handleMouseMove uses. In continuous scroll mode, `field.y` is
+    // page-relative (e.g., 100px from top of Page 2), whereas `yInCanvas`
+    // was canvas-wide (thousands of px from canvas top). Subtracting the
+    // two produced a huge stale offset that caused fields dragged from
+    // Page N to Page 1 to snap to Page 1 top and appear "locked" (the
+    // computed relY stayed negative for all subsequent mouse positions).
+    //
+    // Fix: when in continuous mode, derive offset.y from the cursor's
+    // distance to the top of the field's CURRENT page (same math as the
+    // move handler's `relY`). Falls back to the canvas-relative computation
+    // for pagination mode where field.y is already measured from the
+    // visible page's top.
+    let offsetY = yInCanvas - field.y;
+    if (viewMode === 'continuous' && pdfCanvasRef.current) {
+      const pageNode = pdfCanvasRef.current.querySelector(`[data-pdf-page="${field.page}"]`);
+      if (pageNode) {
+        const pageRect = pageNode.getBoundingClientRect();
+        const cursorPageRelY = (e.clientY - pageRect.top) / zoom;
+        offsetY = cursorPageRelY - field.y;
+      } else {
+        // HTML continuous — use measured page offsets
+        const offsets = (pageOffsetsRef.current && pageOffsetsRef.current.length) ? pageOffsetsRef.current : [0];
+        const pageOff = offsets[(field.page || 1) - 1] || 0;
+        offsetY = yInCanvas - pageOff - field.y;
+      }
+    }
+
     const offset = {
       x: xInCanvas - field.x,
-      y: yInCanvas - field.y
+      y: offsetY,
     };
     setDragOffset(offset);
     dragOffsetRef.current = offset;
@@ -598,7 +626,7 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
               const off = offsets[resolved.page - 1] || 0;
               pageTopClientY = canvasRect.top + off * zoom;
             }
-            const relY = Math.max(0, (e.clientY - pageTopClientY) / zoom - dragOffsetRef.current.y);
+            const relY = (e.clientY - pageTopClientY) / zoom - dragOffsetRef.current.y;
             return { ...f, x: newX, y: relY, page: resolved.page };
           }
           // Pagination (page) mode: pin to currently viewed page.
@@ -639,10 +667,15 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
       syncToParent(droppedFieldsRef.current);
     }
 
+    // Phase 68: hard reset all drag/resize state so no stale offset or
+    // field id can leak into the next drag. Addresses the "can't move
+    // field after drop" symptom by guaranteeing a clean slate.
     setIsDragging(false);
     isDraggingRef.current = false;
     setDragFieldId(null);
     dragFieldIdRef.current = null;
+    setDragOffset({ x: 0, y: 0 });
+    dragOffsetRef.current = { x: 0, y: 0 };
     setIsResizing(false);
     isResizingRef.current = false;
     setResizeFieldId(null);

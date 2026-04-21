@@ -978,3 +978,23 @@ User report: in Scroll mode, dragging a field from Page 2 toward Page 1 would:
 
 **Untouched**: pagination mode (still clamps), palette-drop precision (Phase 60 `data-pdf-page` DOM resolver), resize, rendering, all downstream PDF engines, backend logic. No data model changes.
 
+
+
+### Phase 68: Drag-Offset Coordinate Fix — Root Cause (Feb 2026)
+
+Phase 67 made cross-page drag "work" but the user re-reported the same "stuck at top of Page 1" / "can't move after drop" symptom. Deep investigation revealed the actual root cause:
+
+**The drag offset (`dragOffsetRef.y`) was being computed in CANVAS-WIDE coordinates but used in PAGE-RELATIVE coordinates during the move.**
+
+- On mousedown: `offset.y = (e.clientY - canvas.top)/zoom - field.y`. For a field on Page 2 at field.y=100 (page-relative), cursor Y in canvas coordinates could be ~1300. `offset.y = 1300 - 100 = 1200`.
+- On mousemove: `relY = (e.clientY - pageTopClientY)/zoom - offset.y`. Page-relative math. With offset.y=1200, relY was always ~-1200 → clamped to 0 → field stuck at Page 1 top.
+- Subsequent downward drags still produced negative relY (because the 1200-offset stayed) so it *looked* locked.
+
+**Fixes (`MultiPageVisualBuilder.js::handleFieldMouseDown`):**
+- In continuous mode, compute `offset.y = cursorPageRelY − field.y` using the field's current page DOM node (`[data-pdf-page]` wrapper). Pagination mode keeps its original computation.
+- Removed the `Math.max(0, ...)` clamp on `relY` per user spec — allows the field to travel freely, even briefly above a page top, without sticking.
+- `handleMouseUp` now also zeroes `dragOffsetRef` / `setDragOffset` so no stale offset can leak to the next drag.
+
+**Net effect:** Drag Page 2 → Page 1 is now smooth, picks up the field at the exact grab point, updates `field.page` as the cursor crosses page boundaries, and releases cleanly with no residual state.
+
+No backend impact. Pagination mode untouched. All previous DocuSign-parity fixes (Phase 60 palette drop, Phase 67 auto-scroll, strict page resolver) preserved.
