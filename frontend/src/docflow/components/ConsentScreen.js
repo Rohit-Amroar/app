@@ -80,13 +80,13 @@ const ConsentScreen = ({ open, sessionKey, onContinue }) => {
                 priority.
               </p>
 
-              <p>
+              {/* <p>
                 To initiate your BatonCare membership, please click{" "}
                 <strong>"REVIEW DOCUMENTS"</strong> above.
-              </p>
+              </p> */}
 
               <p>
-                On the next page, please review and agree to the use of
+                Please review and agree to the use of
                 electronic records and signatures, then click{" "}
                 <strong>"Continue"</strong> to begin the process of reviewing
                 and signing your documents.

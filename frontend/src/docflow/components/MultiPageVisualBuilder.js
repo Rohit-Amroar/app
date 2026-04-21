@@ -360,8 +360,13 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
   // Returns { page, pageRelativeY } where pageRelativeY is measured from the
   // TOP of the resolved page (0-based pixel, pre-zoom). Falls back gracefully
   // for HTML mode (no per-page DOM markers) using the measured offsets array.
-  const resolvePageFromPoint = useCallback((clientX, clientY) => {
-    if (!pdfCanvasRef.current) return { page: 1, pageRelativeY: 0 };
+  //
+  // Phase 67 option: `strict=true` returns `null` when the pointer is outside
+  // every page's bounds (used by reposition-drag in continuous mode so the
+  // field stays put rather than snapping to page 1 when the cursor leaves
+  // the visible area).
+  const resolvePageFromPoint = useCallback((clientX, clientY, strict = false) => {
+    if (!pdfCanvasRef.current) return strict ? null : { page: 1, pageRelativeY: 0 };
     const canvasRect = pdfCanvasRef.current.getBoundingClientRect();
 
     // Pagination mode — only the active page is rendered, so drop coord is
@@ -388,7 +393,11 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
           };
         }
       }
-      // Above first page → snap to page 1. Below last → clamp to last page.
+      // Phase 67: strict mode — let caller keep the current page instead of
+      // snapping to page 1/last (fixes "drag jumps to top of Page 1" bug
+      // during cross-page repositioning).
+      if (strict) return null;
+      // Non-strict (palette drop): fall back to clamping for a sensible drop.
       const firstR = pageNodes[0].getBoundingClientRect();
       if (clientY < firstR.top) return { page: 1, pageRelativeY: 0 };
       const lastIdx = pageNodes.length - 1;
@@ -538,31 +547,52 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
 
       const field = droppedFieldsRef.current.find(f => f.id === dragFieldIdRef.current);
       if (field) {
+        // Phase 67: only clamp X (horizontal) and — in pagination mode — Y.
+        // In continuous scroll mode the effective Y range is the scroll height
+        // of the whole document, so clamping to visible rect height caused
+        // fields to "stick" at page boundaries when dragging toward a page
+        // currently out of view.
         const maxX = rect.width / zoom - field.width;
-        const maxY = rect.height / zoom - field.height;
         newX = Math.max(0, Math.min(newX, maxX));
-        newY = Math.max(0, Math.min(newY, maxY));
+        if (viewMode !== 'continuous') {
+          const maxY = rect.height / zoom - field.height;
+          newY = Math.max(0, Math.min(newY, maxY));
+        }
+      }
+
+      // Phase 67: Auto-scroll the outer container when the cursor hovers
+      // near its top/bottom edges — lets users drag fields from Page N to
+      // Page N-1 (or N+1) without releasing the mouse to manually scroll.
+      if (viewMode === 'continuous' && scrollContainerRef.current) {
+        const sc = scrollContainerRef.current;
+        const scRect = sc.getBoundingClientRect();
+        const EDGE = 60;     // trigger zone (px)
+        const SPEED = 22;    // scroll step per move event
+        if (e.clientY < scRect.top + EDGE) {
+          sc.scrollTop = Math.max(0, sc.scrollTop - SPEED);
+        } else if (e.clientY > scRect.bottom - EDGE) {
+          sc.scrollTop = Math.min(sc.scrollHeight, sc.scrollTop + SPEED);
+        }
       }
 
       setDroppedFields(prev => {
         const newFields = prev.map(f => {
           if (f.id !== dragFieldIdRef.current) return f;
-          // Continuous mode — resolve the actual page via DOM so the field's
-          // `page` follows the cursor across page boundaries (fixes the bug
-          // where repositioned fields snapped back to page 1).
           if (viewMode === 'continuous') {
-            const resolved = resolvePageFromPoint(e.clientX, e.clientY);
-            // The resolved Y is measured from the page top at the cursor,
-            // but we need to preserve the drag offset so the field doesn't
-            // jump under the cursor. Adjust by subtracting the drag offset Y
-            // (already applied to newY). Recompute pageRelativeY by removing
-            // the cursor-to-page-top delta, then applying the drag offset.
+            // Resolve target page from DOM (strict). If cursor is outside
+            // any page's rect (e.g., in the gutter between pages or beyond
+            // scroll bounds), KEEP the field's current page/y so it doesn't
+            // jump to page 1 top — DocuSign-style smooth drag.
+            const resolved = resolvePageFromPoint(e.clientX, e.clientY, true);
+            if (!resolved) {
+              // Out-of-bounds — don't move the field this frame.
+              return f;
+            }
             const pageNode = pdfCanvasRef.current.querySelector(`[data-pdf-page="${resolved.page}"]`);
             let pageTopClientY;
             if (pageNode) {
               pageTopClientY = pageNode.getBoundingClientRect().top;
             } else {
-              // HTML continuous — derive from canvas + offsets
               const canvasRect = pdfCanvasRef.current.getBoundingClientRect();
               const offsets = (pageOffsetsRef.current && pageOffsetsRef.current.length) ? pageOffsetsRef.current : [0];
               const off = offsets[resolved.page - 1] || 0;

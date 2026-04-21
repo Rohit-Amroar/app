@@ -960,3 +960,21 @@ Follow-up hotfix after user reported "7 fields" shown in the SignatureModal when
 3. **`SignatureModal` default `applyToAll = false`** — explicit opt-in. Checkbox still renders when >1 owned field exists; user must tick it to enable bulk apply. Removes the "unsafe bulk sign by default" UX footgun.
 
 **Preserved**: Draw / Type / Upload modes, initials reuse cache, signature reuse prompt, Phase 64 backend cross-recipient guards, Phase 65 non-interactivity, Phase 65 "Your Tasks" strip.
+
+### Phase 67: Scroll-Mode Cross-Page Drag Smoothing (Feb 2026)
+
+User report: in Scroll mode, dragging a field from Page 2 toward Page 1 would:
+- Stick at the page boundary
+- Snap to the top of Page 1 after any scroll
+- Make precise placement impossible
+
+**Three targeted fixes in `MultiPageVisualBuilder.js`:**
+
+1. **Strict-mode page resolver**: `resolvePageFromPoint(x, y, strict=true)` now returns `null` when the cursor is outside every page's bounding rect. In `handleMouseMove`, a `null` resolution causes the reposition-drag to **keep the field's current page/y for that frame** — no more snap-to-page-1-top when the cursor briefly exits the page gutter/canvas. Non-strict callers (palette drop) keep the sensible fall-back clamp.
+
+2. **No Y-clamp in continuous mode**: the viewport-rect `maxY` clamp was fighting the page resolver during cross-page drags. In scroll view the vertical travel range is the *scroll height* of the whole document, not the visible area, so the clamp is now only applied in pagination mode.
+
+3. **Auto-scroll while dragging near edges**: when the cursor is within 60 px of `scrollContainerRef`'s top or bottom edge during an active drag, the container scrolls by 22 px per `mousemove`. Lets users drag from Page 2 → Page 1 (or further) without releasing the mouse.
+
+**Untouched**: pagination mode (still clamps), palette-drop precision (Phase 60 `data-pdf-page` DOM resolver), resize, rendering, all downstream PDF engines, backend logic. No data model changes.
+
