@@ -3,7 +3,7 @@ import { X, Type, Edit3, Upload } from 'lucide-react';
 
 const EnhancedSignaturePad = ({ onSave, onClose }) => {
   const canvasRef = useRef(null);
-  const [mode, setMode] = useState('draw'); // draw, type, upload
+  const [mode, setMode] = useState('type'); // draw, type, upload
   const [isDrawing, setIsDrawing] = useState(false);
   const [isEmpty, setIsEmpty] = useState(true);
   const [typedText, setTypedText] = useState('');

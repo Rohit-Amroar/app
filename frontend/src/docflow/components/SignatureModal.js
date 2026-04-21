@@ -11,7 +11,7 @@ const SIGNATURE_FONTS = [
 ];
 
 const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, assignedSignatureFieldIds = [], signerName = '' }) => {
-  const [mode, setMode] = useState('draw');
+  const [mode, setMode] = useState('type');
   const [typedText, setTypedText] = useState('');
   const [selectedFont, setSelectedFont] = useState(0);
   const canvasRef = useRef(null);
@@ -28,7 +28,7 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
       // Reset state every time the modal opens so the signer can't accidentally
       // carry text from a previous field (e.g., typing "John Doe" for signature
       // and having it pre-filled into the next Initials modal).
-      setMode('draw');
+      setMode('type');
       // Pre-fill for DocuSign-style UX:
       //   • Signature field → full name (e.g. "Rohit Singh")
       //   • Initials field  → derived initials (e.g. "RS")
