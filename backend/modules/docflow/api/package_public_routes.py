@@ -521,6 +521,54 @@ async def sign_with_fields(
             if not document:
                 continue
 
+            # ─── Phase 64: Strict recipient ownership (package flow) ───
+            # Drop any submitted field values for fields assigned to OTHER
+            # recipients (whose ownership must be preserved regardless of a
+            # malformed/malicious client payload). We still accept writes for
+            # fields that are either (a) owned by the active recipient,
+            # (b) fully unassigned, or (c) already-signed (read-only pass-through
+            # via existing field_data).
+            try:
+                # Look up the template placements EARLY so we can validate
+                # ownership before merging.
+                _tpl_preview = await db.docflow_templates.find_one(
+                    {"id": template_id},
+                    {"_id": 0, "field_placements": 1}
+                )
+                _placements = (_tpl_preview or {}).get("field_placements", []) or []
+                _placements_by_id = {p.get("id"): p for p in _placements if p.get("id")}
+                active_tpl_rid = active_recipient.get("template_recipient_id")
+                all_recipients_on_pkg = package.get("recipients", []) or []
+                signed_tpl_rids = {
+                    r.get("template_recipient_id")
+                    for r in all_recipients_on_pkg
+                    if r.get("status") in ("signed", "completed") and r.get("template_recipient_id")
+                }
+                existing_fd_preview = document.get("field_data", {}) or {}
+                filtered = {}
+                for fid, val in (field_data_for_doc or {}).items():
+                    p = _placements_by_id.get(fid)
+                    if not p:
+                        filtered[fid] = val  # unknown placement — pass through
+                        continue
+                    assigned_to = p.get("assigned_to") or p.get("recipient_id")
+                    if not assigned_to:
+                        filtered[fid] = val
+                        continue
+                    if assigned_to == active_tpl_rid:
+                        filtered[fid] = val
+                    elif assigned_to in signed_tpl_rids and fid in existing_fd_preview:
+                        filtered[fid] = existing_fd_preview[fid]  # preserve signed owner
+                    else:
+                        logger.warning(
+                            f"Package sign: rejected cross-recipient write "
+                            f"doc={doc_id} field={fid} assigned_to={assigned_to} "
+                            f"active={active_tpl_rid}"
+                        )
+                field_data_for_doc = filtered
+            except Exception as _ownership_err:
+                logger.warning(f"Ownership filter soft-failed: {_ownership_err}")
+
             # Merge pre-existing field_data (from document generation merge fields)
             # with user-submitted field_data (signatures, text, dates)
             existing_doc_field_data = document.get("field_data", {}) or {}

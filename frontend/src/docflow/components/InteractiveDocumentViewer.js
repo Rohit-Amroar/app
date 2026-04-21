@@ -106,6 +106,9 @@ const InteractiveDocumentViewer = ({
   // ─── Auto-fill date fields with today's local date (field-chosen format) ───
   // Only date fields in 'auto' mode (or legacy with undefined dateMode) are auto-
   // filled. 'manual' mode fields stay empty for the signer to pick.
+  // Phase 64: Strict recipient ownership — skip fields the active recipient
+  // doesn't own (field_disabled / field_hidden set by the parent mapping) so
+  // auto-fill never leaks values into another signer's fields.
   useEffect(() => {
     if (!fields || fields.length === 0) return;
     setFieldValues(prev => {
@@ -113,6 +116,7 @@ const InteractiveDocumentViewer = ({
       const next = { ...prev };
       fields.forEach(f => {
         if ((f.type || f.field_type) !== 'date') return;
+        if (f.field_disabled || f.field_hidden) return;
         const mode = f.dateMode || 'auto';
         if (mode !== 'auto') return;
         if (next[f.id]) return;
@@ -130,6 +134,7 @@ const InteractiveDocumentViewer = ({
   // If the signer hasn't made a choice yet AND a radio field is flagged
   // `defaultChecked`, pre-select it so recipients see the intended default
   // (they can still change it). One default per group — first wins.
+  // Phase 64: respect strict recipient ownership (skip disabled/hidden).
   useEffect(() => {
     if (!fields || fields.length === 0) return;
     setFieldValues(prev => {
@@ -138,6 +143,7 @@ const InteractiveDocumentViewer = ({
       const seenGroups = new Set();
       fields.forEach(f => {
         if ((f.type || f.field_type) !== 'radio') return;
+        if (f.field_disabled || f.field_hidden) return;
         if (!f.defaultChecked) return;
         const group = getRadioGroupName(f);
         if (seenGroups.has(group)) return;

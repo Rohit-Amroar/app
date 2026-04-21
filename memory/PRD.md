@@ -892,3 +892,32 @@ Phase 61 attempted plain-text auto-fill for initials; user requested the DocuSig
 **What stayed untouched:** Package `SendPackagePage.js`, PDF engines, signing flow, field rendering, conditional logic, email sending, `generate_links_routes.py`, template data model. No other file was modified.
 
 **Validation**: Per user direction, no automated test run. Smoke screenshot verified compile/no-crash.
+
+
+### Phase 64: Strict Recipient Ownership + Builder Default Sizes (Feb 2026)
+
+**Critical fix**: Cross-recipient signature/field leakage on the signing page. Screenshots confirmed Recipient 1 auto-filling Recipient 2's Signature, Initials and Date/Text fields.
+
+**Frontend hardening (`InteractiveDocumentViewer.js`)**
+- Date auto-fill effect now **skips `field_disabled` and `field_hidden`** fields. Prevents auto-generated dates from landing in another recipient's field.
+- Radio default-checked effect also skips disabled/hidden fields.
+- No changes to click gatekeeping (already `!isDisabled ? onClick : null`).
+
+**Frontend hardening (`PublicDocumentViewEnhanced.js` + `PackagePublicView.js`)**
+- `assignedSignatureFieldIds` (the set that SignatureModal's "Apply to all" fans out over) now requires **strict ownership**. Fields with no `assigned_to` are **only** considered safe to fan-out when the template has *no assignment system at all* (legacy back-compat). Hidden fields are excluded.
+- `handleSignatureSave` has **defense-in-depth**: before writing fan-out values it re-verifies each target field is owned by the active recipient.
+
+**Backend validation — MANDATORY (`document_service_enhanced.py::add_signature_with_pdf`, `package_public_routes.py::sign-with-fields`)**
+- Before merging submitted `field_data`, the server now filters out any entries for fields explicitly assigned to OTHER, still-pending recipients.
+- Already-signed owners keep their existing `field_data` value (the API cannot overwrite prior signed fields).
+- Unassigned fields still accept cumulative writes (back-compat).
+- Rejected writes are logged: `"Rejected cross-recipient field write: field=... assigned_to=... active=..."`.
+
+**Builder UX (`MultiPageVisualBuilder.js`)**
+- New Checkbox default size → **30 × 20** (was 160 × 30).
+- New Radio default size → **30 × 20** (was 160 × 80 / 140 × 30).
+- No manual resize needed after drop; visually consistent with signing page + final PDF.
+
+**What stayed untouched**: PDF engines (PyMuPDF/pdf-lib/ReportLab), signing completion progress logic, conditional logic, email flow, existing template data, Package flow routing. Package flow's public-link `package_public_link_routes.py` uses the same `__isAssigned` field-flag pattern as the Package token flow, so it already enforces per-recipient visibility via the upstream mapping step — no changes needed there.
+
+**Testing**: Per user direction, no automated test run — backend lint clean, frontend lint clean, services restart clean. User will validate manually via cross-recipient signing scenario.

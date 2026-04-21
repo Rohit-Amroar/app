@@ -16,8 +16,8 @@ const FIELD_TYPES = [
   { id: 'initials', label: 'Initials', icon: FileText, color: '#6366F1', bgColor: '#E0E7FF', borderColor: '#6366F1', width: 80, height: 40 },
   { id: 'text', label: 'Text Input', icon: Type, color: '#10B981', bgColor: '#D1FAE5', borderColor: '#10B981', width: 150, height: 40 },
   { id: 'date', label: 'Date Signed', icon: Calendar, color: '#8B5CF6', bgColor: '#EDE9FE', borderColor: '#8B5CF6', width: 120, height: 40 },
-  { id: 'checkbox', label: 'Checkbox', icon: CheckSquare, color: '#F59E0B', bgColor: '#FEF3C7', borderColor: '#F59E0B', width: 160, height: 30, hasLabel: true },
-  { id: 'radio', label: 'Radio Group', icon: CircleDot, color: '#EC4899', bgColor: '#FCE7F3', borderColor: '#EC4899', width: 160, height: 80, hasOptions: true },
+  { id: 'checkbox', label: 'Checkbox', icon: CheckSquare, color: '#F59E0B', bgColor: '#FEF3C7', borderColor: '#F59E0B', width: 30, height: 20, hasLabel: true },
+  { id: 'radio', label: 'Radio Group', icon: CircleDot, color: '#EC4899', bgColor: '#FCE7F3', borderColor: '#EC4899', width: 30, height: 20, hasOptions: true },
   { id: 'merge', label: 'Merge Field', icon: BracesIcon, color: '#F97316', bgColor: '#FFEDD5', borderColor: '#F97316', width: 150, height: 40 },
   { id: 'label', label: 'Label (Static)', icon: AlignLeft, color: '#6B7280', bgColor: '#F3F4F6', borderColor: '#6B7280', width: 200, height: 30 }
 ];
@@ -485,9 +485,10 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
         groupName: `group_${Date.now()}`,
         optionLabel: 'Option 1',
         optionValue: 'option_1',
-        // Default dimensions for a single-option radio button
-        width: 140,
-        height: 30
+        // Phase 64: Compact default size for radio buttons — matches checkbox
+        // for consistent DocuSign-like UX (no manual resize needed).
+        width: 30,
+        height: 20
       })
     };
 

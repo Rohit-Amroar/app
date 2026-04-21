@@ -1094,8 +1094,13 @@ const PackagePublicView = () => {
               if (matchingField) { placements = fields; break; }
             }
           }
+          // Phase 64: strict recipient ownership — never fan out to disabled,
+          // hidden, or fields the active recipient doesn't own.
           return placements
-            .filter(f => f.type === fieldType && !f.field_disabled && f.__isAssigned !== false)
+            .filter(f => f.type === fieldType
+              && !f.field_disabled
+              && !f.field_hidden
+              && f.__isAssigned !== false)
             .map(f => f.id);
         })()}
       />

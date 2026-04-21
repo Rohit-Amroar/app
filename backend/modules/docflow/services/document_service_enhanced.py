@@ -756,6 +756,52 @@ class EnhancedDocumentService:
 
             # Note: field_data is cumulative (previous signers' values are included).
             # We therefore do NOT reject signing values for other recipients here.
+            #
+            # ─── Phase 64: Strict recipient ownership enforcement ───
+            # Defensive back-end guard. Strip any incoming field values for
+            # fields explicitly assigned to OTHER recipients whose status is
+            # still pending (i.e., they haven't signed yet). Values for
+            # already-signed recipients stay in existing_field_data and are
+            # merged in later. This prevents a bypass via the API even if a
+            # malicious/buggy client submits cross-recipient field data.
+            try:
+                placements_by_id = {p.get("id"): p for p in field_placements if p.get("id")}
+                active_tpl_rid = active_recipient.get("template_recipient_id")
+                signed_recipient_tpl_ids = {
+                    r.get("template_recipient_id")
+                    for r in recipients
+                    if r.get("status") in ("signed", "completed") and r.get("template_recipient_id")
+                }
+                existing_fd = document.get("field_data", {}) or {}
+                cleaned = {}
+                for fid, val in field_data.items():
+                    p = placements_by_id.get(fid)
+                    if not p:
+                        # Not a known placement — pass through untouched.
+                        cleaned[fid] = val
+                        continue
+                    assigned_to = p.get("assigned_to") or p.get("recipient_id")
+                    if not assigned_to:
+                        # Unassigned field — trust cumulative write.
+                        cleaned[fid] = val
+                        continue
+                    if assigned_to == active_tpl_rid:
+                        # Owned by this recipient — accept.
+                        cleaned[fid] = val
+                    elif assigned_to in signed_recipient_tpl_ids and fid in existing_fd:
+                        # Already signed by the rightful owner — keep existing
+                        # value; ignore any attempted overwrite.
+                        cleaned[fid] = existing_fd[fid]
+                    else:
+                        # Belongs to another still-pending recipient — reject
+                        # silently (log) to prevent cross-signing.
+                        logger.warning(
+                            f"Rejected cross-recipient field write: field={fid} "
+                            f"assigned_to={assigned_to} active={active_tpl_rid}"
+                        )
+                field_data = cleaned
+            except Exception as _e:
+                logger.warning(f"Ownership filter failed softly: {_e}")
 
             # Validate required signing fields for this recipient
             for f in required_signing_fields:

@@ -353,11 +353,28 @@ const PublicDocumentViewEnhanced = () => {
     // Cache the most-recent signature/initials for reuse across subsequent fields.
     setSignature(isInitialsField ? 'initials' : 'signature', signatureData);
 
+    // Phase 64: Defense-in-depth. Even though `assignedSignatureFieldIds` is
+    // already scoped to the active recipient, we re-verify here before the
+    // fan-out write — so no path can leak a signature/initials into a field
+    // the current recipient does not own.
+    const activeRecipient = docData?.active_recipient;
+    const recipientId = activeRecipient?.id || activeRecipient?.template_recipient_id;
+    const placements = template?.field_placements || [];
+    const anyAssigned = placements.some(f => f.assigned_to || f.recipient_id);
+    const isFieldOwned = (fid) => {
+      const f = placements.find(p => p.id === fid);
+      if (!f) return false;
+      const assignedTo = f.assigned_to || f.recipient_id;
+      if (assignedTo) return assignedTo === recipientId;
+      return !anyAssigned; // untagged field only OK when no assignment system
+    };
+
     if (applyToFieldIds && applyToFieldIds.length > 1) {
-      // Apply signature to all specified fields
+      const safeIds = applyToFieldIds.filter(isFieldOwned);
+      const targets = safeIds.length ? safeIds : [fieldId];
       setFieldValues(prev => {
         const updated = { ...prev };
-        applyToFieldIds.forEach(fid => { updated[fid] = signatureData; });
+        targets.forEach(fid => { updated[fid] = signatureData; });
         return updated;
       });
     } else {
@@ -1251,17 +1268,26 @@ const PublicDocumentViewEnhanced = () => {
         isInitials={isInitialsField}
         signerName={formData?.signer_name || ''}
         assignedSignatureFieldIds={(() => {
+          // Phase 64: Strict recipient ownership for signature/initials
+          // fan-out. If ANY field in the doc is assigned to a specific
+          // recipient, untagged fields are no longer considered safe to
+          // apply-to-all (could leak into other recipients' signing
+          // context). Untagged fields only fan out when NO assignment
+          // system is used anywhere (legacy templates).
           const fieldType = isInitialsField ? 'initials' : 'signature';
           const activeRecipient = docData?.active_recipient;
           const recipientId = activeRecipient?.id || activeRecipient?.template_recipient_id;
           const placements = template?.field_placements || [];
+          const anyAssigned = placements.some(f => f.assigned_to || f.recipient_id);
           return placements
             .filter(f => {
               if (f.type !== fieldType) return false;
-              if (f.field_disabled) return false;
+              if (f.field_disabled || f.field_hidden) return false;
               const assignedTo = f.assigned_to || f.recipient_id;
-              if (!assignedTo) return true;
-              return assignedTo === recipientId;
+              if (assignedTo) return assignedTo === recipientId;
+              // No explicit assignment on this field → include only when
+              // the template has no assignment system at all.
+              return !anyAssigned;
             })
             .map(f => f.id);
         })()}
