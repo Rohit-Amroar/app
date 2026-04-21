@@ -353,20 +353,24 @@ const PublicDocumentViewEnhanced = () => {
     // Cache the most-recent signature/initials for reuse across subsequent fields.
     setSignature(isInitialsField ? 'initials' : 'signature', signatureData);
 
-    // Phase 64: Defense-in-depth. Even though `assignedSignatureFieldIds` is
-    // already scoped to the active recipient, we re-verify here before the
-    // fan-out write — so no path can leak a signature/initials into a field
-    // the current recipient does not own.
-    const activeRecipient = docData?.active_recipient;
-    const recipientId = activeRecipient?.id || activeRecipient?.template_recipient_id;
+    // Phase 64/66: Defense-in-depth. Verify each target field is actually
+    // owned by the active recipient before writing. Source of truth =
+    // `active_recipient.assigned_field_ids` (with back-compat fallbacks).
+    const activeRcpt = docData?.active_recipient;
+    const assignedIds = activeRcpt?.assigned_field_ids || [];
+    const hasAssignments = assignedIds.length > 0;
+    const tplRid = activeRcpt?.template_recipient_id;
+    const activeId = activeRcpt?.id;
     const placements = template?.field_placements || [];
-    const anyAssigned = placements.some(f => f.assigned_to || f.recipient_id);
     const isFieldOwned = (fid) => {
       const f = placements.find(p => p.id === fid);
       if (!f) return false;
-      const assignedTo = f.assigned_to || f.recipient_id;
-      if (assignedTo) return assignedTo === recipientId;
-      return !anyAssigned; // untagged field only OK when no assignment system
+      const fieldAssignedTo = f.assigned_to || f.recipient_id;
+      if (fieldAssignedTo) {
+        return fieldAssignedTo === tplRid || fieldAssignedTo === activeId;
+      }
+      if (hasAssignments) return assignedIds.includes(fid);
+      return true; // legacy templates with no assignment system
     };
 
     if (applyToFieldIds && applyToFieldIds.length > 1) {
@@ -1294,26 +1298,33 @@ const PublicDocumentViewEnhanced = () => {
         isInitials={isInitialsField}
         signerName={formData?.signer_name || ''}
         assignedSignatureFieldIds={(() => {
-          // Phase 64: Strict recipient ownership for signature/initials
-          // fan-out. If ANY field in the doc is assigned to a specific
-          // recipient, untagged fields are no longer considered safe to
-          // apply-to-all (could leak into other recipients' signing
-          // context). Untagged fields only fan out when NO assignment
-          // system is used anywhere (legacy templates).
+          // Phase 66: Correct owner-only filter.
+          // Source of truth for "what's mine" is `active_recipient.assigned_field_ids`
+          // (the same signal used by the field mapping above). Template
+          // placements don't carry `assigned_to` on this endpoint, so the
+          // previous `f.assigned_to === recipientId` check was silently
+          // returning every field → inflated "7 fields" count.
           const fieldType = isInitialsField ? 'initials' : 'signature';
-          const activeRecipient = docData?.active_recipient;
-          const recipientId = activeRecipient?.id || activeRecipient?.template_recipient_id;
+          const activeRcpt = docData?.active_recipient;
+          const assignedIds = activeRcpt?.assigned_field_ids || [];
+          const hasAssignments = assignedIds.length > 0;
           const placements = template?.field_placements || [];
-          const anyAssigned = placements.some(f => f.assigned_to || f.recipient_id);
+          // Legacy back-compat: if template has per-field `assigned_to`
+          // (newer data shape) honour it as a secondary signal.
+          const tplRid = activeRcpt?.template_recipient_id;
+          const activeId = activeRcpt?.id;
           return placements
             .filter(f => {
               if (f.type !== fieldType) return false;
-              if (f.field_disabled || f.field_hidden) return false;
-              const assignedTo = f.assigned_to || f.recipient_id;
-              if (assignedTo) return assignedTo === recipientId;
-              // No explicit assignment on this field → include only when
-              // the template has no assignment system at all.
-              return !anyAssigned;
+              const fieldAssignedTo = f.assigned_to || f.recipient_id;
+              if (fieldAssignedTo) {
+                return fieldAssignedTo === tplRid || fieldAssignedTo === activeId;
+              }
+              if (hasAssignments) {
+                return assignedIds.includes(f.id);
+              }
+              // No assignment system at all → legacy behavior (everyone sees all).
+              return true;
             })
             .map(f => f.id);
         })()}

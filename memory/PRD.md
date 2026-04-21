@@ -940,3 +940,23 @@ Follow-up hardening after Phase 64. Two enhancements:
 
 **Zero-regression guarantees**: PDF engines, backend validation, routing, conditional logic unchanged. Package flows use their own progress UI — not touched (user's screenshot was the template public flow). Builder defaults (30x20 Checkbox/Radio) retained.
 
+
+
+### Phase 66: Correct "Apply to All" Count + Safe Default (Feb 2026)
+
+Follow-up hotfix after user reported "7 fields" shown in the SignatureModal when only 1 field was actually assigned to them.
+
+**Root cause**: Phase 64's `assignedSignatureFieldIds` filter matched on `f.assigned_to === recipientId` — but template field placements returned by the public endpoint do NOT carry `assigned_to`. Assignment is stored on `active_recipient.assigned_field_ids`. With `assigned_to` missing, the fallback branch (`!anyAssigned`) fired and included every signature field → inflated count + unsafe fan-out.
+
+**Fixes (3 — all strictly frontend, no backend change):**
+
+1. **`assignedSignatureFieldIds` now mirrors the field-mapping source of truth** (`PublicDocumentViewEnhanced.js`). Resolution order:
+   1. If field has explicit `assigned_to` / `recipient_id` → match against `template_recipient_id` or `active_recipient.id`.
+   2. Else if `active_recipient.assigned_field_ids` has entries → membership check in that array.
+   3. Else (legacy) → include all.
+
+2. **`handleSignatureSave` defense-in-depth** updated to the same 3-step ownership predicate so no fan-out write can slip a signature into a non-owned field.
+
+3. **`SignatureModal` default `applyToAll = false`** — explicit opt-in. Checkbox still renders when >1 owned field exists; user must tick it to enable bulk apply. Removes the "unsafe bulk sign by default" UX footgun.
+
+**Preserved**: Draw / Type / Upload modes, initials reuse cache, signature reuse prompt, Phase 64 backend cross-recipient guards, Phase 65 non-interactivity, Phase 65 "Your Tasks" strip.

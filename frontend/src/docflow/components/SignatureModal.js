@@ -37,10 +37,11 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
       setTypedText(nameToSeed ? (isInitials ? computeInitials(nameToSeed) : nameToSeed) : '');
       setSelectedFont(0);
       setHasDrawn(false);
-      // Default-enable "apply to all" so that once the user adopts initials /
-      // signature once, every other assigned field of the same type gets the
-      // same image automatically (DocuSign-style reuse).
-      setApplyToAll(otherFields.length > 0);
+      // Phase 66: Safety-first default — the "Apply to all my assigned fields"
+      // checkbox must start UNCHECKED. Users must explicitly opt-in to bulk
+      // apply; the previous "default ON" behavior was unsafe when counts were
+      // inflated. The checkbox still renders whenever >1 owned field exists.
+      setApplyToAll(false);
       if (mode === 'draw') {
         initializeCanvas();
       }
