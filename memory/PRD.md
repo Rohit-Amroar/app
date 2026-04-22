@@ -1012,3 +1012,25 @@ No backend impact. Pagination mode untouched. All previous DocuSign-parity fixes
 
 No behavior change for the consent screen — it still opens on first entry into the signing flow and closes after the user continues. No impact on OTP flow, package load, signing submission, or backend.
 
+
+
+### Phase 70: 400 on "Generate & Send" — Root Cause + UX Fix (Feb 2026)
+
+**Real root cause** (confirmed via backend logs):
+```
+Validation error: Template validation failed: 2 merge field(s) not fully
+configured: Merge Field 1, Merge Field 2
+```
+The template had merge-type placements that were never bound to a CRM object/field. The backend (`validation_service._check_merge_fields`) blocks generation in this case. The payload from `GenerateDocumentWizard` was fine; the template itself is misconfigured.
+
+**Why the user saw "Processing failed"** (misleading): the axios interceptor in `docflowService.js` only read `error.response.data.detail || error.response.data.message` — throwing away the `errors: [...]` array that actually contains the specific reason.
+
+**Fixes (zero backend change, zero regression to Package flow):**
+
+1. **`docflowService.js` interceptor** now attaches `err.status`, `err.errors`, and `err.payload` onto the rejected Error so callers can surface the real cause.
+
+2. **`GenerateDocumentWizard.handleSend` catch block** reads `error.errors` and appends them to the toast ("Processing failed. Template validation failed: 2 merge field(s) not fully configured: ..."). Toast duration bumped to 8 s.
+
+3. **Pre-send banner in Step 3** (`unconfiguredMergeFields` useMemo replicates the backend check locally). If any merge placement is missing `mergeObject`/`mergeField`, a red banner appears at the top of Review & Send with a direct "Edit Template →" link, and the Generate & Send button is disabled — user never hits the 400 again.
+
+**No impact**: Package flow, email delivery, expiry/OTP logic, signing flow, PDF engines, backend endpoints.

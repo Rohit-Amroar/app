@@ -284,6 +284,23 @@ const GenerateDocumentWizard = () => {
     return all.filter(f => ASSIGNABLE_FIELD_TYPES.includes(f.type));
   }, [template]);
 
+  // Phase 70: Surface template issues BEFORE the user clicks Send. We
+  // inspect merge-type placements and flag any that weren't bound to a
+  // CRM object/field — the exact same check the backend runs in
+  // `validation_service._check_merge_fields`. Shown as a red banner in
+  // Step 3 so the user knows the generation call will be rejected.
+  const unconfiguredMergeFields = useMemo(() => {
+    const placements = template?.field_placements || [];
+    return placements
+      .filter(f => (f.type || '').toLowerCase() === 'merge')
+      .filter(f => {
+        const obj = f.mergeObject || f.merge_object || '';
+        const field = f.mergeField || f.merge_field || '';
+        return !obj || !field;
+      })
+      .map(f => f.label || f.name || f.id || 'Unnamed');
+  }, [template]);
+
   const assignmentStats = useMemo(() => {
     const total = assignableFields.length;
     let assigned = 0;
@@ -391,8 +408,15 @@ const GenerateDocumentWizard = () => {
       navigate('/setup/docflow?tab=documents');
     } catch (error) {
       console.error('Error generating document:', error);
-      const msg = error?.response?.data?.message || error?.response?.data?.detail || error?.message || 'Failed to generate document';
-      toast.error(msg);
+      // Phase 70: the axios interceptor now attaches the backend's
+      // `errors: [...]` array to the rejected Error. Prefer that — the
+      // top-level "Processing failed." is a generic label whereas the
+      // `errors` array contains the actual reason (e.g. "Template
+      // validation failed: 2 merge field(s) not fully configured: ...").
+      const detailed = (error?.errors || []).join(' — ');
+      const baseMsg = error?.message || 'Failed to generate document';
+      const full = detailed ? `${baseMsg} ${detailed}` : baseMsg;
+      toast.error(full, { duration: 8000 });
     } finally {
       setGenerating(false);
     }
@@ -770,6 +794,37 @@ const GenerateDocumentWizard = () => {
         {/* Step 3: Review & Send */}
         {step === 2 && (
           <div className="space-y-6" data-testid="step-review">
+            {/* Phase 70: Template-issue banner — surfaces validation problems
+                BEFORE the user clicks Generate & Send, so the "Processing
+                failed" toast is never the first time they learn the template
+                is misconfigured. */}
+            {unconfiguredMergeFields.length > 0 && (
+              <div
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-start gap-3"
+                data-testid="template-warning-banner"
+              >
+                <AlertCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
+                <div className="flex-1 text-sm">
+                  <p className="font-semibold text-red-800">
+                    {unconfiguredMergeFields.length} merge field
+                    {unconfiguredMergeFields.length === 1 ? '' : 's'} not fully configured
+                  </p>
+                  <p className="text-red-700 mt-0.5">
+                    {unconfiguredMergeFields.slice(0, 3).join(', ')}
+                    {unconfiguredMergeFields.length > 3 && ` +${unconfiguredMergeFields.length - 3} more`}.
+                    {' '}
+                    Edit the template and bind each merge field to a CRM object/field before generating.
+                  </p>
+                  <button
+                    onClick={() => navigate(`/setup/docflow/templates/${templateId}/edit`)}
+                    className="text-red-700 underline text-xs mt-1 hover:text-red-900"
+                    data-testid="fix-template-btn"
+                  >
+                    Edit Template →
+                  </button>
+                </div>
+              </div>
+            )}
             {/* Version selector (template-only) */}
             {versionHistory.length > 1 && (
               <div className="bg-indigo-50/60 rounded-xl border border-indigo-100 p-4">
@@ -955,9 +1010,12 @@ const GenerateDocumentWizard = () => {
           ) : (
             <button
               onClick={handleSend}
-              disabled={generating || triggerMode}
-              className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium disabled:opacity-50"
+              disabled={generating || triggerMode || unconfiguredMergeFields.length > 0}
+              className="flex items-center gap-2 px-6 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
               data-testid="generate-send-btn"
+              title={unconfiguredMergeFields.length > 0
+                ? 'Fix unconfigured merge fields in the template before sending'
+                : undefined}
             >
               {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               {generating ? 'Sending...' : 'Generate & Send'}

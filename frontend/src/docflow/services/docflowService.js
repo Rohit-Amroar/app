@@ -21,8 +21,17 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response.data,
   (error) => {
-    const message = error.response?.data?.detail || error.response?.data?.message || error.message || 'Request failed';
-    return Promise.reject(new Error(message));
+    const data = error.response?.data;
+    const message = data?.detail || data?.message || error.message || 'Request failed';
+    const err = new Error(message);
+    // Preserve backend's structured error payload (list of specific validation
+    // reasons) so callers can surface the real cause, not just the top-level
+    // "Processing failed." label. Also attach HTTP status for finer-grained
+    // error UX in the caller.
+    err.status = error.response?.status;
+    err.errors = Array.isArray(data?.errors) ? data.errors : [];
+    err.payload = data;
+    return Promise.reject(err);
   }
 );
 
