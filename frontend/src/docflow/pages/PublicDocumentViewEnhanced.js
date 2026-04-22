@@ -1012,7 +1012,10 @@ const PublicDocumentViewEnhanced = () => {
                     </button>
                   )}
                   <button
-                    onClick={() => setShowFinishConfirm(true)}
+                    onClick={async() => {
+                      setSignerConfirmed(true);
+                      await handleSign();
+                    }}
                     disabled={!canFinish}
                     className={`inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg transition-all shadow-sm ${
                       canFinish

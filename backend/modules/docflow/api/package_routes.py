@@ -373,9 +373,15 @@ async def get_package_run(
 
     # Enrich with documents
     doc_cursor = db.docflow_documents.find(
-        {"package_id": run_id}, {"_id": 0, "id": 1, "status": 1, "template_id": 1, "unsigned_pdf_url": 1, "signed_file_url": 1, "package_order": 1}
+        {"package_id": run_id}, {"_id": 0, "id": 1, "status": 1, "template_id": 1, "unsigned_pdf_url": 1, "signed_file_url": 1, "package_order": 1, "template_name": 1, "document_name": 1}
     ).sort("package_order", 1)
-    run["generated_documents"] = await doc_cursor.to_list(length=50)
+    gen_docs = await doc_cursor.to_list(length=50)
+    for doc in gen_docs:
+        if not doc.get("template_name") and doc.get("template_id"):
+            tmpl = await db.docflow_templates.find_one({"id": doc["template_id"]}, {"_id": 0, "name": 1})
+            if tmpl:
+                doc["template_name"] = tmpl.get("name")
+    run["generated_documents"] = gen_docs
 
     # Enrich with audit events
     audit_events = await audit_service.get_package_events(

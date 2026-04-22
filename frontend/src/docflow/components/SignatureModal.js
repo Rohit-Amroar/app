@@ -100,8 +100,10 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
     canvas.width = 400;
     canvas.height = 100;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Phase 3: Ensure transparency by NOT filling with white background
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
     const fontSize = isInitials ? 36 : 44;
     ctx.font = `${font.weight} ${fontSize}px ${font.family}`;
     ctx.fillStyle = '#1a1a2e';
@@ -111,11 +113,26 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
     return canvas.toDataURL('image/png');
   };
 
+  const removeWhiteBackground = (canvas) => {
+    const ctx = canvas.getContext('2d');
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      // If pixel is near-white (R, G, B > 240), make it transparent
+      if (data[i] > 240 && data[i + 1] > 240 && data[i + 2] > 240) {
+        data[i + 3] = 0;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  };
+
   const handleSave = () => {
     let signatureData = null;
     if (mode === 'draw') {
       if (!hasDrawn) { alert('Please draw your signature first'); return; }
-      signatureData = canvasRef.current.toDataURL('image/png');
+      const canvas = canvasRef.current;
+      removeWhiteBackground(canvas);
+      signatureData = canvas.toDataURL('image/png');
     } else if (mode === 'type') {
       if (!typedText.trim()) { alert('Please type your signature first'); return; }
       signatureData = generateTypedSignatureImage(typedText, selectedFont);
@@ -135,7 +152,20 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
     const file = e.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (event) => { onSave(fieldId, event.target.result); onClose(); };
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        removeWhiteBackground(canvas);
+        onSave(fieldId, canvas.toDataURL('image/png'));
+        onClose();
+      };
+      img.src = event.target.result;
+    };
     reader.readAsDataURL(file);
   };
 
@@ -158,9 +188,8 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
         <div className="flex border-b border-gray-200">
           <button
             onClick={() => setMode('draw')}
-            className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${
-              mode === 'draw' ? 'border-b-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:text-gray-700'
-            }`}
+            className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${mode === 'draw' ? 'border-b-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:text-gray-700'
+              }`}
             data-testid="signature-mode-draw"
           >
             <Pencil className="h-4 w-4" />
@@ -168,9 +197,8 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
           </button>
           <button
             onClick={() => setMode('type')}
-            className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${
-              mode === 'type' ? 'border-b-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:text-gray-700'
-            }`}
+            className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${mode === 'type' ? 'border-b-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:text-gray-700'
+              }`}
             data-testid="signature-mode-type"
           >
             <Type className="h-4 w-4" />
@@ -178,9 +206,8 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
           </button>
           <button
             onClick={() => setMode('upload')}
-            className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${
-              mode === 'upload' ? 'border-b-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:text-gray-700'
-            }`}
+            className={`flex-1 flex items-center justify-center gap-2 py-3 text-sm font-medium transition-colors ${mode === 'upload' ? 'border-b-2 border-indigo-500 text-indigo-600' : 'text-gray-500 hover:text-gray-700'
+              }`}
             data-testid="signature-mode-upload"
           >
             <Upload className="h-4 w-4" />
@@ -228,11 +255,10 @@ const SignatureModal = ({ isOpen, onClose, onSave, fieldId, isInitials = false, 
                       <button
                         key={idx}
                         onClick={() => setSelectedFont(idx)}
-                        className={`relative w-full h-16 border-2 rounded-lg flex items-center justify-center bg-white transition-all ${
-                          selectedFont === idx
+                        className={`relative w-full h-16 border-2 rounded-lg flex items-center justify-center bg-white transition-all ${selectedFont === idx
                             ? 'border-indigo-500 ring-2 ring-indigo-200 bg-indigo-50/50'
                             : 'border-gray-200 hover:border-gray-400'
-                        }`}
+                          }`}
                         data-testid={`signature-style-${idx}`}
                       >
                         <span

@@ -117,9 +117,9 @@ export const docflowService = {
   // ===== AI Generation =====
 
   async aiGenerateTemplate(prompt, industry = 'General', selectedDocType = null, basePrompt = '') {
-    return api.post('/docflow/templates/ai-generate', { 
-      prompt, 
-      industry, 
+    return api.post('/docflow/templates/ai-generate', {
+      prompt,
+      industry,
       selected_doc_type: selectedDocType,
       base_prompt: basePrompt
     });
@@ -208,6 +208,18 @@ export const docflowService = {
 
   async getDocuments(params = {}) {
     return api.get('/docflow/documents', { params });
+  },
+
+  async downloadDocument(documentId, version = 'signed') {
+    const token = localStorage.getItem('token');
+    const resp = await fetch(`${API_URL}/api/docflow/documents/${documentId}/download/${version}`, {
+      headers: { 'Authorization': `Bearer ${token}` },
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `Failed to download ${version} document`);
+    }
+    return resp.blob();
   },
 
   // ===== Generate Links API (Salesforce → DocFlow) =====

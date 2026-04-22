@@ -1391,7 +1391,7 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
               </div>
 
               {/* Required + Read Only (side-by-side) */}
-              {selectedField.type !== 'label' && (
+              {selectedField.type !== 'label' && selectedField.type !== 'merge' && (
                 <div className="flex items-center gap-5 flex-wrap">
                   <div className="flex items-center gap-2">
                     <input
@@ -1404,19 +1404,17 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                     />
                     <label htmlFor="field-required" className="text-sm font-medium text-gray-700">Required</label>
                   </div>
-                  {selectedField.type !== 'merge' && (
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        id="field-readonly"
-                        checked={selectedField.readOnly || false}
-                        onChange={(e) => updateFieldProperty(selectedField.id, 'readOnly', e.target.checked)}
-                        className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
-                        data-testid="field-readonly-checkbox"
-                      />
-                      <label htmlFor="field-readonly" className="text-sm font-medium text-gray-700">Read Only</label>
-                    </div>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="field-readonly"
+                      checked={selectedField.readOnly || false}
+                      onChange={(e) => updateFieldProperty(selectedField.id, 'readOnly', e.target.checked)}
+                      className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
+                      data-testid="field-readonly-checkbox"
+                    />
+                    <label htmlFor="field-readonly" className="text-sm font-medium text-gray-700">Read Only</label>
+                  </div>
                 </div>
               )}
 

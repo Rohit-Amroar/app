@@ -694,7 +694,7 @@ const InteractiveDocumentViewer = ({
               field.field_disabled
                 ? 'border-gray-300 bg-gray-50'
                 : hasSignature
-                  ? 'border-indigo-500 bg-white'
+                  ? 'border-indigo-500 bg-transparent'
                   : 'border-indigo-500 bg-indigo-50/70 hover:bg-indigo-100'
             } ${!isDisabled && !hasSignature ? 'cursor-pointer' : ''} ${disabledStyle}`}
             title={field.field_disabled ? (field.field_hint || 'Assigned to another recipient') : 'Click to sign'}
@@ -722,7 +722,7 @@ const InteractiveDocumentViewer = ({
               field.field_disabled
                 ? 'border-gray-300 bg-gray-50'
                 : hasInitials
-                  ? 'border-indigo-500 bg-white'
+                  ? 'border-indigo-500 bg-transparent'
                   : 'border-indigo-500 bg-indigo-50/70 hover:bg-indigo-100'
             } ${!isDisabled && !hasInitials ? 'cursor-pointer' : ''} ${disabledStyle}`}
             title={field.field_disabled ? (field.field_hint || 'Assigned to another recipient') : 'Click for initials'}

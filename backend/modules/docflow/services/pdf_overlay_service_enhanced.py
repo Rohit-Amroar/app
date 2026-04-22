@@ -160,6 +160,10 @@ class PDFOverlayService:
             try:
                 base64_data = signature_data.split(',')[1] if ',' in signature_data else signature_data
                 img_data = base64.b64decode(base64_data)
+                
+                # Phase 3: Remove white background for transparency
+                img_data = self._make_transparent(img_data)
+                
                 img_reader = ImageReader(io.BytesIO(img_data))
 
                 # Determine aspect ratio from the actual image so we can fit
@@ -477,6 +481,10 @@ class PDFOverlayService:
             try:
                 base64_data = initials_data.split(',')[1] if ',' in initials_data else initials_data
                 img_data = base64.b64decode(base64_data)
+                
+                # Phase 3: Remove white background for transparency
+                img_data = self._make_transparent(img_data)
+                
                 img_reader = ImageReader(io.BytesIO(img_data))
 
                 try:
@@ -506,6 +514,27 @@ class PDFOverlayService:
                 logger.info(f"Drew initials at ({sub_x}, {sub_y}) align={align}")
             except Exception as e:
                 logger.error(f"Error drawing initials: {e}")
+
+    def _make_transparent(self, img_data: bytes) -> bytes:
+        """Process image to remove white/near-white background and ensure alpha channel."""
+        try:
+            img = Image.open(io.BytesIO(img_data)).convert("RGBA")
+            datas = img.getdata()
+            new_data = []
+            # Threshold for "white" - 240 is safe for most digital "white"
+            for item in datas:
+                if item[0] > 240 and item[1] > 240 and item[2] > 240:
+                    # Replace with transparent white
+                    new_data.append((255, 255, 255, 0))
+                else:
+                    new_data.append(item)
+            img.putdata(new_data)
+            output = io.BytesIO()
+            img.save(output, format="PNG")
+            return output.getvalue()
+        except Exception as e:
+            logger.error(f"Error making image transparent: {e}")
+            return img_data
     
 
     def _draw_merge_field(self, c: canvas.Canvas, x: float, y: float, width: float,
