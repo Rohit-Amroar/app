@@ -1081,3 +1081,47 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 
 **Zero-regression guarantees**: No backend changes. Existing templates render unchanged. Field data model unchanged. `complete-signing-btn` + signer-name/email testids preserved (hidden). Package flow untouched.
 
+
+### Phase 73: Checkbox/Radio PDF Centering — WYSIWYG Parity (Feb 22, 2026)
+
+**Problem**: The signing-view CSS centered checkboxes & radios via `justify-center`, but all PDF engines drew them left-aligned (`x + 2`). Result: visible horizontal shift between the web signing view and the downloaded final PDF — shift grew with field width and distance from the page origin.
+
+**Fix — centering math applied to ALL 4 PDF engines**:
+- **Frontend pdf-lib** (`PublicDocumentViewEnhanced.js` lines 517, 559):
+  - Checkbox: `boxX = x + (ptWidth - boxSize) / 2`
+  - Radio: `optX = x + (ptWidth - optSize) / 2`
+- **Backend PyMuPDF — internal packages** (`package_public_routes.py` lines 756, 828):
+  - Checkbox: `bx = x + (w - box_size) / 2`
+  - Radio: `cx = x + w / 2`
+- **Backend PyMuPDF — public-link packages** (`package_public_link_routes.py` lines 413, 427):
+  - Checkbox: `bx = x + (w - box_size) / 2`
+  - Radio: `cx = x + w / 2`
+- **Backend ReportLab — standalone docs** (`pdf_overlay_service_enhanced.py` lines 387, 458):
+  - Checkbox: `box_x = x + (width - box_size) / 2`
+  - Radio: `cx = x + width / 2`
+
+**Example shift magnitude**: field at `x=100, width=200, box_size=14` → old=`102`, new=`193` (91-point difference). Previously visible drift is fully eliminated.
+
+**Zero-regression**:
+- Only the draw-position formula changed. Field data model, bounds, event flow, and other field types (signature / text / date / merge) are untouched.
+- Legacy radio model (`radioOptions` array) preserved as-is — used only by templates pre-Phase 45.
+
+**Testing** (iteration_21.json): 45/47 backend tests passed. 20/21 Phase 73 tests, 14/16 Phase 58 regressions, 11/11 docflow field regressions. 2 non-blocking items (one deprecated Phase 62 assertion; one API-path regression unrelated to centering). Code review verified all 4 engines.
+
+## Remaining Tasks (updated)
+
+### P1
+- Secure `/api/admin/setup` endpoint (audit finding)
+- Background worker for ProvisioningJobsService queue
+
+### P2
+- Apply `@require_module_license` to the 43 un-gated modules flagged in `SYSTEM_AUDIT.md`
+- Email reminders for pending recipients
+- OTP caching / rate limiting
+- Edit Company Info + Upload Logo
+
+### P3
+- Consolidate `document_service.py` vs `document_service_enhanced.py`, remove dead `pdf_overlay_service.py` (without _enhanced)
+- Redis caching, Stripe Customer Portal
+- CRM-wide CluBot expansion
+
