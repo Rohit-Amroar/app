@@ -751,7 +751,9 @@ async def sign_with_fields(
                     try:
                         is_checked = field_value in (True, "true", "True")
                         box_size = min(14 * scale, h - 4 * scale)
-                        bx = x + 2 * scale
+                        # Phase 73: Center the checkbox horizontally within the
+                        # field bounding box (matches signing view's justify-center).
+                        bx = x + (w - box_size) / 2
                         by = y + (h - box_size) / 2
                         box_rect = fitz.Rect(bx, by, bx + box_size, by + box_size)
                         page.draw_rect(box_rect, color=(0, 0, 0), width=1)

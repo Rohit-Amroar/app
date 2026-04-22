@@ -408,7 +408,9 @@ async def submit_public_link(
                         if selected_val != option_value:
                             continue
                         radius = min(7 * scale, (h / 2) - 2 * scale)
-                        cx = x + radius + 2 * scale
+                        # Phase 73: Center the radio circle horizontally
+                        # within the field bounding box (matches signing view).
+                        cx = x + w / 2
                         cy = y + h / 2
                         page.draw_circle(fitz.Point(cx, cy), radius, color=(0, 0, 0), width=1 * scale)
                         page.draw_circle(fitz.Point(cx, cy), radius * 0.55, color=(0, 0, 0), fill=(0, 0, 0), width=0)
@@ -420,7 +422,9 @@ async def submit_public_link(
                     try:
                         is_checked = field_value in (True, "true", "True")
                         box_size = min(14 * scale, h - 4 * scale)
-                        bx = x + 2 * scale
+                        # Phase 73: Center the checkbox horizontally within the
+                        # field bounding box (matches signing view's justify-center).
+                        bx = x + (w - box_size) / 2
                         by = y + (h - box_size) / 2
                         box_rect = fitz.Rect(bx, by, bx + box_size, by + box_size)
                         page.draw_rect(box_rect, color=(0, 0, 0), width=1)

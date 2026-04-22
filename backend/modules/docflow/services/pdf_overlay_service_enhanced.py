@@ -382,7 +382,9 @@ class PDFOverlayService:
 
         try:
             box_size = min(height - 4, 14)
-            box_x = x + 2
+            # Phase 73: Center the checkbox horizontally within the field
+            # bounding box (matches signing view's justify-center).
+            box_x = x + (width - box_size) / 2
             box_y = y + (height - box_size) / 2
 
             # Always draw the box outline (visibility)
@@ -451,7 +453,9 @@ class PDFOverlayService:
                 if not checked:
                     return
                 size = min(height - 4, 12)
-                cx = x + 2 + size / 2
+                # Phase 73: Center the radio circle horizontally within the
+                # field bounding box (matches signing view's justify-center).
+                cx = x + width / 2
                 cy = y + height / 2
                 c.circle(cx, cy, size / 2, stroke=1, fill=0)
                 c.circle(cx, cy, (size / 2) - 2.5, stroke=0, fill=1)
