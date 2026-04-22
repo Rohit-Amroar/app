@@ -29,6 +29,33 @@ document_service = DocumentService(db)
 enhanced_document_service = EnhancedDocumentService(db)
 
 
+async def _resolve_sender_info(user_id: Optional[str]) -> Optional[dict]:
+    """Phase 74: Resolve `created_by` user id → {name, email} for public
+    signing-view header. Returns None when user_id is missing or the user
+    record cannot be found (caller must treat as optional)."""
+    if not user_id:
+        return None
+    try:
+        user = await db.users.find_one(
+            {"id": user_id},
+            {"_id": 0, "email": 1, "first_name": 1, "last_name": 1, "name": 1, "full_name": 1},
+        )
+        if not user:
+            return None
+        name = (
+            user.get("full_name")
+            or user.get("name")
+            or " ".join(filter(None, [user.get("first_name"), user.get("last_name")])).strip()
+            or (user.get("email") or "").split("@")[0]
+        )
+        email = user.get("email") or ""
+        if not name and not email:
+            return None
+        return {"name": name, "email": email}
+    except Exception:
+        return None
+
+
 @router.post("/documents/generate", response_model=Document, status_code=status.HTTP_201_CREATED)
 async def generate_document(
     doc_data: DocumentGenerate,
@@ -130,7 +157,13 @@ async def get_document_public(token: str):
             result["unsigned_view_url"] = f"/api/docflow/documents/{doc_id}/view/unsigned"
             if result["has_signed_version"]:
                 result["signed_view_url"] = f"/api/docflow/documents/{doc_id}/view/signed"
-        
+
+        # Phase 74: Resolve sender info (document.created_by → user record)
+        # for the public signing-view header. Falls back silently if missing.
+        sender_info = await _resolve_sender_info(result.get("created_by"))
+        if sender_info:
+            result["sender"] = sender_info
+
         return result
     except HTTPException:
         raise
