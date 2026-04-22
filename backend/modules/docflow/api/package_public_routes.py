@@ -819,9 +819,13 @@ async def sign_with_fields(
                             # Skip unchecked options — avoids unwanted overlays on the base PDF.
                             continue
 
-                        # Draw filled circle (selected indicator)
+                        # Phase 73: Center the radio circle horizontally
+                        # within the field bounding box (matches signing view).
+                        # Previously `cx = x + radius + 2 * scale` left-aligned
+                        # the circle, producing visible shift on the final PDF
+                        # that grew with field distance from page origin.
                         radius = min(7 * scale, (h / 2) - 2 * scale)
-                        cx = x + radius + 2 * scale
+                        cx = x + w / 2
                         cy = y + h / 2
                         # Outer ring
                         page.draw_circle(fitz.Point(cx, cy), radius, color=(0, 0, 0), width=1 * scale)

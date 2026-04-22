@@ -507,8 +507,14 @@ const PublicDocumentViewEnhanced = () => {
           else xOff = pad;
           page.drawText(drawValue.toString(), { x: x + xOff, y: y + (ptHeight / 2) - (fSize * 0.35), size: fSize, font: helv, color: rgb(0, 0, 0) });
         } else if (field.type === 'checkbox') {
+          // Phase 73: Center the checkbox horizontally within the field
+          // bounding box to match the signing-view DOM rendering (which uses
+          // `justify-center`). Previously `boxX = x + 2 * scale` left-aligned
+          // the check, which visibly shifted it left compared to the signing
+          // preview — the shift grew proportionally with the field's distance
+          // from the page top-left (scale amplification).
           const boxSize = Math.min(14 * scale, ptHeight - 4 * scale);
-          const boxX = x + 2 * scale;
+          const boxX = x + (ptWidth - boxSize) / 2;
           const boxY = y + (ptHeight - boxSize) / 2;
           page.drawRectangle({ x: boxX, y: boxY, width: boxSize, height: boxSize, borderColor: rgb(0, 0, 0), borderWidth: 1 });
           if (fieldValue === true || fieldValue === 'true') {
@@ -546,8 +552,11 @@ const PublicDocumentViewEnhanced = () => {
             // Only render the SELECTED option in the final PDF. Unchecked
             // options are omitted so the completed document stays clean.
             if (!checked) continue;
+            // Phase 73: Center the radio circle horizontally within the field
+            // bounding box (matches signing view). Previously `optX = x + 2`
+            // placed it at the left edge → visible shift on the final PDF.
             const optSize = Math.min(12 * scale, ptHeight - 4 * scale);
-            const optX = x + 2 * scale;
+            const optX = x + (ptWidth - optSize) / 2;
             const optY = y + (ptHeight - optSize) / 2;
             page.drawCircle({ x: optX + optSize / 2, y: optY + optSize / 2, size: optSize / 2, borderColor: rgb(0, 0, 0), borderWidth: 1 });
             page.drawCircle({ x: optX + optSize / 2, y: optY + optSize / 2, size: optSize / 2 - 2.5 * scale, color: rgb(0, 0, 0) });
