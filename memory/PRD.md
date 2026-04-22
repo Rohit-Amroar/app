@@ -1034,3 +1034,25 @@ The template had merge-type placements that were never bound to a CRM object/fie
 3. **Pre-send banner in Step 3** (`unconfiguredMergeFields` useMemo replicates the backend check locally). If any merge placement is missing `mergeObject`/`mergeField`, a red banner appears at the top of Review & Send with a direct "Edit Template →" link, and the Generate & Send button is disabled — user never hits the 400 again.
 
 **No impact**: Package flow, email delivery, expiry/OTP logic, signing flow, PDF engines, backend endpoints.
+
+### Phase 71: Builder UX Cleanup — Radio/Checkbox Labels + Style Apply (Feb 2026)
+
+Five interlocking fixes in `MultiPageVisualBuilder.js`. All back-compat safe (data model unchanged; only UI controls + canvas rendering touched).
+
+**1. Radio — Option Label + Option Value inputs removed from UI.**
+The Properties panel no longer shows "Option Label (shown to signer)" / "Option Value (stored)" inputs. Values are still persisted on the field — new fields auto-seed them (`Option 1` / `option_1` on drop; `Option N` / `option_N` on duplicate). Existing templates keep their author-set values verbatim. The existing signing page + PDF rendering paths continue to read `optionValue` / `optionLabel`, so no render changes.
+
+**2. Checkbox — label input removed from UI.**
+Only the "Default checked" toggle remains. `checkboxLabel` still serialized so old templates render unchanged (Phase 62 already stripped the visual label on canvas / signing / PDF).
+
+**3. Text Styling now applies to ALL typographic fields on the canvas.**
+The previous Builder canvas only honoured `field.style.{fontFamily, fontSize, fontWeight, fontStyle, textDecoration, textAlign}` for `label`, `text`, `merge`. Text Input, Date Signed, Signature, and Initials looked unstyled even after the author picked Bold/center/etc. — the "styling not working" report. Canvas label now applies the full style object to every typographic placeholder (matches signing viewer + PDF engines, which already honour it).
+
+**4. Default-selected radio now renders its filled dot on the Builder canvas.**
+Previously the canvas drew an empty circle regardless of `defaultChecked`. Now the circle fills as soon as the toggle is flipped — matches signing-page preview and PDF output.
+
+**5. Radio single-default invariant enforced at the source (`defaultChecked` toggle).**
+Flipping "Default-selected option" on any radio now atomically clears the same flag on every sibling sharing the same `groupName`. The "Duplicate as another option" handler also sets `defaultChecked: false` on the new field so defaults never multiply. Native-radio semantics.
+
+**Zero regression**: no backend changes, no field-model changes, PDF overlay engines untouched, signing viewer untouched, existing templates keep all their data (`optionLabel`, `optionValue`, `checkboxLabel` still persisted). Lint + compile clean.
+

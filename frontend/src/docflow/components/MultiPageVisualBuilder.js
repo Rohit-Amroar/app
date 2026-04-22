@@ -1232,17 +1232,26 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                           ))}
                         </div>
                       ) : (
-                        // Phase 57: clean radio circle only — no visible label
-                        // on the Builder canvas either (matches signing page
-                        // + final PDF). Tooltip shows the option value.
+                        // Phase 57 + 71: clean radio circle only — no visible
+                        // label on the Builder canvas. Tooltip shows the option
+                        // value. When `defaultChecked` is true, render the
+                        // filled dot so authors can see the default state
+                        // immediately (matches the signing-page behavior).
                         <div
                           className="flex items-center justify-center w-full h-full"
                           title={field.optionLabel || field.option_label || 'Option'}
                         >
                           <div
-                            className="w-3.5 h-3.5 rounded-full border-2 flex-shrink-0"
+                            className="w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center flex-shrink-0"
                             style={{ borderColor: config.color }}
-                          />
+                          >
+                            {field.defaultChecked && (
+                              <div
+                                className="w-2 h-2 rounded-full"
+                                style={{ backgroundColor: config.color }}
+                              />
+                            )}
+                          </div>
                         </div>
                       )
                     ) : (
@@ -1250,8 +1259,13 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                         className="truncate text-xs font-medium w-full px-1"
                         style={{
                           color: field.style?.color || config.color,
-                          textAlign: (['label', 'text', 'merge'].includes(field.type) && field.style?.textAlign) ? field.style.textAlign : 'center',
-                          ...((['label', 'text', 'merge'].includes(field.type) && field.style) ? {
+                          // Phase 71: apply alignment + font styling to ALL
+                          // typographic fields (label, text, merge, date,
+                          // signature, initials). Previously only the first 3
+                          // honoured it, which is why changing font/align on a
+                          // Text Input looked like "styling not working".
+                          textAlign: field.style?.textAlign || 'center',
+                          ...(field.style ? {
                             fontFamily: field.style.fontFamily || undefined,
                             fontSize: field.style.fontSize ? `${field.style.fontSize}px` : undefined,
                             fontWeight: field.style.fontWeight || undefined,
@@ -1755,26 +1769,21 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                 </div>
               )}
 
-              {/* Checkbox with Label Config */}
+              {/* Checkbox Config — Phase 71: label UI removed per product spec.
+                  `checkboxLabel` still persists silently on the field (existing
+                  templates retain their values and render back-compat). Only
+                  the "Default checked" toggle is author-editable now. */}
               {selectedField.type === 'checkbox' && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Checkbox Label</label>
-                  <input
-                    data-testid="checkbox-label-input"
-                    type="text"
-                    value={selectedField.checkboxLabel || ''}
-                    onChange={(e) => updateFieldProperty(selectedField.id, 'checkboxLabel', e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:ring-2 focus:ring-indigo-500"
-                    placeholder="Enter checkbox label..."
-                  />
-                  <div className="flex items-center gap-2 mt-2">
+                  <div className="flex items-center gap-2">
                     <input
+                      data-testid="checkbox-default-checked"
                       type="checkbox"
                       checked={selectedField.checked || false}
                       onChange={(e) => updateFieldProperty(selectedField.id, 'checked', e.target.checked)}
                       className="w-3.5 h-3.5 text-indigo-600 rounded"
                     />
-                    <span className="text-xs text-gray-500">Default checked</span>
+                    <span className="text-xs text-gray-700">Default checked</span>
                   </div>
                 </div>
               )}
@@ -1883,36 +1892,38 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                       />
                       <p className="mt-0.5 text-[10px] text-gray-500">All radios with this group name will be single-select.</p>
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">Option Label (shown to signer)</label>
-                      <input
-                        type="text"
-                        data-testid="radio-option-label-input"
-                        value={selectedField.optionLabel || ''}
-                        onChange={(e) => updateFieldProperty(selectedField.id, 'optionLabel', e.target.value)}
-                        placeholder="e.g. Email"
-                        className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded focus:ring-1 focus:ring-indigo-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">Option Value (stored)</label>
-                      <input
-                        type="text"
-                        data-testid="radio-option-value-input"
-                        value={selectedField.optionValue || ''}
-                        onChange={(e) => updateFieldProperty(selectedField.id, 'optionValue', e.target.value)}
-                        placeholder="e.g. email"
-                        className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded focus:ring-1 focus:ring-indigo-500 font-mono"
-                      />
-                    </div>
-                    {/* NEW — Default selected + Hide label on final document */}
+                    {/* Phase 71: Option Label + Option Value inputs removed from
+                        UI per product spec. Values are auto-managed internally
+                        (see handleSelectedFieldRadio: any missing optionLabel/
+                        optionValue is seeded from the option index in the
+                        group). Existing templates keep their current values
+                        verbatim — no data loss. */}
+                    {/* Default selection — enforces single default per group */}
                     <div className="pt-2 border-t border-gray-100 space-y-2">
                       <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer" data-testid="radio-default-checked-wrap">
                         <input
                           type="checkbox"
                           data-testid="radio-default-checked"
                           checked={!!selectedField.defaultChecked}
-                          onChange={(e) => updateFieldProperty(selectedField.id, 'defaultChecked', e.target.checked)}
+                          onChange={(e) => {
+                            const next = e.target.checked;
+                            // Phase 71: only ONE default per group (native radio UX).
+                            // When we set this option as default, clear the flag on
+                            // every sibling in the same groupName.
+                            const group = selectedField.groupName;
+                            setDroppedFields(prev => {
+                              const updated = prev.map(f => {
+                                if (f.id === selectedField.id) return { ...f, defaultChecked: next };
+                                if (next && group && f.type === 'radio' && f.groupName === group) {
+                                  return { ...f, defaultChecked: false };
+                                }
+                                return f;
+                              });
+                              droppedFieldsRef.current = updated;
+                              syncToParent(updated);
+                              return updated;
+                            });
+                          }}
                           className="w-3.5 h-3.5 text-indigo-600 rounded"
                         />
                         Default-selected option
@@ -1948,6 +1959,10 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                           groupName: sourceGroup,
                           optionLabel: `Option ${newIdx}`,
                           optionValue: `option_${newIdx}`,
+                          // Phase 71: never inherit the source option's default
+                          // flag — ensures single-default invariant holds when
+                          // duplicating.
+                          defaultChecked: false,
                         };
                         const updated = [...droppedFields, newField];
                         setDroppedFields(updated);
