@@ -86,12 +86,15 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
   const showPdf = hasPdf && (!editableMode || !hasBlocks);
   const isHtmlMode = hasBlocks && (!hasPdf || editableMode);
 
-  // Auto-fit zoom to container width on mount and significant resize only
+  // Auto-fit zoom to container width on mount and significant resize only.
+  // Phase 74: allow canvas to scale UP to 1.2x on wide screens so the Visual
+  // Builder fills available space instead of leaving empty side margins.
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
 
     const PAGE_W = 800;
+    const MAX_AUTO_ZOOM = 1.2; // cap upscaling so small PDFs don't look blurry
 
     const computeFit = () => {
       if (isManualZoom.current) return;
@@ -99,14 +102,17 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
       // To avoid oscillation, always assume scrollbar may be present by using a conservative width.
       const scrollbarWidth = el.offsetWidth - el.clientWidth;
       const conservativeWidth = el.offsetWidth - Math.max(scrollbarWidth, 17) - 48;
-      if (conservativeWidth <= 0 || conservativeWidth >= PAGE_W) return;
+      if (conservativeWidth <= 0) return;
 
       // Only re-fit if the container size changed significantly (> 30px)
       if (Math.abs(conservativeWidth - lastAutoFitWidth.current) < 30 && lastAutoFitWidth.current > 0) return;
       lastAutoFitWidth.current = conservativeWidth;
 
-      // Use floor to avoid rounding up into a value that triggers scrollbar
-      const newZoom = Math.floor((conservativeWidth / PAGE_W) * 100) / 100;
+      // Use floor to avoid rounding up into a value that triggers scrollbar.
+      // Clamp to [0.3, MAX_AUTO_ZOOM] so very wide screens get up to 1.2x
+      // while small screens still shrink to fit.
+      const rawZoom = Math.floor((conservativeWidth / PAGE_W) * 100) / 100;
+      const newZoom = Math.max(0.3, Math.min(MAX_AUTO_ZOOM, rawZoom));
       setZoom(newZoom);
     };
 

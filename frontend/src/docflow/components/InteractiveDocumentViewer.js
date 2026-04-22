@@ -873,6 +873,9 @@ const InteractiveDocumentViewer = ({
               (((field.type || field.field_type || '').toLowerCase() === 'radio') &&
                 getRadioGroupName(field) === getRadioGroupName((fieldsById.get(activeFieldId) || {})))
             );
+            // Show the "Fill In" arrow only on the specific active field, not on
+            // sibling radios in the same group — prevents multiple arrows per group.
+            const isFillInAnchor = isActive && activeFieldId === field.id;
             return (
               <div
                 key={field.id}
@@ -903,7 +906,7 @@ const InteractiveDocumentViewer = ({
                 >
                   {renderField(field)}
                 </div>
-                {isActive && (
+                {isFillInAnchor && (
                   <div
                     className={`absolute flex items-center gap-1 pointer-events-none whitespace-nowrap z-30 ${
                       field.x < 90
@@ -1044,6 +1047,9 @@ const InteractiveDocumentViewer = ({
                     (((field.type || field.field_type || '').toLowerCase() === 'radio') &&
                       getRadioGroupName(field) === getRadioGroupName((fieldsById.get(activeFieldId) || {})))
                   );
+                  // Show the "Fill In" arrow only on the specific active field, not on
+                  // sibling radios in the same group — prevents multiple arrows per group.
+                  const isFillInAnchor = isActive && activeFieldId === field.id;
                   return (
                     <div
                       key={field.id}
@@ -1074,7 +1080,7 @@ const InteractiveDocumentViewer = ({
                       >
                         {renderField(field)}
                       </div>
-                      {isActive && (
+                      {isFillInAnchor && (
                         <div
                           className={`absolute flex items-center gap-1 pointer-events-none whitespace-nowrap z-30 ${
                             field.x < 90

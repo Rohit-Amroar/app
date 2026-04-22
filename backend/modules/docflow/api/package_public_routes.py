@@ -335,6 +335,29 @@ async def get_package_public(
     except Exception as e:
         logger.warning(f"Webhook fire_package_event (opened) failed: {e}")
 
+    # Phase 74: Resolve sender info (document.created_by → user record) for
+    # the public signing-view header. Falls back silently if user is missing.
+    sender_info = None
+    try:
+        sender_user_id = package.get("created_by")
+        if sender_user_id:
+            user = await db.users.find_one(
+                {"id": sender_user_id},
+                {"_id": 0, "email": 1, "first_name": 1, "last_name": 1, "name": 1, "full_name": 1},
+            )
+            if user:
+                name = (
+                    user.get("full_name")
+                    or user.get("name")
+                    or " ".join(filter(None, [user.get("first_name"), user.get("last_name")])).strip()
+                    or (user.get("email") or "").split("@")[0]
+                )
+                email = user.get("email") or ""
+                if name or email:
+                    sender_info = {"name": name, "email": email}
+    except Exception as e:
+        logger.warning(f"Sender resolution failed for package {package.get('id')}: {e}")
+
     # Determine if all SIGN recipients in earlier waves have completed
     recipients = package.get("recipients", [])
     sign_recipients = [r for r in recipients if r.get("role_type") == "SIGN"]
@@ -349,6 +372,7 @@ async def get_package_public(
         "total_documents": len(documents),
         "documents": documents,
         "all_signing_complete": all_signing_complete,
+        "sender": sender_info,
         "active_recipient": {
             "id": active_recipient.get("id"),
             "name": active_recipient.get("name", ""),

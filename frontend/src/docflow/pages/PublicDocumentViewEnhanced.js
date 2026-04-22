@@ -820,12 +820,12 @@ const PublicDocumentViewEnhanced = () => {
       <div className="max-w-7xl mx-auto px-4">
         {/* Header */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
-          <div className="flex items-start justify-between">
-            <div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 flex-1">
               <h1 className="text-2xl font-bold text-gray-900 mb-2" data-testid="document-title">
                 {docData.template_name}
               </h1>
-              <div className="flex items-center gap-4 text-sm text-gray-600">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
                 <span>Status: <span className={`font-semibold ${
                   docData.status === 'signed' || docData.status === 'completed' ? 'text-green-600' :
                   docData.status === 'sent' || docData.status === 'viewed' ? 'text-blue-600' :
@@ -836,12 +836,32 @@ const PublicDocumentViewEnhanced = () => {
                 )}
               </div>
             </div>
-            {(docData.status === 'signed' || docData.status === 'completed') && (
-              <div className="flex items-center gap-2 text-green-600" data-testid="signed-badge">
-                <CheckCircle className="h-5 w-5" />
-                <span className="font-semibold">Signed</span>
-              </div>
-            )}
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              {/* Phase 74: Sender info — read-only chip showing who sent the document */}
+              {docData.sender && (docData.sender.name || docData.sender.email) && (
+                <div
+                  className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-full text-xs text-slate-700 max-w-[280px]"
+                  data-testid="document-sender-chip"
+                  title={`From: ${docData.sender.name}${docData.sender.email ? ` <${docData.sender.email}>` : ''}`}
+                >
+                  <span className="font-medium text-slate-500 uppercase tracking-wide">From</span>
+                  <span className="truncate font-semibold text-slate-800" data-testid="sender-name">
+                    {docData.sender.name || docData.sender.email}
+                  </span>
+                  {docData.sender.email && docData.sender.name && (
+                    <span className="truncate text-slate-500" data-testid="sender-email">
+                      ({docData.sender.email})
+                    </span>
+                  )}
+                </div>
+              )}
+              {(docData.status === 'signed' || docData.status === 'completed') && (
+                <div className="flex items-center gap-2 text-green-600" data-testid="signed-badge">
+                  <CheckCircle className="h-5 w-5" />
+                  <span className="font-semibold">Signed</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

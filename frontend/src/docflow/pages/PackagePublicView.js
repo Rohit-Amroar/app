@@ -749,16 +749,36 @@ const PackagePublicView = () => {
       {/* Header */}
       <div className="bg-white border-b border-gray-200 px-4 py-5">
         <div className="max-w-3xl mx-auto">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100">
-              <Package className="h-5 w-5 text-indigo-600" />
+          <div className="flex items-start justify-between gap-3 mb-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 shrink-0">
+                <Package className="h-5 w-5 text-indigo-600" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-lg font-bold text-gray-900 truncate" data-testid="public-package-name">{package_name}</h1>
+                <p className="text-xs text-gray-500">
+                  {documents.length} document{documents.length !== 1 ? 's' : ''} to {isViewOnly ? 'review' : isApprover ? 'approve' : 'sign'}
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-lg font-bold text-gray-900" data-testid="public-package-name">{package_name}</h1>
-              <p className="text-xs text-gray-500">
-                {documents.length} document{documents.length !== 1 ? 's' : ''} to {isViewOnly ? 'review' : isApprover ? 'approve' : 'sign'}
-              </p>
-            </div>
+            {/* Phase 74: Sender info chip — read-only header indicator */}
+            {pkg?.sender && (pkg.sender.name || pkg.sender.email) && (
+              <div
+                className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-full text-xs text-slate-700 max-w-[280px] shrink-0"
+                data-testid="package-sender-chip"
+                title={`From: ${pkg.sender.name}${pkg.sender.email ? ` <${pkg.sender.email}>` : ''}`}
+              >
+                <span className="font-medium text-slate-500 uppercase tracking-wide">From</span>
+                <span className="truncate font-semibold text-slate-800" data-testid="sender-name">
+                  {pkg.sender.name || pkg.sender.email}
+                </span>
+                {pkg.sender.email && pkg.sender.name && (
+                  <span className="truncate text-slate-500 hidden sm:inline" data-testid="sender-email">
+                    ({pkg.sender.email})
+                  </span>
+                )}
+              </div>
+            )}
           </div>
           <div className="mt-3 p-3 bg-gray-50 rounded-lg">
             <div className="flex items-center justify-between">
