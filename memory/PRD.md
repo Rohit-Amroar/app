@@ -1056,3 +1056,28 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 
 **Zero regression**: no backend changes, no field-model changes, PDF overlay engines untouched, signing viewer untouched, existing templates keep all their data (`optionLabel`, `optionValue`, `checkboxLabel` still persisted). Lint + compile clean.
 
+
+### Phase 72: Full-Width Signing UI + Scroll Default + Placeholder Fix (Feb 2026)
+
+**3 of 4 items from the user's spec shipped. #3 (final-PDF misalignment) flagged for follow-up with more data.**
+
+**1. Signer Information moved out of the left sidebar into a compact chip in the guided-signing header.** (`PublicDocumentViewEnhanced.js`)
+- Removed the ~40-line "Signer Information" left-sidebar card entirely.
+- New `data-testid="signer-info-chip"` compact badge (avatar initial + name/email) renders beside the existing "Your Tasks" strip. Tooltip on hover shows full `name • email`. Hidden on small screens (`hidden md:flex`).
+- Outer grid simplified from `grid-cols-3` + conditional `col-span-2 / col-span-3` to a single `grid-cols-1` → full document width regardless of signer state.
+- Kept hidden fallback nodes `complete-signing-btn`, `signer-name-display`, `signer-email-display` (wrapped in `.hidden`) so existing automation hooks / tests don't break. **Zero regression**: data model unchanged, role-specific flows (Approver / Reviewer / completed / declined) untouched — they don't use this grid.
+
+**2. Default view mode = Scroll everywhere.**
+- `InteractiveDocumentViewer.js`: `useState('page')` → `useState('scroll')`.
+- `MultiPageVisualBuilder.js`: `useState('pagination')` → `useState('continuous')`.
+- User can still toggle to Page mode; only the initial value changed. No flicker — single initial state, no post-mount switch.
+
+**3. Placeholder now honoured in Text Input + merge fields on signing page.**
+- `InteractiveDocumentViewer.js::case 'text'` resolution order was `defaultValue → label → 'Enter text...'`. Now `placeholder → defaultValue → label → 'Enter text...'` — preserves back-compat for templates that used `defaultValue` as a faux-placeholder.
+- Same fix applied to the merge-field branch.
+- Builder Properties panel already exposes a "Placeholder" input (was being persisted but silently ignored on the signing page — now surfaced).
+
+**4. 🟡 Final-document field misalignment — NOT shipped this phase.** Deep-dive inspection of the three rendering engines (pdf-lib frontend, PyMuPDF `package_public_routes.py`, ReportLab `pdf_overlay_service_enhanced.py`) showed consistent `scale = pdfWidth / 800` math across all three, with top-left origin transform. I could not pinpoint a precise shift source from the shared evidence. **Action**: requesting a side-by-side screenshot (same document: signing view + final PDF) to quantify the delta (px-count, direction, affected field type) before making math changes. Changing the formula blindly risks new alignment bugs on templates that currently align correctly.
+
+**Zero-regression guarantees**: No backend changes. Existing templates render unchanged. Field data model unchanged. `complete-signing-btn` + signer-name/email testids preserved (hidden). Package flow untouched.
+

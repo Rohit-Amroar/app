@@ -85,7 +85,7 @@ const InteractiveDocumentViewer = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [fieldValues, setFieldValues] = useState({});
   const [pageSize, setPageSize] = useState({ width: 0, height: 0 });
-  const [viewMode, setViewMode] = useState('page'); // 'page' or 'scroll'
+  const [viewMode, setViewMode] = useState('scroll'); // 'page' or 'scroll' — Phase 72 default = scroll per product spec
   const [pdfPageHeights, setPdfPageHeights] = useState({});
   const containerRef = useRef(null);
   const scrollContainerRef = useRef(null);
@@ -482,7 +482,7 @@ const InteractiveDocumentViewer = ({
             type="text"
             value={fieldValue || ''}
             onChange={(e) => !isDisabled && handleFieldChange(field.id, e.target.value)}
-            placeholder={field.defaultValue || field.label || 'Enter text...'}
+            placeholder={field.placeholder || field.defaultValue || field.label || 'Enter text...'}
             disabled={isDisabled}
             className={`w-full h-full px-2 py-1 border-2 border-blue-400 bg-blue-50 rounded focus:ring-2 focus:ring-blue-400 focus:border-transparent ${disabledStyle}`}
             style={textStyle}
@@ -772,7 +772,7 @@ const InteractiveDocumentViewer = ({
                   type={inputType}
                   value={userEnteredValue}
                   onChange={(e) => !isDisabled && handleFieldChange(field.id, e.target.value)}
-                  placeholder={field.defaultValue || field.label || mergeField || 'Enter value...'}
+                  placeholder={field.placeholder || field.defaultValue || field.label || mergeField || 'Enter value...'}
                   disabled={isDisabled}
                   className={`w-full h-full px-2 py-1 text-sm border-2 border-orange-400 bg-orange-50 rounded focus:ring-2 focus:ring-orange-400 focus:border-transparent ${disabledStyle}`}
                 />

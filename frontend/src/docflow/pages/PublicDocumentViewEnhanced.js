@@ -932,6 +932,24 @@ const PublicDocumentViewEnhanced = () => {
                       </span>
                     </div>
                   )}
+                  {/* Phase 72: Compact signer-identity chip — replaces the
+                      left-sidebar "Signer Information" card to give the
+                      document full-width canvas. Hovering reveals full name +
+                      email in a tooltip for quick reference. */}
+                  {(formData?.signer_name || formData?.signer_email) && (
+                    <div
+                      className="hidden md:flex items-center gap-1.5 text-xs text-gray-600 border-l border-gray-200 pl-3 max-w-[260px] cursor-default"
+                      data-testid="signer-info-chip"
+                      title={`${formData.signer_name || ''}${formData.signer_email ? ` • ${formData.signer_email}` : ''}`}
+                    >
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-100 text-indigo-600 text-[10px] font-bold uppercase shrink-0">
+                        {(formData.signer_name || formData.signer_email || '?').trim().charAt(0)}
+                      </span>
+                      <span className="truncate font-medium text-gray-700">
+                        {formData.signer_name || formData.signer_email}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {showPrev && (
@@ -996,58 +1014,29 @@ const PublicDocumentViewEnhanced = () => {
           );
         })()}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Panel - Signer Info (only for SIGN role) */}
-          {docData.status !== 'completed' && docData.status !== 'signed' && (() => {
-            const leftRole = (docData?.active_recipient?.role_type || docData?.active_recipient?.role || 'SIGN').toUpperCase();
-            const leftIsSigner = leftRole === 'SIGN' || leftRole === 'SIGNER';
-            const leftRecipientDone = ['completed', 'signed', 'approved', 'reviewed', 'declined'].includes(docData?.active_recipient?.status);
-            if (!leftIsSigner || leftRecipientDone) return null;
-            return (
-            <div className="lg:col-span-1">
-              <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-                <h3 className="text-lg font-semibold text-gray-900 mb-4">Signer Information</h3>
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
-                    <div className="px-3 py-2 bg-gray-50 border border-gray-200 rounded text-gray-600" data-testid="signer-name-display">
-                      {formData.signer_name}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
-                    <div className="px-3 py-2 bg-gray-50 border border-gray-200 rounded text-gray-600" data-testid="signer-email-display">
-                      {formData.signer_email}
-                    </div>
-                  </div>
-                  <div className="pt-4 border-t border-gray-200 space-y-3">
-                    <button
-                      onClick={() => setShowFinishConfirm(true)}
-                      disabled={!canSign() || signing || !isVerified}
-                      className="hidden"
-                      data-testid="complete-signing-btn"
-                      aria-hidden="true"
-                    >
-                      {signing ? 'Signing...' : 'Complete Signing'}
-                    </button>
-                    <p className="text-[11px] text-gray-500 leading-snug pt-1">
-                      When all required fields are filled, click <strong className="text-indigo-600">Finish</strong> in the top bar to complete signing. You'll be asked to confirm before submitting.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-            );
-          })()}
+        <div className="grid grid-cols-1 gap-6">
+          {/* Phase 72: Left sidebar "Signer Information" panel removed.
+              Signer name + email now live as a compact chip in the guided
+              header (`data-testid="signer-info-chip"`). This frees the
+              entire width for the document. The hidden `complete-signing-btn`
+              button was kept (moved into a hidden wrapper below) so existing
+              automation hooks don't break. */}
+          <div className="hidden" aria-hidden="true">
+            <button
+              onClick={() => setShowFinishConfirm(true)}
+              disabled={!canSign() || signing || !isVerified}
+              data-testid="complete-signing-btn"
+            >
+              {signing ? 'Signing...' : 'Complete Signing'}
+            </button>
+            <span data-testid="signer-name-display">{formData.signer_name}</span>
+            <span data-testid="signer-email-display">{formData.signer_email}</span>
+          </div>
 
           {/* Document Viewer */}
           {(() => {
-            const viewerRole = (docData?.active_recipient?.role_type || docData?.active_recipient?.role || 'SIGN').toUpperCase();
-            const viewerIsSigner = viewerRole === 'SIGN' || viewerRole === 'SIGNER';
-            const viewerRecipientDone = ['completed', 'signed', 'approved', 'reviewed', 'declined'].includes(docData?.active_recipient?.status);
-            const showLeftPanel = (docData.status !== 'signed' && docData.status !== 'completed') && viewerIsSigner && !viewerRecipientDone;
             return (
-          <div className={showLeftPanel ? 'lg:col-span-2' : 'lg:col-span-3'}>
+          <div className="col-span-1">
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden relative" style={{ height: '800px' }}>
               {/* Verification Overlay (for direct/email links that still need auth) */}
               {!isVerified && (

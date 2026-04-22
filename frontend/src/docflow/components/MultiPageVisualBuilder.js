@@ -224,7 +224,7 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
   // Dynamic CRM fields caching
   const [dynamicFields, setDynamicFields] = useState({});
   const [loadingDynamicFields, setLoadingDynamicFields] = useState(false);
-  const [viewMode, setViewMode] = useState('pagination'); // 'pagination' | 'continuous'
+  const [viewMode, setViewMode] = useState('continuous'); // 'pagination' | 'continuous' — Phase 72 default = continuous (Scroll) per product spec
 
   // ─── Phase 59: Reconcile stale `page` values on mode switch ───
   // Some fields carry a cumulative Y (from scroll-mode placement) but a stale
