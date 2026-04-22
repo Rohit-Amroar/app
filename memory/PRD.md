@@ -1125,3 +1125,27 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 - Redis caching, Stripe Customer Portal
 - CRM-wide CluBot expansion
 
+
+
+### Phase 74: Visual Builder Full-Width + Radio Fill-In Dedup + Sender Info (Feb 22, 2026)
+
+**Three UI/UX improvements delivered with ZERO coordinate/PDF regression**:
+
+**1. Visual Builder — full-width adaptive canvas** (`MultiPageVisualBuilder.js` lines 89-120):
+- Removed the `conservativeWidth >= PAGE_W` early-return that kept zoom stuck at 1.0 on wide screens → canvas now scales UP to 1.2x (`MAX_AUTO_ZOOM`) when viewport allows, eliminating empty side margins.
+- Clamp applied: `Math.max(0.3, Math.min(MAX_AUTO_ZOOM, rawZoom))` — shrinks on small screens, grows on wide screens without blur.
+- **Zero coord impact**: all drop/drag math already divides by `zoom`, so stored field coordinates are untouched.
+
+**2. Radio group — only ONE "Fill In" arrow per group** (`InteractiveDocumentViewer.js`):
+- Split the rendering: ring highlight (`isActive`) still applies to all group siblings via `getRadioGroupName` match; the arrow is now gated by a stricter `isFillInAnchor = isActive && activeFieldId === field.id`.
+- Applied to both page-mode (line ~881) and scroll-mode (line ~1055) render loops.
+- Selection logic, validation, default-selected values — all untouched.
+
+**3. Sender info in public signing views** (`documents/public/{token}` + `packages/public/{token}`):
+- Backend: `_resolve_sender_info(created_by)` helper in `document_routes_enhanced.py` (inline equivalent in `package_public_routes.py`). Resolves user id → `{name, email}` with priority `full_name > name > first_name + last_name > email prefix`. Returns `None` silently if user is missing — no crash on deleted-user edge case.
+- Document public response: adds `document.sender = {name, email}` when `created_by` resolves.
+- Package public response: adds `sender` top-level field same contract.
+- Frontend chips: `PublicDocumentViewEnhanced.js` top-right header, `PackagePublicView.js` top-right header. Test IDs: `document-sender-chip`, `package-sender-chip`, `sender-name`, `sender-email`. Format: `From: {Name} ({email@...})` on a subtle slate chip with hover title for overflow.
+- Conditional render: chip hidden when no sender resolves — keeps old UX for legacy documents.
+
+**Testing** (iteration_22.json): 100% — 16/16 backend Phase 74 tests pass; all frontend code changes verified via code review; Phase 73 centering regression fully intact (`bx = x + (w - box_size) / 2`, `cx = x + w / 2` preserved in all 4 PDF engines).
