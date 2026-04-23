@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus, Search, FileText, Edit, Trash2, Send, Clock, CheckCircle, LayoutGrid, List, Filter,
   ArrowUpDown, ChevronDown, Sparkles, Eye, Mail, MoreVertical, Download, GitBranch, History,
-  Layers, Package, XCircle, AlertTriangle, Ban, Users, Loader2, Code, MessageSquare
+  Layers, Package, XCircle, AlertTriangle, Ban, Users, Loader2, Code, MessageSquare,
+  Link as LinkIcon
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { docflowService } from '../services/docflowService';
@@ -1039,85 +1040,134 @@ const DocFlowDashboard = () => {
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
                     <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Document</th>
-                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Recipient</th>
+                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Type</th>
+                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Recipients</th>
                     <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
                     <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Created</th>
+                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Last Updated</th>
                     <th className="px-5 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {paginatedDocuments.map(doc => {
-                    // Extract recipient info for display
+                    const sendType = doc.send_type || 'email';
+                    const isPublic = sendType === 'public_link';
                     const recipients = doc.recipients || [];
-                    const firstRecipient = recipients[0] || {};
-                    let recipientDisplay = doc.recipient_name || firstRecipient.name || firstRecipient.email || '';
-                    const recipientEmail = doc.recipient_email || firstRecipient.email || '';
-                    
-                    // Handle placeholder / empty names
-                    if (!recipientDisplay || recipientDisplay === 'Public Viewer') {
-                      recipientDisplay = recipientEmail || 'Pending Verification';
-                    }
-                    
-                    // Get a valid public token for view link
-                    const viewToken = doc.public_token || firstRecipient.public_token || '';
-                    
+                    const totalRecipients = doc.total_recipients ?? recipients.length;
+                    const signedCount = doc.signed_count ?? 0;
+                    const pendingCount = doc.pending_count ?? Math.max(0, totalRecipients - signedCount);
+                    const agg = doc.aggregate_status || doc.status || 'pending';
+
+                    // Status chip palette — enterprise neutral tones
+                    const statusPalette = {
+                      completed: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+                      in_progress: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+                      pending: 'bg-amber-100 text-amber-700 border-amber-200',
+                      voided: 'bg-rose-100 text-rose-700 border-rose-200',
+                      declined: 'bg-rose-100 text-rose-700 border-rose-200',
+                      closed: 'bg-slate-100 text-slate-700 border-slate-200',
+                      active: 'bg-blue-100 text-blue-700 border-blue-200',
+                      active_with_submissions: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+                    };
+                    const statusLabel = {
+                      completed: 'Completed',
+                      in_progress: 'In Progress',
+                      pending: 'Pending',
+                      voided: 'Voided',
+                      declined: 'Declined',
+                      closed: 'Closed',
+                      active: 'Active',
+                      active_with_submissions: 'Active (submissions)',
+                    }[agg] || (agg.charAt(0).toUpperCase() + agg.slice(1));
+                    const statusClass = statusPalette[agg] || 'bg-gray-100 text-gray-700 border-gray-200';
+
                     return (
-                    <tr key={doc.id} className="hover:bg-gray-50" data-testid={`document-row-${doc.id}`}>
-                      <td className="px-5 py-4 font-medium text-gray-900">{doc.template_name || 'Document'}</td>
-                      <td className="px-5 py-4 text-sm text-gray-600" data-testid={`doc-recipient-${doc.id}`}>
-                        <div>{recipientDisplay}</div>
-                        {recipientEmail && recipientDisplay !== recipientEmail && (
-                          <div className="text-xs text-gray-400">{recipientEmail}</div>
-                        )}
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          <span className={`inline-flex px-2.5 py-1 text-xs font-medium rounded-full capitalize ${doc.status === 'signed' || doc.status === 'completed' ? 'bg-green-100 text-green-700' :
-                              doc.status === 'sent' ? 'bg-blue-100 text-blue-700' :
-                                doc.status === 'viewed' ? 'bg-yellow-100 text-yellow-700' :
-                                  doc.status === 'declined' ? 'bg-red-100 text-red-700' :
-                                    'bg-gray-100 text-gray-700'
-                            }`} data-testid={`doc-status-${doc.id}`}>
-                            {doc.status || 'draft'}
+                      <tr
+                        key={doc.id}
+                        className="hover:bg-indigo-50/30 cursor-pointer transition-colors"
+                        onClick={() => navigate(`/setup/docflow/documents/${doc.id}`)}
+                        data-testid={`document-row-${doc.id}`}
+                      >
+                        <td className="px-5 py-4 font-medium text-gray-900">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${isPublic ? 'bg-teal-100' : 'bg-indigo-100'}`}>
+                              {isPublic
+                                ? <LinkIcon className="h-4 w-4 text-teal-600" />
+                                : <Send className="h-4 w-4 text-indigo-600" />}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="truncate max-w-sm">{doc.template_name || 'Document'}</div>
+                              <div className="text-[11px] text-gray-400 font-mono truncate max-w-sm" title={doc.id}>
+                                {doc.id?.slice(0, 8)}…
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-4">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${isPublic ? 'bg-teal-50 text-teal-700 border-teal-200' : 'bg-indigo-50 text-indigo-700 border-indigo-200'}`} data-testid={`doc-type-${doc.id}`}>
+                            {isPublic ? 'Public Link' : 'Email'}
                           </span>
-                          {doc.status === 'declined' && doc.reject_reason && (
-                            <button
-                              onClick={() => { setSelectedRejectDoc(doc); setShowRejectReasonModal(true); }}
-                              className="p-1 text-red-400 hover:text-red-600 rounded hover:bg-red-50 transition-colors"
-                              title="View rejection reason"
-                              data-testid={`doc-reject-reason-${doc.id}`}
-                            >
-                              <MessageSquare className="h-3.5 w-3.5" />
-                            </button>
+                        </td>
+                        <td className="px-5 py-4 text-sm text-gray-700" data-testid={`doc-recipients-${doc.id}`}>
+                          {isPublic ? (
+                            <span className="text-gray-500">—</span>
+                          ) : totalRecipients > 0 ? (
+                            <div>
+                              <div className="font-semibold text-gray-800">{totalRecipients} total</div>
+                              {agg !== 'completed' && pendingCount > 0 && (
+                                <div className="text-[11px] text-amber-600">{pendingCount} pending</div>
+                              )}
+                              {signedCount > 0 && (
+                                <div className="text-[11px] text-emerald-600">{signedCount} signed</div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-gray-400">No recipients</span>
                           )}
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-sm text-gray-500" title={doc.created_at ? new Date(doc.created_at).toLocaleString() : ''} data-testid={`doc-created-${doc.id}`}>
-                        {formatDate(doc.created_at)}
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            onClick={() => handleDownload(doc.id, 'unsigned')}
-                            className="p-2 text-gray-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50"
-                            title="Download Original"
-                            data-testid={`doc-download-${doc.id}`}
-                          >
-                            <Download className="h-4 w-4" />
-                          </button>
-                          {(doc.status === 'signed' || doc.status === 'completed') && (
+                        </td>
+                        <td className="px-5 py-4">
+                          <span className={`inline-flex px-2.5 py-1 text-xs font-medium rounded-full border ${statusClass}`} data-testid={`doc-status-${doc.id}`}>
+                            {statusLabel}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 text-sm text-gray-500" title={doc.created_at ? new Date(doc.created_at).toLocaleString() : ''} data-testid={`doc-created-${doc.id}`}>
+                          {formatDate(doc.created_at)}
+                        </td>
+                        <td className="px-5 py-4 text-sm text-gray-500" title={doc.last_updated ? new Date(doc.last_updated).toLocaleString() : ''} data-testid={`doc-updated-${doc.id}`}>
+                          {formatDate(doc.last_updated)}
+                        </td>
+                        <td className="px-5 py-4 text-right" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-1">
                             <button
-                              onClick={() => handleDownload(doc.id, 'signed')}
-                              className="p-2 text-green-500 hover:text-green-700 rounded-lg hover:bg-green-50"
-                              title="Download Signed PDF"
-                              data-testid={`doc-download-signed-${doc.id}`}
+                              onClick={() => navigate(`/setup/docflow/documents/${doc.id}`)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+                              title="View Details"
+                              data-testid={`doc-view-${doc.id}`}
                             >
-                              <CheckCircle className="h-4 w-4" />
+                              <Eye className="h-3.5 w-3.5" />
+                              View Details
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                            <button
+                              onClick={() => handleDownload(doc.id, 'unsigned')}
+                              className="p-1.5 text-gray-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50"
+                              title="Download Original"
+                              data-testid={`doc-download-${doc.id}`}
+                            >
+                              <Download className="h-4 w-4" />
+                            </button>
+                            {(agg === 'completed' || doc.status === 'signed' || doc.status === 'completed') && (
+                              <button
+                                onClick={() => handleDownload(doc.id, 'signed')}
+                                className="p-1.5 text-green-500 hover:text-green-700 rounded-lg hover:bg-green-50"
+                                title="Download Signed PDF"
+                                data-testid={`doc-download-signed-${doc.id}`}
+                              >
+                                <CheckCircle className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
                     );
                   })}
                 </tbody>

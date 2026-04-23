@@ -9,7 +9,7 @@ import os
 import io
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +119,129 @@ async def get_document(
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     return Document(**document)
+
+
+@router.get("/documents/{document_id}/detail")
+async def get_document_detail(
+    document_id: str,
+    current_user: User = Depends(get_current_user)
+):
+    """Phase 79 — enriched detail payload for the new Documents detail page.
+
+    Returns the document's full state:
+      * metadata (name, send id, template, routing mode, channels, timestamps)
+      * sender info (resolved from created_by)
+      * recipients / submissions array with per-row status + download links
+      * aggregated counters (total / completed / pending / viewed / voided)
+      * download urls (original unsigned + final signed when available)
+      * audit trail
+      * per-recipient children if a parent-child split was used
+    """
+    document = await db.docflow_documents.find_one(
+        {"id": document_id, "tenant_id": current_user.tenant_id},
+        {"_id": 0},
+    )
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    # Children (per-recipient split) — only when parent has explicit child list
+    child_ids = document.get("child_document_ids") or []
+    children = []
+    if child_ids:
+        cursor = db.docflow_documents.find(
+            {"id": {"$in": child_ids}, "tenant_id": current_user.tenant_id},
+            {"_id": 0},
+        )
+        async for c in cursor:
+            children.append(c)
+
+    # Effective recipients: prefer the parent's recipients[] (that's where
+    # current send flow stores state). Fall back to the children array.
+    recipients = document.get("recipients") or []
+    if not recipients and children:
+        # Synthesize a minimal recipient row per child so the detail UI has
+        # something to show even for older split documents.
+        for c in children:
+            recipients.append({
+                "id": c.get("id"),
+                "name": c.get("recipient_name"),
+                "email": c.get("recipient_email"),
+                "status": c.get("status"),
+                "public_token": c.get("public_token"),
+                "signed_at": c.get("signed_at"),
+                "viewed_at": c.get("viewed_at"),
+            })
+
+    # Counters
+    total = len(recipients)
+    signed = sum(1 for r in recipients if r.get("status") in ("signed", "completed") or r.get("signed_at"))
+    viewed = sum(1 for r in recipients if r.get("status") == "viewed")
+    voided = sum(1 for r in recipients if r.get("voided") or r.get("status") == "voided")
+    pending = max(0, total - signed - voided)
+
+    # Type detection
+    channels = document.get("delivery_channels") or []
+    send_type = (
+        "public_link" if ("public_link" in channels and "email" not in channels)
+        else ("email" if "email" in channels else (channels[0] if channels else "email"))
+    )
+
+    # Sender info
+    sender = await _resolve_sender_info(document.get("created_by"))
+
+    # Download URLs (when present)
+    downloads = {
+        "original": document.get("unsigned_file_url") or document.get("document_url"),
+        "signed": document.get("signed_file_url"),
+    }
+
+    # Aggregate status for the detail header chip (same logic as listing)
+    raw_status = (document.get("status") or "").lower()
+    if send_type == "public_link":
+        if raw_status in ("voided", "cancelled", "closed"):
+            aggregate_status = "closed"
+        else:
+            aggregate_status = "active_with_submissions" if signed else "active"
+    else:
+        if total == 0:
+            aggregate_status = raw_status or "pending"
+        elif voided == total:
+            aggregate_status = "voided"
+        elif signed == total:
+            aggregate_status = "completed"
+        elif signed > 0 or viewed > 0:
+            aggregate_status = "in_progress"
+        else:
+            aggregate_status = "pending"
+
+    return {
+        "id": document.get("id"),
+        "send_id": document.get("id"),
+        "template_id": document.get("template_id"),
+        "template_name": document.get("template_name"),
+        "status": document.get("status"),
+        "aggregate_status": aggregate_status,
+        "send_type": send_type,
+        "routing_mode": document.get("routing_mode") or "parallel",
+        "delivery_channels": channels,
+        "created_at": document.get("created_at"),
+        "updated_at": document.get("updated_at"),
+        "sent_at": document.get("sent_at"),
+        "completed_at": document.get("completed_at"),
+        "expires_at": document.get("expires_at"),
+        "sender": sender,
+        "recipients": recipients,
+        "counters": {
+            "total": total,
+            "signed": signed,
+            "viewed": viewed,
+            "voided": voided,
+            "pending": pending,
+        },
+        "downloads": downloads,
+        "public_token": document.get("public_token"),
+        "audit_trail": document.get("audit_trail") or [],
+    }
 
 
 @router.get("/documents/public/{token}")
@@ -454,7 +577,87 @@ async def get_analytics_summary(current_user: User = Depends(get_current_user)):
         raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
 
 
-@router.post("/documents/{document_id}/role-action")
+@router.post("/documents/{document_id}/recipients/{recipient_id}/resend")
+async def resend_recipient_email(
+    document_id: str,
+    recipient_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Phase 79 — resend the signing invitation email to a single recipient.
+
+    Re-renders the signing URL (recipient.public_token) and pushes a fresh
+    email through the existing EmailService. Updates the recipient's
+    `resent_at` timestamp on success for auditing.
+    """
+    document = await db.docflow_documents.find_one(
+        {"id": document_id, "tenant_id": current_user.tenant_id},
+        {"_id": 0},
+    )
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    recipient = next(
+        (r for r in (document.get("recipients") or []) if r.get("id") == recipient_id),
+        None,
+    )
+    if not recipient:
+        raise HTTPException(status_code=404, detail="Recipient not found")
+    if not recipient.get("email"):
+        raise HTTPException(status_code=400, detail="Recipient has no email to send to")
+
+    # Build signing URL using existing EmailService helper pattern
+    try:
+        from ..services.email_service import EmailService
+        email_service = EmailService()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Email service unavailable: {e}")
+
+    public_token = recipient.get("public_token")
+    if not public_token:
+        raise HTTPException(status_code=400, detail="Recipient has no public_token")
+
+    # Resolve a sensible frontend base URL (same logic used on initial send)
+    frontend_base = os.environ.get("FRONTEND_URL") or os.environ.get("PUBLIC_BASE_URL") or ""
+    recipient_url = f"{frontend_base.rstrip('/')}/docflow/view/{public_token}" if frontend_base else f"/docflow/view/{public_token}"
+
+    try:
+        result = await email_service.send_document_email(
+            recipient_email=recipient.get("email"),
+            recipient_name=recipient.get("name") or recipient.get("email"),
+            template_name=document.get("template_name") or "Document",
+            document_url=recipient_url,
+            pdf_content=None,
+            sender_name="DocFlow CRM",
+            expires_in_days=None,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Email send failed: {e}")
+
+    if not result.get("success"):
+        raise HTTPException(status_code=502, detail=result.get("error") or "Email send failed")
+
+    # Audit: stamp resent_at on the recipient + push audit_trail event
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await db.docflow_documents.update_one(
+        {"id": document_id, "recipients.id": recipient_id},
+        {
+            "$set": {"recipients.$.resent_at": now_iso, "updated_at": now_iso},
+            "$push": {
+                "audit_trail": {
+                    "event": "email_resent",
+                    "actor": current_user.email,
+                    "recipient_id": recipient_id,
+                    "recipient_email": recipient.get("email"),
+                    "at": now_iso,
+                }
+            },
+        },
+    )
+
+    return {"success": True, "resent_at": now_iso}
+
+
+
 async def document_role_action(document_id: str, request: Request):
     """Handle Approver/Reviewer actions on a template-level document."""
     from datetime import timezone

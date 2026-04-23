@@ -1306,3 +1306,51 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 - Desktop 1440×900: badge renders at left gutter `(x=105, y=476)`, vertically aligned with `SIGN HERE` field on the PDF.
 - Toggling Next/Previous animates the badge to the new field position.
 - Clicking the badge re-centers the field in view.
+
+
+### Phase 79: Documents Module Redesign — Listing + Detail Page (Feb 23, 2026)
+
+**Goal**: Transform the Documents tab into an enterprise-grade send-tracking center (DocuSign / PandaDoc parity): one send = one row + dedicated detail page with recipients, downloads, resend, and audit trail.
+
+**Backend changes**:
+
+**1. Listing rollup** (`document_service.py`)
+- `list_documents(include_children=False)` now filters out per-recipient child documents (`parent_document_id` set). Parent row already aggregates recipient state → eliminates the inflated listing.
+- Projection expanded with `recipients`, `delivery_channels`, `updated_at`, `completed_at`, `routing_mode`, `parent_document_id`.
+- Each doc enriched with derived fields: `send_type` (email/public_link), `total_recipients`, `signed_count`, `viewed_count`, `voided_count`, `pending_count`, `aggregate_status`, `last_updated`.
+
+**2. New detail endpoint** `GET /api/docflow/documents/{id}/detail`
+- Returns metadata + sender (resolved via `_resolve_sender_info`) + recipients[] + counters + downloads + audit_trail.
+- Works for both email and public-link documents.
+- Synthesizes recipient rows from `child_document_ids` when parent has no embedded recipients (legacy compat).
+
+**3. Resend endpoint** `POST /api/docflow/documents/{id}/recipients/{rid}/resend`
+- Re-sends signing invitation email via existing `EmailService`.
+- Stamps `recipients.$.resent_at` + pushes `email_resent` audit event.
+
+**Frontend changes**:
+
+**1. Listing table** (`DocFlowDashboard.js`) — new columns: Document (name + 8-char ID + icon), Type (Email/Public Link chip), Recipients (total/pending/signed), Status (color-coded pill), Created, Last Updated, Actions (View Details button + download). Rows are clickable to `/setup/docflow/documents/:id`.
+
+**2. New `DocumentDetailPage.js`** (`/setup/docflow/documents/:id`)
+- Gradient header (indigo→purple): back link, title, Send ID, timestamps, routing badge, status pill, type chip.
+- 5 status cards (email) / 4 cards (public link).
+- Downloads: Original always + Signed when completed.
+- 4 tabs: Overview (6-field grid + public-link URL copy), Recipients/Submissions (resend, copy link, open link per row), Audit Trail (timeline), Downloads.
+- Fully responsive.
+
+**3. `docflowService.js`** — added `getDocumentDetail(id)`, `resendRecipientEmail(id, rid)`. Upgraded `downloadDocument` to auto-trigger browser download (used by new detail page; listing untouched).
+
+**Zero regression**: generate/send flow intact, existing download endpoint reused, old test IDs preserved.
+
+**Live verification**:
+- Backend detail endpoint returns correct payload (counters=2/0/0/0/2, sender resolved, downloads.original=true).
+- Listing shows 5 rows (rollup working), each with Type chip, Recipients breakdown, status pill, relative timestamps.
+- Clicking a row → detail page renders cleanly with all tabs, stat cards, download controls.
+- Zero regression across Phase 73-78 features.
+
+**Scope deferred** (user picked Slice 1+2 recommended plan — "i choose a for now"):
+- Void single recipient + unvoid (P2 — new backend endpoint + sequential auto-skip)
+- Real-time "access revoked" popup (P2 — websocket/polling)
+- Notification email when voided (P2)
+- Per-submission tracking for public link (currently rolls up; needs backend to capture each submission as child row).
