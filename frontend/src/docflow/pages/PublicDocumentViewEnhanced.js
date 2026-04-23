@@ -23,6 +23,10 @@ const PublicDocumentViewEnhanced = () => {
   // Active document state (child or direct)
   const [activeToken, setActiveToken] = useState(token);
   const [docData, setDocData] = useState(null);
+  // Phase 80: when the sender voids this recipient mid-session, we surface a
+  // blocking modal and disable every action. State toggled by the background
+  // poll below and the initial load.
+  const [accessRevoked, setAccessRevoked] = useState(false);
   const [template, setTemplate] = useState({ field_placements: [], recipients: [] });
   const [loading, setLoading] = useState(true);
   const [signing, setSigning] = useState(false);
@@ -106,6 +110,27 @@ const PublicDocumentViewEnhanced = () => {
     loadInitial();
   }, [token]);
 
+  // Phase 80 — background poll every 15s to detect mid-session voids.
+  // When the sender voids this recipient, the public endpoint flips
+  // `recipient_voided=true`; we pop a blocking modal and disable actions.
+  useEffect(() => {
+    if (!activeToken || isGenerator) return;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const resp = await fetch(`${API_URL}/api/docflow/documents/public/${activeToken}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (cancelled) return;
+        if (data?.recipient_voided || data?.active_recipient?.voided) {
+          setAccessRevoked(true);
+        }
+      } catch (_) { /* network hiccups are non-fatal */ }
+    };
+    const interval = setInterval(check, 15000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [activeToken, isGenerator, API_URL]);
+
   const loadInitial = async () => {
     try {
       setLoading(true);
@@ -126,6 +151,10 @@ const PublicDocumentViewEnhanced = () => {
       // Normal document (direct link / email link / child doc)
       setIsGenerator(false);
       setActiveToken(token);
+      // Phase 80: if already voided, flip the revoked state immediately.
+      if (data?.recipient_voided || data?.active_recipient?.voided) {
+        setAccessRevoked(true);
+      }
       populateDocState(data);
     } catch (error) {
       console.error('Error loading document:', error);
@@ -809,15 +838,46 @@ const PublicDocumentViewEnhanced = () => {
 
   return (
     <div className="min-h-screen bg-gray-50 py-4 sm:py-8" data-testid="document-view">
+      {/* Phase 80: Access-revoked blocking popup. Overlays the whole page
+          with click-blocking backdrop when the sender voids this recipient. */}
+      {accessRevoked && (
+        <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-4" data-testid="access-revoked-modal">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="bg-rose-50 px-5 py-4 flex items-center gap-3">
+              <div className="h-12 w-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728L5.636 5.636m12.728 12.728L5.636 5.636" />
+                </svg>
+              </div>
+              <h3 className="text-base sm:text-lg font-bold text-gray-900">Signing request cancelled</h3>
+            </div>
+            <div className="px-5 py-4 text-sm text-gray-700 space-y-2">
+              <p>This signing request has been <strong>voided by the sender</strong>.</p>
+              <p className="text-xs text-gray-500">
+                You no longer have access to sign this document. If you believe this was a mistake, please contact the sender directly.
+              </p>
+            </div>
+            <div className="px-5 py-3 border-t border-gray-100 bg-gray-50 flex items-center justify-end">
+              <button
+                onClick={() => window.close()}
+                className="px-4 py-2 text-sm font-semibold text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-100"
+                data-testid="access-revoked-close"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* E-Sign Disclosure / Review and Continue */}
       <ConsentScreen
-        open={shouldShowConsent}
+        open={shouldShowConsent && !accessRevoked}
         sessionKey={sessionKey}
         documentName={docData?.template_name}
         recipientName={formData?.signer_name}
         onContinue={() => setConsentAccepted(true)}
       />
-      <div className="max-w-7xl mx-auto px-3 sm:px-4">
+      <div className={`max-w-7xl mx-auto px-3 sm:px-4 ${accessRevoked ? 'pointer-events-none select-none opacity-60' : ''}`}>
         {/* Header */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6 mb-4 sm:mb-6">
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">

@@ -1354,3 +1354,47 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 - Real-time "access revoked" popup (P2 — websocket/polling)
 - Notification email when voided (P2)
 - Per-submission tracking for public link (currently rolls up; needs backend to capture each submission as child row).
+
+
+### Phase 80: Void / Unvoid Recipient (Documents Module) — Feb 23, 2026
+
+**Goal**: Give sender enterprise-grade access control over individual recipients post-send (DocuSign-parity "void" feature). Email-flow only.
+
+**Backend** (`document_routes.py`):
+
+**1. `POST /api/docflow/documents/{id}/recipients/{rid}/void`**
+- Validates: document/recipient exist, email flow (not public-link-only), not already signed (409) or voided (409).
+- Updates: `recipients.$.voided=true`, `voided_at`, `voided_by=actor`, `status='voided'`. Audit event `recipient_voided`.
+- Sends cancellation email via existing `EmailService._send_email`.
+- **Sequential auto-skip**: `_advance_sequential_routing()` finds next non-voided/non-signed recipient, sends fresh signing email, stamps `sent_at`, pushes `sequential_advanced` audit.
+- Response: `{success, voided_at, advanced_to: {id,name,email} | null}`.
+
+**2. `POST /api/docflow/documents/{id}/recipients/{rid}/unvoid`**
+- Restores `voided=false`, status→`sent` or `pending`, re-sends signing email.
+- Audit event `recipient_unvoided`.
+
+**3. Public endpoint hardening**:
+- `/documents/public/{token}`: voided recipients get `recipient_voided=true`, `voided_at`, `can_sign=false` in response.
+- `/documents/{id}/sign`: server-side 403 rejection for voided recipients — authoritative regardless of frontend state.
+
+**Frontend**:
+
+**1. Detail page** (`DocumentDetailPage.js`) — Void/Unvoid buttons in Recipients tab (email only, unsigned only), `ConfirmVoidModal` with DocuSign-style warning copy, toast showing advance-to-next info on sequential sequential voids, voided rows rendered at 70% opacity.
+
+**2. Public signing view** (`PublicDocumentViewEnhanced.js`) — real-time revocation:
+- `accessRevoked` state flipped immediately on initial GET if voided, or detected via 15s polling loop.
+- Blocking `access-revoked-modal` overlays page, main content dimmed + `pointer-events-none select-none opacity-60`, ConsentScreen suppressed.
+- Modal: "This signing request has been voided by the sender" + Close button.
+
+**3. `docflowService.js`** — `voidRecipient`, `unvoidRecipient`.
+
+**Zero regression**:
+- Public link flow untouched (void 400s for public-link-only docs).
+- Completed/signed recipients cannot be voided.
+- Existing listing, detail page, resend, download, sign, generate flows all intact.
+
+**Live backend verification**:
+- Void → `{success, voided_at, advanced_to: {next recipient}}` confirmed via curl.
+- Detail refresh: `counters.voided=1`, recipient status=`voided` with void stamps.
+- Unvoid → `{success, unvoided_at, status: 'sent'}`.
+- Per user request, UI/E2E testing to be done manually.

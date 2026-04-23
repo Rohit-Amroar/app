@@ -2,7 +2,8 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Send, Link as LinkIcon, Users, CheckCircle, Clock, Eye, Ban,
-  Download, FileText, RefreshCw, Copy, ExternalLink, Mail, Shield,
+  Download, FileText, RefreshCw, Copy, ExternalLink, Mail, Shield, RotateCcw,
+  AlertTriangle,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { docflowService } from '../services/docflowService';
@@ -47,6 +48,9 @@ export default function DocumentDetailPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
   const [resendingId, setResendingId] = useState(null);
+  const [voidingId, setVoidingId] = useState(null);
+  // { kind: 'void' | 'unvoid', recipient: {...} } | null
+  const [confirm, setConfirm] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -73,6 +77,38 @@ export default function DocumentDetailPage() {
       toast.error(e?.response?.data?.detail || 'Failed to resend email');
     } finally {
       setResendingId(null);
+    }
+  };
+
+  // Phase 80: void/unvoid recipient.
+  const handleVoid = async (recipientId) => {
+    setVoidingId(recipientId);
+    try {
+      const resp = await docflowService.voidRecipient(id, recipientId);
+      if (resp?.advanced_to?.email) {
+        toast.success(`Recipient voided. Signing request sent to ${resp.advanced_to.email}`);
+      } else {
+        toast.success('Recipient voided');
+      }
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || 'Failed to void recipient');
+    } finally {
+      setVoidingId(null);
+      setConfirm(null);
+    }
+  };
+  const handleUnvoid = async (recipientId) => {
+    setVoidingId(recipientId);
+    try {
+      await docflowService.unvoidRecipient(id, recipientId);
+      toast.success('Recipient restored — signing email sent');
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || 'Failed to unvoid recipient');
+    } finally {
+      setVoidingId(null);
+      setConfirm(null);
     }
   };
 
@@ -259,6 +295,9 @@ export default function DocumentDetailPage() {
                 onResend={handleResend}
                 resendingId={resendingId}
                 onCopy={copyLink}
+                onRequestVoid={(r) => setConfirm({ kind: 'void', recipient: r })}
+                onRequestUnvoid={(r) => setConfirm({ kind: 'unvoid', recipient: r })}
+                voidingId={voidingId}
               />
             )}
 
@@ -288,6 +327,15 @@ export default function DocumentDetailPage() {
           </div>
         </div>
       </div>
+
+      {/* Phase 80: Void / Unvoid confirmation modal */}
+      <ConfirmVoidModal
+        confirm={confirm}
+        onCancel={() => setConfirm(null)}
+        onVoid={handleVoid}
+        onUnvoid={handleUnvoid}
+        busy={!!voidingId}
+      />
     </div>
   );
 }
@@ -321,13 +369,13 @@ const InfoRow = ({ label, value }) => (
   </div>
 );
 
-const RecipientsTable = ({ recipients, isPublic, onResend, resendingId, onCopy }) => {
+const RecipientsTable = ({ recipients, isPublic, onResend, resendingId, onCopy, onRequestVoid, onRequestUnvoid, voidingId }) => {
   if (!recipients.length) {
     return <div className="text-center text-gray-500 text-sm py-8">No {isPublic ? 'submissions' : 'recipients'} yet.</div>;
   }
   return (
     <div className="overflow-x-auto -mx-4 sm:mx-0">
-      <table className="w-full min-w-[640px] text-sm" data-testid="recipients-table">
+      <table className="w-full min-w-[720px] text-sm" data-testid="recipients-table">
         <thead className="bg-gray-50 border-b border-gray-200">
           <tr>
             <th className="px-3 py-2 text-left text-[11px] font-semibold text-gray-600 uppercase">Name</th>
@@ -342,12 +390,16 @@ const RecipientsTable = ({ recipients, isPublic, onResend, resendingId, onCopy }
         <tbody className="divide-y divide-gray-100">
           {recipients.map((r) => {
             const rStatus = (r.status || 'pending').toLowerCase();
-            const pillClass = STATUS_PILL[rStatus] || 'bg-gray-100 text-gray-700 border-gray-200';
-            const pillLabel = STATUS_LABEL[rStatus] || rStatus;
-            const lastEvent = r.signed_at || r.viewed_at || r.sent_at || r.resent_at;
+            const isVoided = !!r.voided || rStatus === 'voided';
+            const pillClass = isVoided
+              ? STATUS_PILL.voided
+              : (STATUS_PILL[rStatus] || 'bg-gray-100 text-gray-700 border-gray-200');
+            const pillLabel = isVoided ? 'Voided' : (STATUS_LABEL[rStatus] || rStatus);
+            const lastEvent = r.signed_at || r.viewed_at || r.sent_at || r.resent_at || r.voided_at;
             const isSigned = rStatus === 'signed' || rStatus === 'completed' || !!r.signed_at;
+            const rowOpacity = isVoided ? 'opacity-70' : '';
             return (
-              <tr key={r.id || r.email} data-testid={`recipient-row-${r.id || r.email}`}>
+              <tr key={r.id || r.email} className={rowOpacity} data-testid={`recipient-row-${r.id || r.email}`}>
                 <td className="px-3 py-2.5 font-medium text-gray-800">{r.name || '—'}</td>
                 <td className="px-3 py-2.5 text-gray-600 truncate">{r.email || '—'}</td>
                 {!isPublic && <td className="px-3 py-2.5 text-gray-600 capitalize">{r.role || 'sign'}</td>}
@@ -360,7 +412,7 @@ const RecipientsTable = ({ recipients, isPublic, onResend, resendingId, onCopy }
                 <td className="px-3 py-2.5 text-gray-500 text-xs">{formatDateTime(lastEvent)}</td>
                 <td className="px-3 py-2.5 text-right">
                   <div className="flex items-center justify-end gap-1">
-                    {!isPublic && !isSigned && r.email && (
+                    {!isPublic && !isSigned && !isVoided && r.email && (
                       <button
                         onClick={() => onResend(r.id)}
                         disabled={resendingId === r.id}
@@ -372,7 +424,32 @@ const RecipientsTable = ({ recipients, isPublic, onResend, resendingId, onCopy }
                         Resend
                       </button>
                     )}
-                    {r.public_token && (
+                    {/* Phase 80: Void / Unvoid controls — Email flow only, never for signed recipients */}
+                    {!isPublic && !isSigned && !isVoided && (
+                      <button
+                        onClick={() => onRequestVoid(r)}
+                        disabled={voidingId === r.id}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded disabled:opacity-50"
+                        title="Void this recipient's access"
+                        data-testid={`void-${r.id}`}
+                      >
+                        <Ban className="h-3 w-3" />
+                        Void
+                      </button>
+                    )}
+                    {!isPublic && isVoided && (
+                      <button
+                        onClick={() => onRequestUnvoid(r)}
+                        disabled={voidingId === r.id}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded disabled:opacity-50"
+                        title="Restore recipient access"
+                        data-testid={`unvoid-${r.id}`}
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Unvoid
+                      </button>
+                    )}
+                    {r.public_token && !isVoided && (
                       <>
                         <button
                           onClick={() => onCopy(r.public_token)}
@@ -401,6 +478,65 @@ const RecipientsTable = ({ recipients, isPublic, onResend, resendingId, onCopy }
           })}
         </tbody>
       </table>
+    </div>
+  );
+};
+
+// Phase 80: DocuSign-style void/unvoid confirmation modal.
+const ConfirmVoidModal = ({ confirm, onCancel, onVoid, onUnvoid, busy }) => {
+  if (!confirm) return null;
+  const isVoid = confirm.kind === 'void';
+  const r = confirm.recipient;
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" data-testid="void-confirm-modal">
+      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden">
+        <div className={`px-5 py-4 flex items-center gap-3 ${isVoid ? 'bg-rose-50' : 'bg-emerald-50'}`}>
+          <div className={`h-10 w-10 rounded-full flex items-center justify-center ${isVoid ? 'bg-rose-100 text-rose-600' : 'bg-emerald-100 text-emerald-600'}`}>
+            {isVoid ? <AlertTriangle className="h-5 w-5" /> : <RotateCcw className="h-5 w-5" />}
+          </div>
+          <h3 className="text-base font-bold text-gray-900">
+            {isVoid ? 'Void this recipient?' : 'Restore this recipient?'}
+          </h3>
+        </div>
+        <div className="px-5 py-4 text-sm text-gray-700 space-y-2">
+          {isVoid ? (
+            <>
+              <p>
+                <strong>{r?.name || r?.email}</strong> will immediately lose access to the signing link.
+              </p>
+              <p className="text-xs text-gray-500">
+                A cancellation email will be sent. If routing is <strong>Sequential</strong> and this is the active recipient, the next recipient in order will be notified automatically.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                <strong>{r?.name || r?.email}</strong> will regain access to sign the document.
+              </p>
+              <p className="text-xs text-gray-500">
+                A fresh signing request email will be sent so they have a working link.
+              </p>
+            </>
+          )}
+        </div>
+        <div className="px-5 py-3 border-t border-gray-100 bg-gray-50 flex items-center justify-end gap-2">
+          <button
+            onClick={onCancel}
+            className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg"
+            data-testid="void-confirm-cancel"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => (isVoid ? onVoid(r.id) : onUnvoid(r.id))}
+            disabled={busy}
+            className={`px-4 py-2 text-sm font-semibold text-white rounded-lg disabled:opacity-50 ${isVoid ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+            data-testid="void-confirm-action"
+          >
+            {busy ? 'Working…' : (isVoid ? 'Confirm Void' : 'Confirm Unvoid')}
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

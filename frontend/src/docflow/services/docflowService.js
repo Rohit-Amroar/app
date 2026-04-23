@@ -221,6 +221,16 @@ export const docflowService = {
     return api.post(`/docflow/documents/${documentId}/recipients/${recipientId}/resend`);
   },
 
+  async voidRecipient(documentId, recipientId) {
+    // Phase 80 — block a recipient's access + send cancellation email.
+    return api.post(`/docflow/documents/${documentId}/recipients/${recipientId}/void`);
+  },
+
+  async unvoidRecipient(documentId, recipientId) {
+    // Phase 80 — restore a voided recipient + send fresh signing email.
+    return api.post(`/docflow/documents/${documentId}/recipients/${recipientId}/unvoid`);
+  },
+
   async downloadDocument(documentId, version = 'signed') {
     const token = localStorage.getItem('token');
     const resp = await fetch(`${API_URL}/api/docflow/documents/${documentId}/download/${version}`, {

@@ -287,6 +287,15 @@ async def get_document_public(token: str):
         if sender_info:
             result["sender"] = sender_info
 
+        # Phase 80: surface voided state so the signing page can block actions
+        # and show the "access revoked" popup. Frontend polls this endpoint to
+        # detect mid-session voids.
+        active = result.get("active_recipient") or {}
+        if active.get("voided") or active.get("status") == "voided":
+            result["recipient_voided"] = True
+            result["can_sign"] = False
+            result["voided_at"] = active.get("voided_at")
+
         return result
     except HTTPException:
         raise
@@ -368,6 +377,21 @@ async def sign_document(
     try:
         if await enhanced_document_service.mark_expired_if_needed(document_id):
             raise HTTPException(status_code=410, detail="Document has expired")
+
+        # Phase 80: block signing attempts from voided recipients server-side.
+        # Frontend will also hide controls, but this is the authoritative check.
+        if recipient_token:
+            _doc = await db.docflow_documents.find_one(
+                {"id": document_id},
+                {"_id": 0, "recipients": 1},
+            )
+            if _doc:
+                _r = next(
+                    (r for r in (_doc.get("recipients") or []) if r.get("public_token") == recipient_token),
+                    None,
+                )
+                if _r and (_r.get("voided") or _r.get("status") == "voided"):
+                    raise HTTPException(status_code=403, detail="This signing request has been voided by the sender")
 
         # Parse field data
         field_data_dict = {}
@@ -655,6 +679,272 @@ async def resend_recipient_email(
     )
 
     return {"success": True, "resent_at": now_iso}
+
+
+async def _advance_sequential_routing(document_id: str, tenant_id: str, voided_recipient_id: str) -> Optional[dict]:
+    """Phase 80 — for sequential routing, when the ACTIVE recipient is voided,
+    advance to the next non-voided, non-signed recipient in order and send
+    them a fresh signing email. Returns the newly-activated recipient dict
+    (with side-effect email sent) or None if no next recipient exists."""
+    doc = await db.docflow_documents.find_one(
+        {"id": document_id, "tenant_id": tenant_id},
+        {"_id": 0},
+    )
+    if not doc:
+        return None
+    if (doc.get("routing_mode") or "parallel").lower() != "sequential":
+        return None
+
+    recipients = sorted(
+        doc.get("recipients") or [],
+        key=lambda r: r.get("routing_order") if r.get("routing_order") is not None else 9999,
+    )
+    # Find next candidate after the voided recipient's order
+    voided = next((r for r in recipients if r.get("id") == voided_recipient_id), None)
+    if not voided:
+        return None
+    voided_order = voided.get("routing_order") or 0
+
+    next_r = next(
+        (
+            r for r in recipients
+            if (r.get("routing_order") or 0) > voided_order
+            and not r.get("voided")
+            and r.get("status") not in ("signed", "completed", "voided")
+        ),
+        None,
+    )
+    if not next_r:
+        return None
+
+    # Send signing email to the next recipient
+    try:
+        from ..services.email_service import EmailService
+        email_service = EmailService()
+    except Exception as e:
+        logger.warning(f"EmailService unavailable for sequential advance: {e}")
+        return next_r
+
+    public_token = next_r.get("public_token")
+    frontend_base = os.environ.get("FRONTEND_URL") or os.environ.get("PUBLIC_BASE_URL") or ""
+    recipient_url = f"{frontend_base.rstrip('/')}/docflow/view/{public_token}" if frontend_base and public_token else (f"/docflow/view/{public_token}" if public_token else "")
+
+    try:
+        if recipient_url and next_r.get("email"):
+            await email_service.send_document_email(
+                recipient_email=next_r.get("email"),
+                recipient_name=next_r.get("name") or next_r.get("email"),
+                template_name=doc.get("template_name") or "Document",
+                document_url=recipient_url,
+                pdf_content=None,
+                sender_name="DocFlow CRM",
+                expires_in_days=None,
+            )
+    except Exception as e:
+        logger.warning(f"Sequential advance email failed: {e}")
+
+    # Stamp sent_at on the advanced recipient
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await db.docflow_documents.update_one(
+        {"id": document_id, "recipients.id": next_r.get("id")},
+        {
+            "$set": {
+                "recipients.$.sent_at": now_iso,
+                "recipients.$.status": "sent",
+                "updated_at": now_iso,
+            },
+            "$push": {
+                "audit_trail": {
+                    "event": "sequential_advanced",
+                    "recipient_id": next_r.get("id"),
+                    "recipient_email": next_r.get("email"),
+                    "at": now_iso,
+                }
+            },
+        },
+    )
+    return next_r
+
+
+@router.post("/documents/{document_id}/recipients/{recipient_id}/void")
+async def void_recipient(
+    document_id: str,
+    recipient_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Phase 80 — void a single recipient (EMAIL flow only).
+
+    Blocks the recipient from opening their signing link, advances sequential
+    routing to the next recipient, and sends a cancellation email. Already-
+    signed recipients cannot be voided (returns 409).
+    """
+    document = await db.docflow_documents.find_one(
+        {"id": document_id, "tenant_id": current_user.tenant_id},
+        {"_id": 0},
+    )
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    recipient = next(
+        (r for r in (document.get("recipients") or []) if r.get("id") == recipient_id),
+        None,
+    )
+    if not recipient:
+        raise HTTPException(status_code=404, detail="Recipient not found")
+
+    # Public link docs don't have per-recipient void semantics
+    channels = document.get("delivery_channels") or []
+    if "public_link" in channels and "email" not in channels:
+        raise HTTPException(status_code=400, detail="Void is only supported for Email flow documents")
+
+    if recipient.get("status") in ("signed", "completed") or recipient.get("signed_at"):
+        raise HTTPException(status_code=409, detail="Cannot void a recipient who has already signed")
+    if recipient.get("voided"):
+        raise HTTPException(status_code=409, detail="Recipient is already voided")
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await db.docflow_documents.update_one(
+        {"id": document_id, "recipients.id": recipient_id},
+        {
+            "$set": {
+                "recipients.$.voided": True,
+                "recipients.$.voided_at": now_iso,
+                "recipients.$.voided_by": current_user.email,
+                "recipients.$.status": "voided",
+                "updated_at": now_iso,
+            },
+            "$push": {
+                "audit_trail": {
+                    "event": "recipient_voided",
+                    "actor": current_user.email,
+                    "recipient_id": recipient_id,
+                    "recipient_email": recipient.get("email"),
+                    "at": now_iso,
+                }
+            },
+        },
+    )
+
+    # Send cancellation email (best-effort, never blocks the void)
+    try:
+        from ..services.email_service import EmailService
+        email_service = EmailService()
+        if recipient.get("email") and email_service.smtp_user and email_service.smtp_password:
+            subject = f"Signing request cancelled: {document.get('template_name') or 'Document'}"
+            body_html = f"""
+            <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px;">
+              <h2 style="color:#b91c1c; margin:0 0 12px;">Signing request cancelled</h2>
+              <p>Hello {recipient.get('name') or recipient.get('email')},</p>
+              <p>Your signing request for <strong>{document.get('template_name') or 'Document'}</strong> has been cancelled by the sender. You will no longer be able to access or sign the document.</p>
+              <p>If you believe this was a mistake, please contact the sender directly.</p>
+              <hr style="border:none; border-top:1px solid #e5e7eb; margin:24px 0;" />
+              <p style="color:#9ca3af; font-size:12px;">Sent by DocFlow CRM</p>
+            </div>
+            """
+            await email_service._send_email(
+                to_email=recipient.get("email"),
+                subject=subject,
+                html_body=body_html,
+            )
+    except Exception as e:
+        logger.warning(f"Void cancellation email failed: {e}")
+
+    # Sequential routing: advance to next if applicable
+    advanced = await _advance_sequential_routing(document_id, current_user.tenant_id, recipient_id)
+
+    return {
+        "success": True,
+        "voided_at": now_iso,
+        "advanced_to": {
+            "id": advanced.get("id"),
+            "name": advanced.get("name"),
+            "email": advanced.get("email"),
+        } if advanced else None,
+    }
+
+
+@router.post("/documents/{document_id}/recipients/{recipient_id}/unvoid")
+async def unvoid_recipient(
+    document_id: str,
+    recipient_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Phase 80 — unvoid (restore) a previously voided recipient.
+
+    Flips `voided=False`, restores status back to `pending` (or `sent` if the
+    recipient had been sent already), clears void stamps, and re-sends a
+    fresh signing email so the recipient has a working link.
+    """
+    document = await db.docflow_documents.find_one(
+        {"id": document_id, "tenant_id": current_user.tenant_id},
+        {"_id": 0},
+    )
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    recipient = next(
+        (r for r in (document.get("recipients") or []) if r.get("id") == recipient_id),
+        None,
+    )
+    if not recipient:
+        raise HTTPException(status_code=404, detail="Recipient not found")
+
+    if not recipient.get("voided") and recipient.get("status") != "voided":
+        raise HTTPException(status_code=409, detail="Recipient is not voided")
+
+    # Decide the restored status: pending if never sent, else sent
+    restored_status = "sent" if recipient.get("sent_at") else "pending"
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    await db.docflow_documents.update_one(
+        {"id": document_id, "recipients.id": recipient_id},
+        {
+            "$set": {
+                "recipients.$.voided": False,
+                "recipients.$.voided_at": None,
+                "recipients.$.voided_by": None,
+                "recipients.$.status": restored_status,
+                "recipients.$.unvoided_at": now_iso,
+                "recipients.$.unvoided_by": current_user.email,
+                "updated_at": now_iso,
+            },
+            "$push": {
+                "audit_trail": {
+                    "event": "recipient_unvoided",
+                    "actor": current_user.email,
+                    "recipient_id": recipient_id,
+                    "recipient_email": recipient.get("email"),
+                    "at": now_iso,
+                }
+            },
+        },
+    )
+
+    # Send fresh signing email so the recipient has a working link
+    try:
+        from ..services.email_service import EmailService
+        email_service = EmailService()
+        public_token = recipient.get("public_token")
+        frontend_base = os.environ.get("FRONTEND_URL") or os.environ.get("PUBLIC_BASE_URL") or ""
+        recipient_url = (
+            f"{frontend_base.rstrip('/')}/docflow/view/{public_token}"
+            if frontend_base and public_token
+            else (f"/docflow/view/{public_token}" if public_token else "")
+        )
+        if recipient_url and recipient.get("email"):
+            await email_service.send_document_email(
+                recipient_email=recipient.get("email"),
+                recipient_name=recipient.get("name") or recipient.get("email"),
+                template_name=document.get("template_name") or "Document",
+                document_url=recipient_url,
+                pdf_content=None,
+                sender_name="DocFlow CRM",
+                expires_in_days=None,
+            )
+    except Exception as e:
+        logger.warning(f"Unvoid signing email failed: {e}")
+
+    return {"success": True, "unvoided_at": now_iso, "status": restored_status}
 
 
 
