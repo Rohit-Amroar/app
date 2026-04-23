@@ -808,7 +808,7 @@ const PublicDocumentViewEnhanced = () => {
     docData?.status !== 'completed' && docData?.status !== 'signed';
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8" data-testid="document-view">
+    <div className="min-h-screen bg-gray-50 py-4 sm:py-8" data-testid="document-view">
       {/* E-Sign Disclosure / Review and Continue */}
       <ConsentScreen
         open={shouldShowConsent}
@@ -817,48 +817,48 @@ const PublicDocumentViewEnhanced = () => {
         recipientName={formData?.signer_name}
         onContinue={() => setConsentAccepted(true)}
       />
-      <div className="max-w-7xl mx-auto px-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4">
         {/* Header */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0 flex-1">
-              <h1 className="text-2xl font-bold text-gray-900 mb-2" data-testid="document-title">
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 sm:p-6 mb-4 sm:mb-6">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
+            <div className="min-w-0 flex-1 order-2 sm:order-1">
+              <h1 className="text-lg sm:text-2xl font-bold text-gray-900 mb-1.5 sm:mb-2 break-words" data-testid="document-title">
                 {docData.template_name}
               </h1>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-600">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-gray-600">
                 <span>Status: <span className={`font-semibold ${
                   docData.status === 'signed' || docData.status === 'completed' ? 'text-green-600' :
                   docData.status === 'sent' || docData.status === 'viewed' ? 'text-blue-600' :
                   'text-gray-600'
                 }`} data-testid="document-status">{docData.status}</span></span>
                 {docData.recipient_name && (
-                  <span>Recipient: {docData.recipient_name}</span>
+                  <span className="truncate max-w-full">Recipient: {docData.recipient_name}</span>
                 )}
               </div>
             </div>
-            <div className="flex flex-col items-end gap-2 shrink-0">
+            <div className="flex flex-row sm:flex-col items-start sm:items-end gap-2 shrink-0 flex-wrap order-1 sm:order-2">
               {/* Phase 74: Sender info — read-only chip showing who sent the document */}
               {docData.sender && (docData.sender.name || docData.sender.email) && (
                 <div
-                  className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-full text-xs text-slate-700 max-w-[280px]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 bg-slate-50 border border-slate-200 rounded-full text-[11px] sm:text-xs text-slate-700 max-w-full sm:max-w-[280px]"
                   data-testid="document-sender-chip"
                   title={`From: ${docData.sender.name}${docData.sender.email ? ` <${docData.sender.email}>` : ''}`}
                 >
-                  <span className="font-medium text-slate-500 uppercase tracking-wide">From</span>
-                  <span className="truncate font-semibold text-slate-800" data-testid="sender-name">
+                  <span className="font-medium text-slate-500 uppercase tracking-wide shrink-0">From</span>
+                  <span className="truncate font-semibold text-slate-800 min-w-0" data-testid="sender-name">
                     {docData.sender.name || docData.sender.email}
                   </span>
                   {docData.sender.email && docData.sender.name && (
-                    <span className="truncate text-slate-500" data-testid="sender-email">
+                    <span className="truncate text-slate-500 hidden sm:inline min-w-0" data-testid="sender-email">
                       ({docData.sender.email})
                     </span>
                   )}
                 </div>
               )}
               {(docData.status === 'signed' || docData.status === 'completed') && (
-                <div className="flex items-center gap-2 text-green-600" data-testid="signed-badge">
-                  <CheckCircle className="h-5 w-5" />
-                  <span className="font-semibold">Signed</span>
+                <div className="flex items-center gap-1.5 text-green-600" data-testid="signed-badge">
+                  <CheckCircle className="h-4 w-4 sm:h-5 sm:w-5" />
+                  <span className="text-sm font-semibold">Signed</span>
                 </div>
               )}
             </div>
@@ -867,24 +867,24 @@ const PublicDocumentViewEnhanced = () => {
 
         {/* Signed Banner */}
         {(docData.status === 'signed' || docData.status === 'completed') && (
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4 mb-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-3 sm:p-4 mb-4 sm:mb-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                 <div className="flex items-center gap-2 px-3 py-1.5 bg-green-100 rounded-full">
                   <CheckCircle className="h-4 w-4 text-green-600" />
                   <span className="text-sm font-medium text-green-700">Document Signed</span>
                 </div>
-                <span className="text-sm text-gray-500">
+                <span className="text-xs sm:text-sm text-gray-500">
                   Signed on {new Date(docData.signed_at || Date.now()).toLocaleDateString()}
                 </span>
               </div>
               <button
                 onClick={handleDownload}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+                className="flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 w-full sm:w-auto"
                 data-testid="download-signed-btn"
               >
                 <Download className="h-4 w-4" />
-                Download Signed PDF
+                <span>Download Signed PDF</span>
               </button>
             </div>
           </div>
@@ -914,11 +914,11 @@ const PublicDocumentViewEnhanced = () => {
               className="sticky top-0 z-30 bg-white rounded-lg shadow-sm border border-gray-200 mb-4"
               data-testid="guided-signing-header"
             >
-              <div className="p-3 flex items-center justify-between flex-wrap gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="flex items-center gap-2 text-sm">
+              <div className="p-2.5 sm:p-3 flex items-center justify-between flex-wrap gap-2 sm:gap-3">
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm min-w-0">
                     <span
-                      className={`inline-flex items-center justify-center h-6 min-w-6 px-2 rounded-full text-xs font-semibold ${
+                      className={`inline-flex items-center justify-center h-6 min-w-6 px-2 rounded-full text-xs font-semibold shrink-0 ${
                         (guidedAllComplete || !hasAnyRequired)
                           ? 'bg-emerald-100 text-emerald-700'
                           : 'bg-indigo-100 text-indigo-700'
@@ -927,7 +927,7 @@ const PublicDocumentViewEnhanced = () => {
                     >
                       {pendingCount}
                     </span>
-                    <span className="text-gray-700 font-medium truncate">
+                    <span className="text-gray-700 font-medium truncate min-w-0">
                       {!hasAnyRequired
                         ? 'No required fields — click Finish to complete'
                         : pendingCount === 0
@@ -980,34 +980,34 @@ const PublicDocumentViewEnhanced = () => {
                     </div>
                   )}
                 </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0 w-full sm:w-auto justify-end flex-wrap">
                   {showPrev && (
                     <button
                       onClick={goToPrevField}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors shadow-sm"
+                      className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors shadow-sm min-h-[40px]"
                       data-testid="guided-prev-btn"
                     >
                       <ChevronLeft className="h-4 w-4" />
-                      Previous
+                      <span>Previous</span>
                     </button>
                   )}
                   {showStart && (
                     <button
                       onClick={startGuided}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm"
+                      className="inline-flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm min-h-[40px]"
                       data-testid="guided-start-btn"
                     >
                       <Play className="h-4 w-4" />
-                      Start
+                      <span>Start</span>
                     </button>
                   )}
                   {showNext && (
                     <button
                       onClick={goToNextField}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm"
+                      className="inline-flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm min-h-[40px]"
                       data-testid="guided-next-btn"
                     >
-                      Next
+                      <span>Next</span>
                       <ChevronRight className="h-4 w-4" />
                     </button>
                   )}
@@ -1017,7 +1017,7 @@ const PublicDocumentViewEnhanced = () => {
                       await handleSign();
                     }}
                     disabled={!canFinish}
-                    className={`inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold rounded-lg transition-all shadow-sm ${
+                    className={`inline-flex items-center gap-1 sm:gap-1.5 px-3.5 sm:px-5 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all shadow-sm min-h-[40px] ${
                       canFinish
                         ? 'bg-indigo-600 text-white hover:bg-indigo-700'
                         : 'bg-gray-200 text-gray-400 cursor-not-allowed'
@@ -1030,7 +1030,7 @@ const PublicDocumentViewEnhanced = () => {
                     }
                   >
                     <CheckCircle className="h-4 w-4" />
-                    {signing ? 'Signing...' : 'Finish'}
+                    <span>{signing ? 'Signing...' : 'Finish'}</span>
                   </button>
                 </div>
               </div>
@@ -1069,7 +1069,10 @@ const PublicDocumentViewEnhanced = () => {
           {(() => {
             return (
           <div className="col-span-1">
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden relative" style={{ height: '800px' }}>
+            <div
+              className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden relative"
+              style={{ height: 'min(80vh, 800px)', minHeight: '520px' }}
+            >
               {/* Verification Overlay (for direct/email links that still need auth) */}
               {!isVerified && (
                 <div className="absolute inset-0 z-40 bg-gray-900/10 backdrop-blur-md flex items-center justify-center p-6">

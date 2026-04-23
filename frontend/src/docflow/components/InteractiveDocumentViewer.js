@@ -93,6 +93,34 @@ const InteractiveDocumentViewer = ({
   const PDF_WIDTH = 800;
   const PAGE_GAP = 16; // gap between pages in scroll mode
 
+  // Phase 75 (mobile responsive): when the viewer container is narrower than
+  // PDF_WIDTH, we visually scale down the PDF + field overlays using a CSS
+  // transform. This preserves the internal coordinate system (fields stay at
+  // their stored x/y/width/height relative to PDF_WIDTH), while letting the
+  // canvas fit phones at 320–430px width. Desktop (>= PDF_WIDTH) stays 1x.
+  const [viewportScale, setViewportScale] = useState(1);
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const compute = () => {
+      // Account for the viewer's own padding (p-2 sm:p-6 → ~16–48px) by
+      // subtracting a safe inset so the scaled PDF never touches the edges.
+      const inset = window.innerWidth < 640 ? 20 : 48;
+      const available = Math.max(0, el.clientWidth - inset);
+      if (available <= 0) return;
+      const next = Math.min(1, available / PDF_WIDTH);
+      setViewportScale((prev) => (Math.abs(prev - next) > 0.01 ? next : prev));
+    };
+    compute();
+    const ro = new ResizeObserver(compute);
+    ro.observe(el);
+    window.addEventListener('resize', compute);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', compute);
+    };
+  }, []);
+
   // Memoize the file prop to prevent infinite reload loops in react-pdf
   const pdfFile = useMemo(() => ({ url: pdfUrl }), [pdfUrl]);
 
@@ -842,9 +870,23 @@ const InteractiveDocumentViewer = ({
     return (
       <div
         key={pageNum}
-        className="relative"
-        style={{ width: `${PDF_WIDTH}px`, minHeight: `${pageHeight}px` }}
+        // Phase 75: outer wrapper uses SCALED dimensions so surrounding
+        // layout (flex/gap/shadow) flows at visual size; inner wrapper keeps
+        // the internal coord system at PDF_WIDTH via CSS transform.
+        style={{
+          width: `${PDF_WIDTH * viewportScale}px`,
+          height: `${pageHeight * viewportScale}px`,
+        }}
       >
+        <div
+          className="relative"
+          style={{
+            width: `${PDF_WIDTH}px`,
+            minHeight: `${pageHeight}px`,
+            transform: `scale(${viewportScale})`,
+            transformOrigin: 'top left',
+          }}
+        >
         {/* PDF page — pointer-events disabled so fields above receive clicks */}
         <div style={{ pointerEvents: 'none' }}>
           <Page
@@ -931,6 +973,7 @@ const InteractiveDocumentViewer = ({
               </div>
             );
           })}
+        </div>
       </div>
     );
   };
@@ -938,13 +981,13 @@ const InteractiveDocumentViewer = ({
   return (
     <div className="flex flex-col h-full">
       {/* Top bar: Navigation + View Toggle */}
-      <div className="bg-white border-b border-gray-200 p-3 flex items-center justify-between">
-        <div className="flex items-center gap-3">
+      <div className="bg-white border-b border-gray-200 p-2 sm:p-3 flex items-center justify-between flex-wrap gap-2">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
           {/* View Mode Toggle */}
           <div className="flex items-center bg-gray-100 rounded-lg p-0.5" data-testid="view-mode-toggle">
             <button
               onClick={() => setViewMode('page')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
                 viewMode === 'page'
                   ? 'bg-white text-indigo-700 shadow-sm'
                   : 'text-gray-500 hover:text-gray-700'
@@ -956,7 +999,7 @@ const InteractiveDocumentViewer = ({
             </button>
             <button
               onClick={() => setViewMode('scroll')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
                 viewMode === 'scroll'
                   ? 'bg-white text-indigo-700 shadow-sm'
                   : 'text-gray-500 hover:text-gray-700'
@@ -970,22 +1013,22 @@ const InteractiveDocumentViewer = ({
 
           {/* Page navigation (only in page mode) */}
           {viewMode === 'page' && (
-            <div className="flex items-center gap-2 ml-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
                 disabled={currentPage === 1}
-                className="px-3 py-1.5 bg-gray-100 rounded-md hover:bg-gray-200 disabled:opacity-50 text-xs font-medium"
+                className="px-2.5 sm:px-3 py-1.5 bg-gray-100 rounded-md hover:bg-gray-200 disabled:opacity-50 text-xs font-medium"
                 data-testid="prev-page-btn"
               >
                 Previous
               </button>
-              <span className="text-xs font-medium px-2 text-gray-600">
-                Page {currentPage} of {numPages || 1}
+              <span className="text-xs font-medium px-1 sm:px-2 text-gray-600 whitespace-nowrap">
+                {currentPage}/{numPages || 1}
               </span>
               <button
                 onClick={() => setCurrentPage(Math.min(numPages || 1, currentPage + 1))}
                 disabled={currentPage === numPages}
-                className="px-3 py-1.5 bg-gray-100 rounded-md hover:bg-gray-200 disabled:opacity-50 text-xs font-medium"
+                className="px-2.5 sm:px-3 py-1.5 bg-gray-100 rounded-md hover:bg-gray-200 disabled:opacity-50 text-xs font-medium"
                 data-testid="next-page-btn"
               >
                 Next
@@ -995,16 +1038,17 @@ const InteractiveDocumentViewer = ({
 
           {/* Scroll mode page indicator */}
           {viewMode === 'scroll' && numPages && (
-            <span className="text-xs text-gray-500 ml-2">
-              {numPages} pages — scroll to navigate
+            <span className="text-xs text-gray-500 whitespace-nowrap">
+              {numPages} page{numPages !== 1 ? 's' : ''}
             </span>
           )}
         </div>
 
         {!readOnly && (
-          <div className="flex items-center gap-2 text-sm text-gray-600">
+          <div className="flex items-center gap-1.5 text-gray-600 shrink-0">
             <CheckCircle className="h-4 w-4" />
-            <span className="text-xs">Fill all fields to sign</span>
+            <span className="text-xs whitespace-nowrap hidden xs:inline sm:inline">Fill all fields to sign</span>
+            <span className="text-xs whitespace-nowrap inline xs:hidden sm:hidden">Fill to sign</span>
           </div>
         )}
       </div>
@@ -1012,12 +1056,29 @@ const InteractiveDocumentViewer = ({
       {/* Document Display */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 overflow-auto p-6 bg-gray-100"
+        className="flex-1 overflow-auto p-2 sm:p-6 bg-gray-100"
       >
         {viewMode === 'page' ? (
           /* ═══ PAGE MODE ═══ */
           <div className="flex justify-center">
-            <div ref={containerRef} className="relative bg-white shadow-lg">
+            <div
+              // Phase 75: outer wrapper uses SCALED dimensions; inner keeps
+              // native PDF_WIDTH with a CSS transform so field coords are
+              // untouched (x/y/width/height remain relative to 800px base).
+              style={{
+                width: `${PDF_WIDTH * viewportScale}px`,
+                height: `${(pageSize.height || 1035) * viewportScale}px`,
+              }}
+            >
+              <div
+                ref={containerRef}
+                className="relative bg-white shadow-lg"
+                style={{
+                  width: `${PDF_WIDTH}px`,
+                  transform: `scale(${viewportScale})`,
+                  transformOrigin: 'top left',
+                }}
+              >
               <div style={{ pointerEvents: 'none' }}>
                 <Document
                   file={pdfFile}
@@ -1105,6 +1166,7 @@ const InteractiveDocumentViewer = ({
                     </div>
                   );
                 })}
+              </div>
             </div>
           </div>
         ) : (

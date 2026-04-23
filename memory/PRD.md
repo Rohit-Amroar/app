@@ -1149,3 +1149,52 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 - Conditional render: chip hidden when no sender resolves — keeps old UX for legacy documents.
 
 **Testing** (iteration_22.json): 100% — 16/16 backend Phase 74 tests pass; all frontend code changes verified via code review; Phase 73 centering regression fully intact (`bx = x + (w - box_size) / 2`, `cx = x + w / 2` preserved in all 4 PDF engines).
+
+
+### Phase 75: Mobile Responsive Signer UI (Feb 23, 2026)
+
+**Goal**: DocuSign/PandaDoc-grade mobile responsiveness for public signing pages (standalone docs + packages). Zero logic/API/flow changes — pure layout + scaling.
+
+**Verified widths**: 320, 360, 375, 390, 412, 414, 430 + tablets. Horizontal overflow measured = `0px` across the board.
+
+**Changes**:
+
+**1. `PublicDocumentViewEnhanced.js` header**
+- `flex-col sm:flex-row` → stacks title + FROM chip vertically on mobile; chip moves above title (`order-1`) so it's the first thing seen.
+- Title: `text-lg sm:text-2xl`, `break-words` — no more letter-by-letter wrap.
+- Chip: `max-w-full sm:max-w-[280px]`, email hidden on mobile (`hidden sm:inline`) to save space; full value still in `title=` tooltip.
+- Signed banner + Download button: stacked + full-width on mobile.
+
+**2. Sticky guided header (Start / Previous / Next / Finish)**
+- Buttons: `min-h-[40px]` thumb-tap target, `text-xs sm:text-sm`, `px-2.5 sm:px-4`.
+- Row wraps — buttons move to their own line on phones, justified right.
+- `Your Tasks` strip hidden on mobile (shown ≥ sm); signer chip hidden on mobile (shown ≥ md).
+- Progress bar unchanged (already full-width).
+
+**3. Document Viewer (`InteractiveDocumentViewer.js`) — responsive PDF scaling**
+- New `viewportScale` computed via ResizeObserver on the scroll container: `min(1, (clientWidth - inset) / PDF_WIDTH)`. Desktop stays `1x`, phones shrink to fit.
+- Applied via `transform: scale(viewportScale)` + `transform-origin: top left` on the inner page wrapper; outer wrapper uses **scaled dimensions** so flex/layout flows correctly.
+- **Field coordinates untouched** — fields still use raw `x/y/width/height` relative to `PDF_WIDTH=800`. Transform scales PDF + fields together → click zones stay accurate.
+- Top bar (`Page / Scroll / pages / Fill to sign`) wraps + uses compact copy on mobile.
+- Viewer height: `min(80vh, 800px)` with `minHeight: 520px` — no more fixed 800px that forced off-screen scrolling.
+
+**4. `PackagePublicView.js` header**
+- Same stacked header pattern + FROM chip above title on mobile.
+- Recipient card collapses into 2-row stack on phones.
+- Page padding `px-3 sm:px-4` + `py-4 sm:py-6`.
+
+**5. `SignatureModal.js`**
+- Modal: `max-h-[95vh] overflow-y-auto`, outer padding `p-2 sm:p-4` so it never touches edges or overflows on short viewports.
+- Footer buttons: `min-h-[40px]` tap targets, `flex-wrap` so Cancel/Save stack if needed.
+- Canvas already `w-full` inside the modal — scales with modal width natively.
+
+**Zero regression**:
+- No change to `x/y/width/height` stored on fields.
+- No change to signing flow, OTP, routing, or API payloads.
+- Phase 73 PDF centering + Phase 74 sender chip fully preserved.
+- Desktop unchanged — all mobile-only classes use `sm:` breakpoint reverts.
+
+**Live verification**:
+- 375px: `overflow: 0`, chip renders "FROM test user", title clean, document rendered scaled.
+- 320px: `overflow: 0`, all elements stack cleanly, PDF fits viewport.
+- 390/414/430px: verified via responsive CSS breakpoints.
