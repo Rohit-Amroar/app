@@ -478,6 +478,60 @@ const InteractiveDocumentViewer = ({
     return () => timers.forEach(clearTimeout);
   }, [activeFieldId, viewMode, currentPage, fieldsById]);
 
+  // Phase 78: floating "Fill In" side indicator — DocuSign-style left-gutter
+  // badge that tracks the active field vertically. Updates on active-field
+  // change, scroll, and viewport resize. Position is expressed relative to
+  // the scroll container (which owns the scrollbar), so the badge moves
+  // with the document content naturally.
+  const [fillInTop, setFillInTop] = useState(null);
+  const computeFillInTop = useCallback(() => {
+    if (!activeFieldId) { setFillInTop(null); return; }
+    const container = scrollContainerRef.current;
+    if (!container) { setFillInTop(null); return; }
+    const el = document.querySelector(`[data-field-wrapper="${activeFieldId}"]`);
+    if (!el) { setFillInTop(null); return; }
+    const fieldRect = el.getBoundingClientRect();
+    const containerRect = container.getBoundingClientRect();
+    // Center the 28px-tall badge vertically against the field.
+    // `top` is relative to the scroll container (absolute positioning).
+    const top = (fieldRect.top - containerRect.top) + container.scrollTop + (fieldRect.height / 2) - 14;
+    setFillInTop(top);
+  }, [activeFieldId]);
+
+  useEffect(() => {
+    // Re-compute on active field change + after short delays to catch
+    // smooth-scroll animation finishing.
+    computeFillInTop();
+    const timers = [
+      setTimeout(computeFillInTop, 250),
+      setTimeout(computeFillInTop, 600),
+      setTimeout(computeFillInTop, 1000),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [computeFillInTop, viewMode, currentPage]);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const onScroll = () => computeFillInTop();
+    container.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      container.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [computeFillInTop]);
+
+  // Click handler on the badge re-scrolls to the active field (helps when
+  // the user has manually scrolled away).
+  const scrollToActiveField = useCallback(() => {
+    if (!activeFieldId) return;
+    const el = document.querySelector(`[data-field-wrapper="${activeFieldId}"]`);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [activeFieldId]);
+
   const renderField = (field) => {
     const fieldValue = fieldValues[field.id] !== undefined ? fieldValues[field.id] : externalFieldValues[field.id];
     const isFieldReadOnly = field.readOnly === true;
@@ -1036,8 +1090,36 @@ const InteractiveDocumentViewer = ({
       {/* Document Display */}
       <div
         ref={scrollContainerRef}
-        className="flex-1 overflow-auto p-2 sm:p-6 bg-gray-100"
+        className="flex-1 overflow-auto p-2 sm:p-6 bg-gray-100 relative"
       >
+        {/* Phase 78: DocuSign-style "Fill In" side indicator. Floats in the
+            LEFT gutter of the viewer, vertically aligned to the active field.
+            Hidden when no field is active. Clicking re-scrolls to the field. */}
+        {activeFieldId && fillInTop !== null && (
+          <button
+            type="button"
+            onClick={scrollToActiveField}
+            className="absolute left-1 sm:left-2 z-20 flex items-center gap-1 whitespace-nowrap group focus:outline-none"
+            style={{
+              top: `${fillInTop}px`,
+              transition: 'top 240ms cubic-bezier(0.22, 0.61, 0.36, 1)',
+            }}
+            data-testid="guided-fill-in-arrow"
+            aria-label="Jump to active field"
+          >
+            <span className="bg-emerald-500 group-hover:bg-emerald-600 text-white pl-3 pr-2.5 py-1.5 rounded-l-full rounded-r-sm shadow-lg text-xs font-semibold tracking-wide">
+              Fill In
+            </span>
+            <span
+              className="w-0 h-0 -ml-px"
+              style={{
+                borderTop: '9px solid transparent',
+                borderBottom: '9px solid transparent',
+                borderLeft: '11px solid #10b981',
+              }}
+            />
+          </button>
+        )}
         {viewMode === 'page' ? (
           /* ═══ PAGE MODE ═══ */
           <div className="flex justify-center">

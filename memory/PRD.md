@@ -1272,3 +1272,37 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 **Live verification**:
 - Desktop 1440×900: floating "Fill In" arrow count = 0, `SIGN HERE` label inline on PDF at exact field position.
 - Mobile 390×844: zero horizontal overflow, inline field scales with viewport via Phase 75 viewportScale.
+
+
+### Phase 78: "Fill In" Side Indicator — Best-of-Both-Worlds (Feb 23, 2026)
+
+**User request**: reintroduce the side "Fill In" indicator as a NAVIGATION HELPER — additive, NOT a replacement for the inline DocuSign-style fields from Phase 77.
+
+**Implementation** (`InteractiveDocumentViewer.js` only — zero backend changes):
+
+**1. Floating badge — left gutter of the scroll container**
+- Single indicator (not per-field sibling) → `position: absolute; left: 2px; z-index: 20;` inside the `scrollContainerRef` (which already owns scroll + overflow).
+- Rendered only when `activeFieldId` is truthy — hides when no active field or after completion.
+- Style: emerald pill (`bg-emerald-500 hover:bg-emerald-600`) + right-pointing triangle — matches old badge visual identity.
+- Test ID: `guided-fill-in-arrow` (same as before, maintains test compatibility).
+
+**2. Vertical position computed from active field's DOM rect**
+- `computeFillInTop()` uses `getBoundingClientRect()` on `[data-field-wrapper="{activeFieldId}"]` + scroll container rect + `scrollTop` to compute `top` in scroll container's coord system.
+- Triggered on: `activeFieldId` change, scroll events (`passive: true`), window resize, page/view-mode change.
+- Smooth `transition: top 240ms cubic-bezier(0.22, 0.61, 0.36, 1)` → badge slides to new position instead of jumping when user clicks Next.
+- Multi-retry on activeFieldId change (timers at 250ms/600ms/1000ms) to catch smooth-scroll animations settling.
+
+**3. Click-to-jump**
+- Clicking the badge calls `scrollToActiveField()` → `scrollIntoView({behavior:'smooth', block:'center'})`. Useful when user has manually scrolled away from the current field.
+
+**Zero regression**:
+- Phase 77 inline fields (`SIGN HERE`, text fields, date fields, etc.) fully preserved.
+- No per-field sibling badges — the arrow is GLOBAL + TRACKED, matching exact DocuSign behavior.
+- Hidden automatically when `activeFieldId` = null (all fields filled, or no active state).
+- Works in both page-mode and scroll-mode (single indicator, tracks active field across both).
+- Mobile responsive: `left-1 sm:left-2` so it tucks into the narrow viewport gutter.
+
+**Live verification**:
+- Desktop 1440×900: badge renders at left gutter `(x=105, y=476)`, vertically aligned with `SIGN HERE` field on the PDF.
+- Toggling Next/Previous animates the badge to the new field position.
+- Clicking the badge re-centers the field in view.
