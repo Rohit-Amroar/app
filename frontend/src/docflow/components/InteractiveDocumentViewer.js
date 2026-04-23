@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { Document, Page, pdfjs } from 'react-pdf';
-import { CheckCircle, Layers, ScrollText, Check } from 'lucide-react';
+import { CheckCircle, Layers, ScrollText, Check, Edit3, PenTool } from 'lucide-react';
 import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
 import 'react-pdf/dist/esm/Page/TextLayer.css';
 
@@ -716,13 +716,13 @@ const InteractiveDocumentViewer = ({
         const sigAlign = field.style?.textAlign || field.alignment || 'center';
         const sigJustify = sigAlign === 'left' ? 'justify-start' : sigAlign === 'right' ? 'justify-end' : 'justify-center';
         return (
-          <div 
+          <div
             onClick={!isDisabled ? () => showSignatureModal && showSignatureModal(field.id, false) : null}
-            className={`w-full h-full border-2 rounded flex items-center ${sigJustify} transition-colors ${
+            className={`w-full h-full border-2 border-dashed rounded flex items-center ${sigJustify} transition-colors ${
               field.field_disabled
                 ? 'border-gray-300 bg-gray-50'
                 : hasSignature
-                  ? 'border-indigo-500 bg-transparent'
+                  ? 'border-indigo-500 bg-transparent border-solid'
                   : 'border-indigo-500 bg-indigo-50/70 hover:bg-indigo-100'
             } ${!isDisabled && !hasSignature ? 'cursor-pointer' : ''} ${disabledStyle}`}
             title={field.field_disabled ? (field.field_hint || 'Assigned to another recipient') : 'Click to sign'}
@@ -731,8 +731,9 @@ const InteractiveDocumentViewer = ({
             {hasSignature ? (
               <img src={fieldValue} alt="Signature" className="max-w-full max-h-full object-contain" />
             ) : (
-              <span className="text-[11px] font-medium text-indigo-700 truncate px-1">
-                {field.field_disabled ? 'Other recipient' : 'Click to sign'}
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 truncate px-1.5 uppercase tracking-wide">
+                <Edit3 className="h-3 w-3 shrink-0" />
+                {field.field_disabled ? 'Other recipient' : 'Sign Here'}
               </span>
             )}
           </div>
@@ -746,11 +747,11 @@ const InteractiveDocumentViewer = ({
         return (
           <div
             onClick={!isDisabled ? () => showSignatureModal && showSignatureModal(field.id, true) : null}
-            className={`w-full h-full border-2 rounded flex items-center ${iniJustify} transition-colors ${
+            className={`w-full h-full border-2 border-dashed rounded flex items-center ${iniJustify} transition-colors ${
               field.field_disabled
                 ? 'border-gray-300 bg-gray-50'
                 : hasInitials
-                  ? 'border-indigo-500 bg-transparent'
+                  ? 'border-indigo-500 bg-transparent border-solid'
                   : 'border-indigo-500 bg-indigo-50/70 hover:bg-indigo-100'
             } ${!isDisabled && !hasInitials ? 'cursor-pointer' : ''} ${disabledStyle}`}
             title={field.field_disabled ? (field.field_hint || 'Assigned to another recipient') : 'Click for initials'}
@@ -759,8 +760,9 @@ const InteractiveDocumentViewer = ({
             {hasInitials ? (
               <img src={fieldValue} alt="Initials" className="max-w-full max-h-full object-contain" />
             ) : (
-              <span className="text-[11px] font-medium text-indigo-700 truncate px-1">
-                {field.field_disabled ? 'Other recipient' : 'Click for initials'}
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 truncate px-1.5 uppercase tracking-wide">
+                <PenTool className="h-3 w-3 shrink-0" />
+                {field.field_disabled ? 'Other recipient' : 'Initials'}
               </span>
             )}
           </div>
@@ -915,9 +917,6 @@ const InteractiveDocumentViewer = ({
               (((field.type || field.field_type || '').toLowerCase() === 'radio') &&
                 getRadioGroupName(field) === getRadioGroupName((fieldsById.get(activeFieldId) || {})))
             );
-            // Show the "Fill In" arrow only on the specific active field, not on
-            // sibling radios in the same group — prevents multiple arrows per group.
-            const isFillInAnchor = isActive && activeFieldId === field.id;
             return (
               <div
                 key={field.id}
@@ -948,28 +947,9 @@ const InteractiveDocumentViewer = ({
                 >
                   {renderField(field)}
                 </div>
-                {isFillInAnchor && (
-                  <div
-                    className={`absolute flex items-center gap-1 pointer-events-none whitespace-nowrap z-30 ${
-                      field.x < 90
-                        ? 'left-0 top-full mt-1'            /* Field near left edge → show below-left */
-                        : 'right-full top-1/2 -translate-y-1/2 mr-2'  /* Default: pointer from the left */
-                    }`}
-                    data-testid="guided-fill-in-arrow"
-                  >
-                    <div className="bg-emerald-500 text-white px-3 py-1.5 rounded-l-full rounded-r shadow-lg text-xs font-semibold">
-                      Fill In
-                    </div>
-                    <div
-                      className="w-0 h-0"
-                      style={{
-                        borderTop: '8px solid transparent',
-                        borderBottom: '8px solid transparent',
-                        borderLeft: '10px solid #10b981',
-                      }}
-                    />
-                  </div>
-                )}
+                {/* Phase 77 — DocuSign-style UX: floating "Fill In" arrow
+                    badge removed. Inline-visible field styling + emerald
+                    ring on the active field is the only guidance needed. */}
               </div>
             );
           })}
@@ -1108,9 +1088,6 @@ const InteractiveDocumentViewer = ({
                     (((field.type || field.field_type || '').toLowerCase() === 'radio') &&
                       getRadioGroupName(field) === getRadioGroupName((fieldsById.get(activeFieldId) || {})))
                   );
-                  // Show the "Fill In" arrow only on the specific active field, not on
-                  // sibling radios in the same group — prevents multiple arrows per group.
-                  const isFillInAnchor = isActive && activeFieldId === field.id;
                   return (
                     <div
                       key={field.id}
@@ -1141,28 +1118,9 @@ const InteractiveDocumentViewer = ({
                       >
                         {renderField(field)}
                       </div>
-                      {isFillInAnchor && (
-                        <div
-                          className={`absolute flex items-center gap-1 pointer-events-none whitespace-nowrap z-30 ${
-                            field.x < 90
-                              ? 'left-0 top-full mt-1'
-                              : 'right-full top-1/2 -translate-y-1/2 mr-2'
-                          }`}
-                          data-testid="guided-fill-in-arrow"
-                        >
-                          <div className="bg-emerald-500 text-white px-3 py-1.5 rounded-l-full rounded-r shadow-lg text-xs font-semibold">
-                            Fill In
-                          </div>
-                          <div
-                            className="w-0 h-0"
-                            style={{
-                              borderTop: '8px solid transparent',
-                              borderBottom: '8px solid transparent',
-                              borderLeft: '10px solid #10b981',
-                            }}
-                          />
-                        </div>
-                      )}
+                      {/* Phase 77 — DocuSign-style UX: floating "Fill In"
+                          arrow badge removed. Inline-visible field styling
+                          + emerald ring on active field is enough guidance. */}
                     </div>
                   );
                 })}

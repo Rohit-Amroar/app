@@ -1234,3 +1234,41 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 - **Matches DocuSign behavior**: a radio group is ONE required field — signer must pick exactly one option to satisfy it.
 
 **Testing** (iteration_23.json): 100% — 23/24 backend tests pass; all frontend code paths verified via code review; unit tests confirm both PyMuPDF + ReportLab stamp on every page; Phase 73 centering + Phase 74 sender chip + Phase 75 mobile responsive all regressed clean.
+
+
+### Phase 77: DocuSign-Style Inline Signing UX (Feb 23, 2026)
+
+**User feedback**: "Remove the floating 'Fill In' side badge. Render fields directly on the document, DocuSign-style — light blue background, subtle blue border, clear placeholder labels like 'SIGN HERE' / 'Initials' / 'Enter text'."
+
+**Changes** (`InteractiveDocumentViewer.js` only — zero backend/API/schema changes):
+
+**1. Floating "Fill In" arrow badge — removed entirely**
+- Removed from BOTH page-mode render loop and scroll-mode render loop.
+- Dead `isFillInAnchor` variables removed for cleanliness.
+- Replaced guidance mechanism: emerald ring highlight (`ring-2 ring-offset-2 ring-emerald-500`) + pulse animation on the active field + existing `scrollIntoView({behavior:'smooth', block:'center'})` on activeFieldId change. Signer is guided without any side chrome.
+
+**2. DocuSign-style field placeholders** (inline, prominent):
+- **Signature**: dashed indigo border (empty) → solid when signed; label `[✎ SIGN HERE]` (uppercase, pen icon from lucide `Edit3`).
+- **Initials**: dashed indigo border → solid when filled; label `[✎ Initials]` (uppercase, `PenTool` icon).
+- **Text**: unchanged — already `border-2 border-blue-400 bg-blue-50` with placeholder text.
+- **Date**: unchanged — already green tint when read-only, native picker when interactive.
+- **Checkbox / Radio**: unchanged — already centered, visible.
+
+**Styling detail**:
+- Empty signature/initials: `border-dashed border-indigo-500 bg-indigo-50/70 hover:bg-indigo-100` — clearly calls attention to action needed.
+- Filled signature/initials: `border-solid border-indigo-500 bg-transparent` — becomes part of the document without noise.
+
+**Click & navigation**:
+- Click anywhere on a text/date field → input focuses (native).
+- Click signature/initials → opens existing `SignatureModal`.
+- Next button → advances to next required field; smooth scroll already wired (unchanged).
+
+**Zero regression**:
+- Signing flow, field validation, submission logic untouched.
+- Field placement, x/y/width/height math unchanged.
+- Multi-page, zoom, mobile all work identically.
+- Phase 73 centering, Phase 74 sender chip, Phase 75 mobile responsive, Phase 76 verification IDs all preserved.
+
+**Live verification**:
+- Desktop 1440×900: floating "Fill In" arrow count = 0, `SIGN HERE` label inline on PDF at exact field position.
+- Mobile 390×844: zero horizontal overflow, inline field scales with viewport via Phase 75 viewportScale.
