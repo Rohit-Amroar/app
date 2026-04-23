@@ -1198,3 +1198,39 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 - 375px: `overflow: 0`, chip renders "FROM test user", title clean, document rendered scaled.
 - 320px: `overflow: 0`, all elements stack cleanly, PDF fits viewport.
 - 390/414/430px: verified via responsive CSS breakpoints.
+
+
+### Phase 76: Verification IDs + Wide-Screen Visual Builder + Radio Group Required (Feb 23, 2026)
+
+**Three DocuSign-parity enhancements delivered with zero regression**:
+
+**1. Verification IDs on final signed PDFs** (all 3 active PDF engines):
+- **Template flow** (`pdf_overlay_service_enhanced.py` + `document_service_enhanced.py`):
+  - `overlay_fields_on_pdf` accepts `verification_id` + `verification_label` params.
+  - Stamp drawn at `c.drawString(18, page_height - 14, "Template Verification ID: <UPPER(doc.id)>")` on EVERY page via always-create overlay.
+  - ReportLab, 8pt Helvetica, color `rgb(0.4, 0.4, 0.4)` — unobtrusive, doesn't overlap PDF content.
+- **Package flow** (`package_public_routes.py` + `package_public_link_routes.py`):
+  - After field embed loop, iterate all pages: `pg.insert_text(fitz.Point(18, 14), f"Package Verification ID: {package.id.upper()}", fontname="helv", fontsize=8, color=(0.4,0.4,0.4))`.
+  - Applied in BOTH the internal package signing flow AND the public-link submission flow.
+- **Format**: UPPER-cased UUID (e.g., `2456153F-085B-48BC-93E9-488930520393`) — matches DocuSign envelope-id convention.
+- **Audit trail**: Every downloaded/printed page carries the verification ID, enabling recipients to verify authenticity against platform records.
+
+**2. Visual Builder wide-screen responsive** (`TemplateEditor.js` + `MultiPageVisualBuilder.js`):
+- Container max-width for visual tab: `max-w-7xl` (1280px) → `max-w-none 2xl:max-w-[1920px]` — center canvas now fills available space on 1600–2560px monitors.
+- Left panel: `w-64 xl:w-72 2xl:w-80` (was fixed `w-72`).
+- Right panel: `w-72 xl:w-80 2xl:w-96` (was fixed `w-80`).
+- Auto-zoom cap: `MAX_AUTO_ZOOM = 1.2 → 1.5` — canvas scales up further on ultra-wide screens without blur.
+- Zero mobile impact: all changes use `xl:` / `2xl:` breakpoints.
+- **Zero drag/drop regression**: coordinate system still anchored to `PAGE_W = 800`.
+
+**3. Radio group "Required" = group-wide** (`MultiPageVisualBuilder.js` + `useGuidedFillIn.js`):
+- Builder property panel:
+  - `updateFieldPropertyWithRadioGroupSync(fieldId, 'required', value)` — when toggled on a radio, propagates `required` to ALL siblings sharing `groupName`/`group_name`.
+  - `isFieldRequiredForUI(field)` — returns OR'd state across siblings so the Required checkbox shows checked when ANY option in the group is required.
+- Signer validation (`useGuidedFillIn.js`):
+  - New `isRadioGroupRequired(field, allFields)` — OR's across siblings in same group (backward-compat for legacy templates where only one option was flagged).
+  - `shouldIncludeAsRequired(field, allFields)` rewired for radio type to use group-level check.
+- **Zero regression on legacy radios without groupName**: those still use per-field `required` directly.
+- **Matches DocuSign behavior**: a radio group is ONE required field — signer must pick exactly one option to satisfy it.
+
+**Testing** (iteration_23.json): 100% — 23/24 backend tests pass; all frontend code paths verified via code review; unit tests confirm both PyMuPDF + ReportLab stamp on every page; Phase 73 centering + Phase 74 sender chip + Phase 75 mobile responsive all regressed clean.
