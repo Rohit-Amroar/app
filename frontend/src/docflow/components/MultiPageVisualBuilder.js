@@ -94,7 +94,9 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
     if (!el) return;
 
     const PAGE_W = 800;
-    const MAX_AUTO_ZOOM = 1.2; // cap upscaling so small PDFs don't look blurry
+    // Phase 76: allow up to 1.5x zoom on ultra-wide screens (2560px+) so
+    // the canvas fills available space without blurry upscaling.
+    const MAX_AUTO_ZOOM = 1.5;
 
     const computeFit = () => {
       if (isManualZoom.current) return;
@@ -745,6 +747,44 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
     updateFieldProperties(fieldId, { [key]: value });
   };
 
+  // Phase 76: radio "Required" is a GROUP property — when toggled on one
+  // radio field, we propagate the flag to every sibling with the same
+  // groupName so the signer is required to pick ONE option from the group
+  // (matches DocuSign behavior). Non-radio fields are unaffected.
+  const updateFieldPropertyWithRadioGroupSync = (fieldId, key, value) => {
+    const field = droppedFields.find(f => f.id === fieldId);
+    const fieldType = (field?.type || '').toLowerCase();
+    const groupName = field?.groupName || field?.group_name;
+    if (fieldType === 'radio' && groupName && key === 'required') {
+      const updatedFields = droppedFields.map(f => {
+        const sameGroup =
+          (f.type || '').toLowerCase() === 'radio' &&
+          ((f.groupName || f.group_name) === groupName);
+        return sameGroup ? { ...f, required: value } : f;
+      });
+      setDroppedFields(updatedFields);
+      syncToParent(updatedFields);
+      return;
+    }
+    updateFieldProperty(fieldId, key, value);
+  };
+
+  // Phase 76: for UI display, "Required" on a radio reflects the GROUP state —
+  // true if any sibling in the same groupName is required.
+  const isFieldRequiredForUI = (field) => {
+    if (!field) return false;
+    const fieldType = (field.type || '').toLowerCase();
+    const groupName = field.groupName || field.group_name;
+    if (fieldType === 'radio' && groupName) {
+      return droppedFields.some(f =>
+        (f.type || '').toLowerCase() === 'radio' &&
+        ((f.groupName || f.group_name) === groupName) &&
+        f.required
+      );
+    }
+    return Boolean(field.required);
+  };
+
   const updateFieldProperties = (fieldId, updates) => {
     const updatedFields = droppedFields.map(f =>
       f.id === fieldId ? { ...f, ...updates } : f
@@ -834,7 +874,7 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
   return (
     <div className="flex w-full gap-4 h-[calc(100vh-140px)] min-h-[700px] overflow-hidden">
       {/* Left Sidebar - Field Palette */}
-      <div className="w-72 flex-shrink-0 bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col overflow-hidden">
+      <div className="w-64 xl:w-72 2xl:w-80 flex-shrink-0 bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col overflow-hidden">
         
         {/* AI Assistant Command Bar */}
         {/* <div className="p-4 border-b border-gray-100 bg-indigo-50/50">
@@ -1340,7 +1380,7 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
       </div>
 
       {/* Right Sidebar - Property Panel */}
-      <div className="w-80 flex-shrink-0 bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col overflow-hidden">
+      <div className="w-72 xl:w-80 2xl:w-96 flex-shrink-0 bg-white rounded-xl border border-gray-200 shadow-sm flex flex-col overflow-hidden">
         {selectedField ? (
           <>
             <div className="p-4 border-b border-gray-100 flex items-center justify-between" style={{ backgroundColor: getFieldTypeConfig(selectedField.type).bgColor }}>
@@ -1397,8 +1437,8 @@ const MultiPageVisualBuilder = ({ pdfFile, fields, onFieldsChange, crmObjects, c
                     <input
                       type="checkbox"
                       id="field-required"
-                      checked={selectedField.required || false}
-                      onChange={(e) => updateFieldProperty(selectedField.id, 'required', e.target.checked)}
+                      checked={isFieldRequiredForUI(selectedField)}
+                      onChange={(e) => updateFieldPropertyWithRadioGroupSync(selectedField.id, 'required', e.target.checked)}
                       className="w-4 h-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500"
                       data-testid="field-required-checkbox"
                     />
