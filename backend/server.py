@@ -1060,10 +1060,12 @@ async def startup_event():
     try:
         from modules.platform.api.runtime_shell_routes import router as shell_router
         app.include_router(shell_router, prefix="/api/runtime", tags=["Runtime Shell (Phase 3)"])
+        from modules.platform.api.drift_routes import router as drift_router
+        app.include_router(drift_router, prefix="/api/admin", tags=["Platform Drift (Admin)"])
         enforcement = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true"
         dual_write = os.environ.get("PLATFORM_DUAL_WRITE_ENABLED", "true").lower() == "true"
         logger.info(
-            f"✅ Phase 3 runtime shell mounted (enforcement={'ON' if enforcement else 'OFF'}, "
+            f"✅ Phase 3 runtime shell + drift dashboard mounted (enforcement={'ON' if enforcement else 'OFF'}, "
             f"dual_write={'ON' if dual_write else 'OFF'})"
         )
     except Exception as e:

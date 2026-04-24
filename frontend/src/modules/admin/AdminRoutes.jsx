@@ -18,6 +18,7 @@ import { ReleasesPage } from './releases';
 import { AuditLogsPage } from './audit';
 import { TenantUsagePage } from './quotas';
 import { IntegrationsPage } from './integrations';
+import { PlatformDriftPage } from './drift';
 import { PlaceholderPage } from './components';
 import { Gauge } from 'lucide-react';
 import { Loader2 } from 'lucide-react';
@@ -99,6 +100,7 @@ const AdminRoutesContent = () => {
         
         {/* Operations */}
         <Route path="audit-logs" element={<AuditLogsPage />} />
+        <Route path="platform-drift" element={<PlatformDriftPage />} />
       </Route>
 
       {/* Catch all - redirect to dashboard */}

@@ -15,6 +15,16 @@
 ### Phase 11: DocFlow-Only Tenant Experience Refinement (Apr 9)
 ### Phase 12: Admin Panel — Create Tenant Flow (Apr 9)
 
+### Phase 84: Platform Drift Admin Dashboard (Feb 24) ✅
+- **Backend** (`/app/backend/modules/platform/api/drift_routes.py`, protected by `require_admin_auth`):
+  - `GET /api/admin/platform-drift/summary` — total drift rows, tenants affected, top drifting apps, latest run timestamp.
+  - `GET /api/admin/platform-drift?tenant_id=&app_code=&drift_type=&limit=` — flattened drift rows joined with tenant names.
+  - `POST /api/admin/platform-drift/reconcile-now` — fire-and-forget background reconcile (bypasses 24h scheduler).
+- **Frontend** (`/app/frontend/src/modules/admin/drift/PlatformDriftPage.jsx`): read-only dashboard mounted at `/admin/platform-drift` under "Operations → Platform Drift". Summary cards + filter bar (tenant id, app code, drift type) + flattened table with drift-type badges + "Reconcile Now" action.
+- **Live results** (from the deployed env): 140 drift rows across 98 tenants. Top drifter: `sales_console` ×97 (tenants on free plan where plan implies CRM but `module_entitlements` doesn't list it — exactly what Phase 2's `module_entitlements` whitelist rule catches). This gives visibility into pre-cutover cleanup work.
+- **Rollout readiness**: admins can now monitor legacy ↔ canonical divergence in real time before Phase 4 frontend migration.
+
+
 ### Phase 83: Platform Migration — Phase 3 Dual Read/Write + Runtime Services (Feb 24) ✅
 - **New services** (all additive):
   - `shared/services/platform_sync.py` — dual-write helper (tenant_app_assignments + super-admin assignment). Non-transactional; logs errors on canonical-write failure, drift job heals.

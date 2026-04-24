@@ -27,7 +27,8 @@ import {
   X,
   Key,
   Rocket,
-  Plug
+  Plug,
+  GitCompare
 } from 'lucide-react';
 import {
   DropdownMenu,
@@ -127,6 +128,12 @@ const AdminLayout = () => {
           path: '/admin/audit-logs', 
           icon: FileText,
           description: 'System activity'
+        },
+        {
+          name: 'Platform Drift',
+          path: '/admin/platform-drift',
+          icon: GitCompare,
+          description: 'Legacy vs canonical'
         }
       ]
     }
