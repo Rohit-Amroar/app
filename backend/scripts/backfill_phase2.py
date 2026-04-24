@@ -265,9 +265,14 @@ async def process_tenant(
                 else "plan_derived"
             )
 
+        # Admin-explicit disable = a tenant_modules row exists AND is_enabled=false.
+        # This flag takes priority over any other source that would enable the app.
+        admin_explicit_disable = (tm is not None and enabled is False)
+
         if app_code not in apps_for_tenant:
             apps_for_tenant[app_code] = {
                 "enabled": enabled,
+                "has_admin_disable": admin_explicit_disable,
                 "start_at": start_at,
                 "end_at": end_at,
                 "legacy_sources": [legacy],
@@ -275,10 +280,12 @@ async def process_tenant(
             }
         else:
             merged = apps_for_tenant[app_code]
-            # Admin explicit disable wins over plan/entitlements
-            if tm is not None and enabled is False:
+            if admin_explicit_disable:
+                # Admin-explicit disable always wins
                 merged["enabled"] = False
-            elif enabled and merged["enabled"] is not False:
+                merged["has_admin_disable"] = True
+            elif not merged["has_admin_disable"] and enabled:
+                # Any non-disabled source that enables the app flips it on
                 merged["enabled"] = True
             merged["legacy_sources"].append(legacy)
             merged["source_bases"].append(source_basis)
@@ -492,7 +499,7 @@ async def validate(
         errors.append(f"tenant={doc['_id']} has {doc['count']} is_default_app=true rows (must be 1)")
 
     # C. Every source value is known
-    source_filter = {"source": {"$nin": [SOURCE_TAG, "manual_override", "plan"]}}
+    source_filter = {"source": {"$nin": [SOURCE_TAG, "manual_override", "plan", "dual_write"]}}
     if tenant_id:
         source_filter["tenant_id"] = tenant_id
     async for doc in db.tenant_app_assignments.find(
