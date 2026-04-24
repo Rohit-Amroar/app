@@ -1024,7 +1024,33 @@ async def startup_event():
         logger.info("✅ Audit cleanup scheduler started")
     except Exception as e:
         logger.warning(f"Audit cleanup scheduler not started: {str(e)}")
-    
+
+    # ========================================================================
+    # Phase 1: Platform (App Registry + Permission Catalog + System Groups)
+    # Purely additive — no existing code reads from these collections yet.
+    # Controlled by PLATFORM_SEED_ENABLED env flag (default: true).
+    # Failures are non-fatal to startup.
+    # ========================================================================
+    if os.environ.get("PLATFORM_SEED_ENABLED", "true").lower() == "true":
+        try:
+            from modules.platform.services import (
+                seed_app_registry,
+                seed_permission_catalog,
+                seed_system_permission_groups,
+            )
+            r1 = await seed_app_registry(db)
+            r2 = await seed_permission_catalog(db)
+            r3 = await seed_system_permission_groups(db)
+            logger.info(
+                f"✅ Phase 1 platform seed complete: "
+                f"app_registry={r1}, permission_catalog={r2}, "
+                f"permission_groups={r3}"
+            )
+        except Exception as e:
+            logger.warning(f"Platform seed skipped/failed (non-fatal): {str(e)}")
+    else:
+        logger.info("Platform seed disabled via PLATFORM_SEED_ENABLED=false")
+
     logger.info("✅ Application startup complete")
 
 

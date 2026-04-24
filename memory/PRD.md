@@ -15,6 +15,27 @@
 ### Phase 11: DocFlow-Only Tenant Experience Refinement (Apr 9)
 ### Phase 12: Admin Panel — Create Tenant Flow (Apr 9)
 
+### Phase 81: Platform Architecture Migration — Phase 1 (Feb 24) ✅
+- **Scope**: Introduce canonical platform collections with ZERO behavior change.
+- **New collections (all empty of tenant data; global catalogs only)**:
+  - `app_registry` — 20 entries (all current modules + collapsed crm/sales_console → sales_console, added chatbot_manager → chatbot alias, added `setup` shell entry). Stores `legacy_module_codes: []` array for Phase 2 backfill.
+  - `permission_catalog` — 30 entries (11 app_access + 1 access_setup + 18 setup_access view/manage pairs). Feature-level codes deferred to Phase 3+.
+  - `permission_groups` — 2 system groups: `cluvik_super_admin` (all 30 codes, dynamically materialized) + `pending_access_user` (empty).
+  - `tenant_app_assignments` — indexes only, no data (Phase 2).
+  - `user_permission_assignments` — indexes only, no data (Phase 2).
+- **Files added**:
+  - `backend/modules/platform/data/{app_registry_seed.py, permission_catalog_seed.py, permission_groups_seed.py, _validate_seed.py}`
+  - `backend/modules/platform/services/{seed_app_registry.py, seed_permission_catalog.py, seed_permission_groups.py}`
+  - `backend/scripts/seed_platform_phase1.py` (manual runner)
+- **server.py**: Added a single idempotent startup hook guarded by `PLATFORM_SEED_ENABLED` env flag (default true); non-fatal on failure.
+- **Guarantees verified**: 
+  - Validator (`_validate_seed.py`) passes: every current `ALL_MODULES` key mapped to exactly one app.
+  - Idempotent: first run created=20/30/2, second run updated=20/30/2.
+  - No code outside `modules/platform/` and the startup hook references the new collections.
+  - `/api/runtime/modules/states` response, login response, and landing-page logic remain byte-identical pre/post Phase 1 for both full-CRM and DocFlow-only tenants.
+- **Rollback**: `PLATFORM_SEED_ENABLED=false` or drop the 5 new collections; nothing reads them yet.
+
+
 ### Phase 13: Company Information — Global Setup Section (Apr 9)
 - **Backend**: `GET /api/runtime/company-info` endpoint — returns organization details, admin info, and plan data
 - **Frontend Page**: `/setup/company-info` — 3-card layout (Organization Details, Admin Information, Plan Information)
