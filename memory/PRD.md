@@ -15,6 +15,24 @@
 ### Phase 11: DocFlow-Only Tenant Experience Refinement (Apr 9)
 ### Phase 12: Admin Panel — Create Tenant Flow (Apr 9)
 
+### Phase 82: Platform Migration — Phase 2 Data Backfill (Feb 24) ✅
+- **Script**: `/app/backend/scripts/backfill_phase2.py` — idempotent, reversible, non-destructive. Modes: `--dry-run | --execute | --rollback | --validate-only`, with optional `--tenant-id`, `--users-only`, `--tenants-only` scoping.
+- **Safety**: Writes ONLY to `tenant_app_assignments` and `user_permission_assignments`; every row tagged `source="legacy_migration"` + `created_by="system:phase2_backfill"` for clean rollback. All other collections are read-only. `PLATFORM_BACKFILL_ENABLED=false` env latch for execution.
+- **Mapping rules**: `crm`+`sales_console` collapsed → single `sales_console` row; `chatbot_manager` → `chatbot`. Admin-explicit disable in `tenant_modules` wins over plan. Tenants with missing/invalid `plan` are skipped with WARN (no silent fallback). `_legacy_sources` + `_source_bases` metadata preserved for traceability.
+- **Default-app resolution**: `tenant_settings.default_landing_page` URL → app_code lookup → enabled check → fallback to first enabled business_app by sort_order.
+- **Super admin migration**: every `is_super_admin=true` AND `is_admin_portal_user!=true` user gets one `user_permission_assignments` row pointing to the `cluvik_super_admin` group.
+- **Production execution results**:
+  - 307 tenants scanned → **170 migrated** (1,160 app assignments), **137 skipped** (missing plan — flagged for manual review).
+  - 212 super-admin users → **212 assignments** created.
+  - 4 unknown legacy codes reported (`admin`, `core`, `reports`, `undefined` — 1–2 orphan `tenant_modules` rows each, zero `module_entitlements` hits; safely skipped).
+  - Post-execute validation PASSED with 0 errors.
+  - Idempotency verified: re-run reports `created=0, unchanged=4/1` on the Demo Corp probe.
+- **Regression**: login `default_landing_page` byte-identical pre/post for full-CRM (`/crm-platform`) and DocFlow-only (`/setup`) tenants. `tenant_modules`, `tenants`, `users`, `user_licenses` document counts unchanged.
+- **Rollback proven**: single-tenant rollback deleted exactly 4+1 rows and restored clean state.
+- **Bug fixed during execution**: preflight function originally returned `str | None`, causing the valid `group_id` UUID to be misinterpreted as an error; now returns `{"ok": bool, ...}` dict. Validation scope honors `--tenant-id`.
+- **Artifact logs**: `/app/backend/scripts/backfill_phase2_YYYYMMDD_HHMMSS.log` (per run).
+
+
 ### Phase 81: Platform Architecture Migration — Phase 1 (Feb 24) ✅
 - **Scope**: Introduce canonical platform collections with ZERO behavior change.
 - **New collections (all empty of tenant data; global catalogs only)**:
