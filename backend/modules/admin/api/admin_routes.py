@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Depends, Query, Request, Header, s
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from motor.motor_asyncio import AsyncIOMotorClient
 from typing import Optional, List
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hmac
 import os
 import logging
@@ -108,9 +108,7 @@ async def _log_setup_attempt(
 ) -> None:
     """Append a tamper-evident audit row for every /admin/setup attempt."""
     try:
-        client_host = request.client.host if request.client else None
-        forwarded_for = request.headers.get("x-forwarded-for")
-        ip = (forwarded_for.split(",")[0].strip() if forwarded_for else client_host) or "unknown"
+        ip = _extract_client_ip(request)
         user_agent = request.headers.get("user-agent", "")[:512]
         await db.admin_setup_audit.insert_one({
             "timestamp": datetime.now(timezone.utc),
@@ -122,6 +120,69 @@ async def _log_setup_attempt(
         })
     except Exception as e:  # audit MUST NEVER block the request path
         logger.error(f"[admin/setup] audit log write failed: {e}")
+
+
+def _extract_client_ip(request: Request) -> str:
+    """
+    Extract the best-effort client IP from the request.
+
+    Behind the Emergent K8s ingress / nginx, the real client IP is in
+    `X-Forwarded-For` (comma-separated, client is first). We take the first
+    non-empty token. Fall back to the socket peer address.
+
+    Note: XFF can be spoofed unless the proxy strips/rewrites it. This is
+    acceptable for an audit log (we log what the client claims + socket IP
+    serves as a tamper-resistant backup via request.client.host).
+    """
+    xff = request.headers.get("x-forwarded-for", "")
+    if xff:
+        first = xff.split(",")[0].strip()
+        if first:
+            return first
+    real_ip = request.headers.get("x-real-ip", "").strip()
+    if real_ip:
+        return real_ip
+    return (request.client.host if request.client else "unknown") or "unknown"
+
+
+# Rate-limit tuning (defense-in-depth on top of Gate 1 + Gate 2)
+_SETUP_RATE_WINDOW_SECONDS = 600   # 10 minutes
+_SETUP_RATE_MAX_FAILURES = 10      # per IP per window
+
+
+async def _check_setup_rate_limit(request: Request) -> None:
+    """
+    Defense-in-depth: per-IP cap on denied /admin/setup attempts.
+
+    Even though Gate 1 is O(1) and Gate 2 is constant-time, we still want to
+    (a) preserve audit storage, and (b) deter credential-stuffing / token-
+    bruteforce when the system has not yet been bootstrapped.
+
+    Triggers a 429 when the same IP has more than _SETUP_RATE_MAX_FAILURES
+    denied attempts in the last _SETUP_RATE_WINDOW_SECONDS. Successful
+    attempts do NOT count toward the cap (so the legitimate bootstrap
+    always succeeds even if earlier mistakes were made).
+    """
+    try:
+        ip = _extract_client_ip(request)
+        if not ip or ip == "unknown":
+            return
+        since = datetime.now(timezone.utc) - timedelta(
+            seconds=_SETUP_RATE_WINDOW_SECONDS
+        )
+        failed = await db.admin_setup_audit.count_documents(
+            {"ip": ip[:64], "success": False, "timestamp": {"$gte": since}}
+        )
+        if failed >= _SETUP_RATE_MAX_FAILURES:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many setup attempts. Try again later.",
+            )
+    except HTTPException:
+        raise
+    except Exception as e:
+        # Rate limiter MUST NOT break the request path on infra errors.
+        logger.warning(f"[admin/setup] rate-limit check failed: {e}")
 
 
 @router.post("/setup", response_model=AdminSetupResponse)
@@ -143,6 +204,9 @@ async def setup_admin_user(
 
     Every attempt (success or failure) is recorded in `admin_setup_audit`.
     """
+    # Gate 0: per-IP rate limit (defense-in-depth)
+    await _check_setup_rate_limit(request)
+
     email = payload.email.lower()
 
     # Gate 1: self-lock after bootstrap

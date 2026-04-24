@@ -125,6 +125,15 @@ const AppAccessGate = ({ appCode, legacyModuleCode, children }) => {
   // Fallback path: shell unavailable (error or not yet loaded and no cache hit).
   // Delegate to the legacy ModuleGate so Phase 4 is non-breaking.
   if (!canonical || error) {
+    if (process.env.NODE_ENV !== 'production') {
+      // One-line dev diagnostic so we can tell at a glance when a route fell
+      // through to legacy. Silenced in production to avoid noisy consoles.
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[AppAccessGate] falling back to ModuleGate for appCode="${appCode}"`,
+        { reason: error || 'shell_not_loaded' }
+      );
+    }
     return <ModuleGate moduleCode={legacyModuleCode || appCode}>{children}</ModuleGate>;
   }
 
