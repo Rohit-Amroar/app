@@ -1243,19 +1243,24 @@ import { FieldSecurityProvider } from './contexts/FieldSecurityContext';
 import { ModuleProvider } from './context/ModuleContext';
 import ModuleContext from './context/ModuleContext';
 
+// Phase 4 Platform Shell
+import AuthenticatedShell from './platform/components/AuthenticatedShell';
+
 function App() {
   return (
     <div className="App">
       <ReduxProvider store={store}>
         <AuthProvider>
           <ModuleProvider>
-            <FieldSecurityProvider>
-              <CreateRecordProvider>
-                <BrowserRouter>
-                  <AppRoutes />
-                </BrowserRouter>
-              </CreateRecordProvider>
-            </FieldSecurityProvider>
+            <AuthenticatedShell>
+              <FieldSecurityProvider>
+                <CreateRecordProvider>
+                  <BrowserRouter>
+                    <AppRoutes />
+                  </BrowserRouter>
+                </CreateRecordProvider>
+              </FieldSecurityProvider>
+            </AuthenticatedShell>
           </ModuleProvider>
           <Toaster />
           <SonnerToaster richColors position="top-right" />

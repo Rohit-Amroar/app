@@ -22,6 +22,7 @@ from .admin_models import (
     # Admin Setup
     AdminUserResponse,
     AdminSetupResponse,
+    AdminSetupRequest,
     # User Management
     UserStatus,
     TenantUserRole,
@@ -84,6 +85,7 @@ __all__ = [
     # Admin Setup
     'AdminUserResponse',
     'AdminSetupResponse',
+    'AdminSetupRequest',
     # User Management
     'UserStatus',
     'TenantUserRole',

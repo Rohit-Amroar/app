@@ -3,10 +3,12 @@ Admin Portal API Routes
 All routes prefixed with /api/admin
 Completely isolated from CRM routes
 """
-from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import APIRouter, HTTPException, Depends, Query, Request, Header, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from motor.motor_asyncio import AsyncIOMotorClient
 from typing import Optional, List
+from datetime import datetime, timezone
+import hmac
 import os
 import logging
 
@@ -17,6 +19,7 @@ from ..models import (
     TenantUpdate,
     TenantResponse,
     AdminSetupResponse,
+    AdminSetupRequest,
     TenantStatus,
     SubscriptionPlan,
     # Phase 3 models
@@ -96,19 +99,111 @@ async def admin_login(
     return result
 
 
+async def _log_setup_attempt(
+    *,
+    request: Request,
+    email: Optional[str],
+    success: bool,
+    reason: str,
+) -> None:
+    """Append a tamper-evident audit row for every /admin/setup attempt."""
+    try:
+        client_host = request.client.host if request.client else None
+        forwarded_for = request.headers.get("x-forwarded-for")
+        ip = (forwarded_for.split(",")[0].strip() if forwarded_for else client_host) or "unknown"
+        user_agent = request.headers.get("user-agent", "")[:512]
+        await db.admin_setup_audit.insert_one({
+            "timestamp": datetime.now(timezone.utc),
+            "email_attempted": (email or "").lower()[:255],
+            "success": bool(success),
+            "reason": reason[:255],
+            "ip": ip[:64],
+            "user_agent": user_agent,
+        })
+    except Exception as e:  # audit MUST NEVER block the request path
+        logger.error(f"[admin/setup] audit log write failed: {e}")
+
+
 @router.post("/setup", response_model=AdminSetupResponse)
 async def setup_admin_user(
-    email: str = Query(..., description="Admin email"),
-    password: str = Query(..., description="Admin password"),
-    first_name: str = Query("Platform", description="First name"),
-    last_name: str = Query("Admin", description="Last name"),
+    request: Request,
+    payload: AdminSetupRequest,
+    x_setup_token: Optional[str] = Header(default=None, alias="X-Setup-Token"),
     admin_service: AdminService = Depends(get_admin_service)
 ):
     """
-    Setup initial Admin Portal user.
-    Only works if no admin user exists.
+    Bootstrap the first platform admin.
+
+    Security gates (all must pass):
+      1. If ANY platform admin already exists → always 403 (no email disclosure).
+      2. If env var ADMIN_SETUP_TOKEN is set → request MUST include a matching
+         X-Setup-Token header (constant-time compare).
+      3. If env var ADMIN_SETUP_TOKEN is NOT set AND no admin exists → bootstrap
+         is allowed once, then the endpoint self-locks via gate #1.
+
+    Every attempt (success or failure) is recorded in `admin_setup_audit`.
     """
-    result = await admin_service.setup_admin_user(email, password, first_name, last_name)
+    email = payload.email.lower()
+
+    # Gate 1: self-lock after bootstrap
+    existing_admin = await db.users.find_one(
+        {
+            "$or": [
+                {"role": "SUPER_ADMIN"},
+                {"role": "platform_admin"},
+                {"is_admin_portal_user": True},
+            ]
+        },
+        {"_id": 0, "id": 1},
+    )
+    if existing_admin:
+        await _log_setup_attempt(
+            request=request,
+            email=email,
+            success=False,
+            reason="denied:admin_already_exists",
+        )
+        # Uniform 403 — do NOT leak existing admin's email or the fact that
+        # this is a re-attempt. This closes the enumeration vector.
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Setup is locked. Contact your platform administrator.",
+        )
+
+    # Gate 2: if a setup token is configured, it must match
+    expected_token = os.environ.get("ADMIN_SETUP_TOKEN", "").strip()
+    if expected_token:
+        provided = (x_setup_token or "").strip()
+        if not provided or not hmac.compare_digest(provided, expected_token):
+            await _log_setup_attempt(
+                request=request,
+                email=email,
+                success=False,
+                reason="denied:invalid_setup_token",
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Invalid or missing X-Setup-Token header.",
+            )
+
+    # Allowed: perform bootstrap
+    try:
+        result = await admin_service.setup_admin_user(
+            email, payload.password, payload.first_name, payload.last_name
+        )
+    except Exception as e:
+        logger.exception("[admin/setup] bootstrap failed")
+        await _log_setup_attempt(
+            request=request, email=email, success=False, reason=f"error:{type(e).__name__}"
+        )
+        raise HTTPException(status_code=500, detail="Setup failed. See server logs.")
+
+    await _log_setup_attempt(
+        request=request,
+        email=email,
+        success=bool(result.get("admin_user_created", False)),
+        reason="ok:bootstrap" if result.get("admin_user_created") else "ok:noop",
+    )
     return result
 
 

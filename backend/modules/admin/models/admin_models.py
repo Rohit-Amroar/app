@@ -276,6 +276,14 @@ class AdminSetupResponse(BaseModel):
     admin_email: str
 
 
+class AdminSetupRequest(BaseModel):
+    """Initial admin setup request (body-based; NEVER use query params for passwords)."""
+    email: EmailStr
+    password: str = Field(..., min_length=8, max_length=128)
+    first_name: str = Field("Platform", min_length=1, max_length=50)
+    last_name: str = Field("Admin", min_length=1, max_length=50)
+
+
 # =============================================================================
 # SUBSCRIPTION PLAN MODELS - Enhanced
 # =============================================================================

@@ -11,6 +11,10 @@ import { AdminRoutes } from '../modules/admin';
 // Module access gate
 import ModuleGate from '../components/ModuleGate';
 
+// Phase 4 — canonical AppAccessGate (falls back to ModuleGate when shell unavailable)
+import AppAccessGate from '../platform/components/AppAccessGate';
+import AccessPendingPage from '../platform/pages/AccessPendingPage';
+
 // Module context for dynamic catch-all redirect
 import ModuleContext from '../context/ModuleContext';
 
@@ -508,6 +512,48 @@ const AppRoutes = () => {
       <Route path="/docflow/view/:token" element={<PublicDocumentView />} />
       <Route path="/docflow/package/:packageId/view/:token" element={<PackagePublicView />} />
       <Route path="/docflow/package/:packageId/public/:token" element={<PackagePublicLinkView />} />
+
+      {/* Phase 4 — Top-level app routes (canonical gating via AppAccessGate) */}
+      <Route path="/access-pending" element={
+        <ProtectedRoute>
+          <AccessPendingPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/docflow" element={
+        <ProtectedRoute>
+          <AppAccessGate appCode="docflow">
+            <DocFlowDashboard />
+          </AppAccessGate>
+        </ProtectedRoute>
+      } />
+      <Route path="/chatbot" element={
+        <ProtectedRoute>
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
+            <ChatbotDashboard />
+          </AppAccessGate>
+        </ProtectedRoute>
+      } />
+      <Route path="/chatbot/create" element={
+        <ProtectedRoute>
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
+            <BotWizard />
+          </AppAccessGate>
+        </ProtectedRoute>
+      } />
+      <Route path="/chatbot/edit/:botId" element={
+        <ProtectedRoute>
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
+            <BotWizard />
+          </AppAccessGate>
+        </ProtectedRoute>
+      } />
+      <Route path="/chatbot/analytics/:botId" element={
+        <ProtectedRoute>
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
+            <AnalyticsDashboard />
+          </AppAccessGate>
+        </ProtectedRoute>
+      } />
 
       {/* DocFlow Package Routes */}
       <Route path="/setup/docflow/packages/create" element={
