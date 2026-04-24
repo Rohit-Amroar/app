@@ -286,13 +286,25 @@ async def login_user(login_data: UserLogin):
         "user_id": user.id,
         "tenant_id": tenant.id
     })
-    
+
+    # Phase 3: additionally compute canonical default_app_code (optional field)
+    default_app_code = None
+    try:
+        from shared.services.runtime_access_service import get_runtime_access_service
+        ras = get_runtime_access_service(db)
+        da = await ras.get_default_app(user_doc)
+        if da:
+            default_app_code = da.app_code
+    except Exception:
+        pass
+
     return Token(
         access_token=access_token,
         token_type="bearer",
         user=user,
         tenant=tenant,
-        default_landing_page=default_landing_page
+        default_landing_page=default_landing_page,
+        default_app_code=default_app_code,
     )
 
 

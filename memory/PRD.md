@@ -15,6 +15,34 @@
 ### Phase 11: DocFlow-Only Tenant Experience Refinement (Apr 9)
 ### Phase 12: Admin Panel — Create Tenant Flow (Apr 9)
 
+### Phase 83: Platform Migration — Phase 3 Dual Read/Write + Runtime Services (Feb 24) ✅
+- **New services** (all additive):
+  - `shared/services/platform_sync.py` — dual-write helper (tenant_app_assignments + super-admin assignment). Non-transactional; logs errors on canonical-write failure, drift job heals.
+  - `shared/services/runtime_access_service.py` — canonical-first reader with legacy fallback. Returns `AppAccessEntry` list + `data_source` ("canonical" | "legacy_fallback").
+  - `shared/services/authorization_service.py` — 3-tier evaluator (canonical super-admin group → canonical permission → canonical tenant-app-assignment → legacy `is_super_admin` → legacy admin role names → legacy `feature_access_service` license check). Every decision returns `{allowed, reason, tier}` for observability.
+  - `shared/services/authz_decorators.py` — `@require_app_access(app_code)` decorator.
+- **New endpoint**: `GET /api/runtime/shell` (purely additive) + pilot endpoints `/api/runtime/platform-ping/<app>` and `/api/runtime/platform-ping-docflow` demonstrating the decorator.
+- **Dual-write integration points**:
+  - `admin_service.create_tenant` step 7 — calls `sync_app_assignment_for_module` per module + `sync_super_admin_assignment` for the first admin.
+  - `admin_service.toggle_tenant_module` — dual writes after each legacy write.
+  - `admin_service._sync_modules_with_plan` — plan-change rebuild of canonical app list.
+- **Login response**: added optional `default_app_code` field alongside existing `default_landing_page`; old field value byte-identical.
+- **Feature flags**:
+  - `PLATFORM_ACCESS_ENFORCEMENT_ENABLED` (default false) — controls strict denies in the evaluator (Phase 3 ships with it OFF).
+  - `PLATFORM_DUAL_WRITE_ENABLED` (default true) — kill switch for canonical writes.
+  - `PLATFORM_DRIFT_RECONCILE_ENABLED` (default true) — scheduled drift-logging task.
+- **Drift reconcile job**: runs every 24h (`modules/platform/scheduled/drift_reconcile_job.py`); LOG-ONLY, writes to `platform_drift_log`. No auto-heal in Phase 3.
+- **Phase 2 backfill logic fix**: when `tenant.module_entitlements` is non-empty, legacy codes NOT in that whitelist are now treated as `enabled=False` even if the plan includes them. Re-executed backfill on all 170 tenants; post-execute validation PASSED.
+- **End-to-end verified**:
+  - Full-CRM login: `default_landing_page=/crm-platform`, `default_app_code=sales_console`.
+  - DocFlow-only login: `default_landing_page=/setup`, `default_app_code=docflow` ← enables clean Phase 4 routing to `/docflow`.
+  - Shell endpoint returns correct canonical data, legacy.* echo, and `meta.data_source`.
+  - Pilot `@require_app_access("docflow")` route returns 200 for Demo Corp admin.
+  - Dual-write via toggle: `tenant_modules.is_enabled` + `tenant_app_assignments.enabled` flip together in one request. `source="dual_write"` marker confirmed.
+  - `/api/runtime/modules/states` shape + counts unchanged for all tested tenants.
+- **Rollback kill switches**: 3 independent (env flag / git revert / per-tenant flag).
+
+
 ### Phase 82: Platform Migration — Phase 2 Data Backfill (Feb 24) ✅
 - **Script**: `/app/backend/scripts/backfill_phase2.py` — idempotent, reversible, non-destructive. Modes: `--dry-run | --execute | --rollback | --validate-only`, with optional `--tenant-id`, `--users-only`, `--tenants-only` scoping.
 - **Safety**: Writes ONLY to `tenant_app_assignments` and `user_permission_assignments`; every row tagged `source="legacy_migration"` + `created_by="system:phase2_backfill"` for clean rollback. All other collections are read-only. `PLATFORM_BACKFILL_ENABLED=false` env latch for execution.

@@ -239,6 +239,13 @@ async def process_tenant(
             continue
 
         tm = tm_rows.get(legacy)
+        # Rule: if module_entitlements is non-empty AND this code is NOT in it,
+        # treat as admin-disabled (matches legacy runtime logic + login).
+        entitlements_whitelist_active = bool(legacy_entitlements)
+        excluded_by_entitlements = (
+            entitlements_whitelist_active and legacy not in legacy_entitlements
+        )
+
         if tm is not None:
             enabled = bool(tm.get("is_enabled", True))
             start_at = tm.get("start_at")
@@ -249,9 +256,14 @@ async def process_tenant(
             start_at = end_at = None
             source_basis = "module_entitlements"
         else:
-            enabled = True
+            # Plan-derived only — honor entitlements whitelist
+            enabled = not excluded_by_entitlements
             start_at = end_at = None
-            source_basis = "plan_derived"
+            source_basis = (
+                "plan_derived_excluded_by_entitlements"
+                if excluded_by_entitlements
+                else "plan_derived"
+            )
 
         if app_code not in apps_for_tenant:
             apps_for_tenant[app_code] = {

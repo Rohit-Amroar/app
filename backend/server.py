@@ -1051,6 +1051,34 @@ async def startup_event():
     else:
         logger.info("Platform seed disabled via PLATFORM_SEED_ENABLED=false")
 
+    # ========================================================================
+    # Phase 3: Runtime access service, authorization service, shell endpoint.
+    # Feature flag PLATFORM_ACCESS_ENFORCEMENT_ENABLED (default false) controls
+    # strict denies. Phase 3 ships with the flag OFF → no behavior change.
+    # Dual-write via platform_sync is always on (toggled via PLATFORM_DUAL_WRITE_ENABLED).
+    # ========================================================================
+    try:
+        from modules.platform.api.runtime_shell_routes import router as shell_router
+        app.include_router(shell_router, prefix="/api/runtime", tags=["Runtime Shell (Phase 3)"])
+        enforcement = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true"
+        dual_write = os.environ.get("PLATFORM_DUAL_WRITE_ENABLED", "true").lower() == "true"
+        logger.info(
+            f"✅ Phase 3 runtime shell mounted (enforcement={'ON' if enforcement else 'OFF'}, "
+            f"dual_write={'ON' if dual_write else 'OFF'})"
+        )
+    except Exception as e:
+        logger.warning(f"Phase 3 shell routes skipped: {str(e)}")
+
+    # Drift reconciliation job (log-only in Phase 3)
+    try:
+        import asyncio
+        from modules.platform.scheduled.drift_reconcile_job import run_drift_reconcile_periodically
+        if os.environ.get("PLATFORM_DRIFT_RECONCILE_ENABLED", "true").lower() == "true":
+            asyncio.create_task(run_drift_reconcile_periodically(db))
+            logger.info("✅ Platform drift reconcile scheduler started")
+    except Exception as e:
+        logger.warning(f"Drift reconcile not started: {str(e)}")
+
     logger.info("✅ Application startup complete")
 
 

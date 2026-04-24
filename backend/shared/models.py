@@ -192,6 +192,7 @@ class Token(BaseModel):
     user: "User"
     tenant: "Tenant"
     default_landing_page: Optional[str] = None
+    default_app_code: Optional[str] = None
 
 
 # ============================================================================

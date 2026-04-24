@@ -1,0 +1,196 @@
+"""
+Authorization Service
+=====================
+
+3-tier fallback evaluator for "can this user access this app/permission?"
+
+Tier 1 (canonical): user_permission_assignments + cluvik_super_admin group
+Tier 2 (canonical tenant enable): tenant_app_assignments.enabled
+Tier 3 (legacy): is_super_admin flag, legacy admin roles, tenant_modules, licenses
+
+Phase 3: all three tiers active → no user loses access. Tier 3 is scheduled
+for removal in Phase 5.
+"""
+import logging
+import os
+from dataclasses import dataclass, field
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+logger = logging.getLogger(__name__)
+
+LEGACY_ADMIN_ROLE_IDS = {"admin", "system_administrator", "system_admin"}
+LEGACY_ADMIN_ROLE_NAME_SUBSTRINGS = ("admin", "administrator")
+
+
+def _enforcement_enabled() -> bool:
+    """
+    Flag determining whether strict denies are returned.
+    Phase 3: default FALSE — service computes answers but route decorators
+    still return 200 for any user who would have had access under the
+    legacy system (Tier 3 fallback path).
+    """
+    return os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true"
+
+
+@dataclass
+class AccessResult:
+    allowed: bool
+    reason: str
+    tier: str = "canonical"
+    details: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {
+            "allowed": self.allowed,
+            "reason": self.reason,
+            "tier": self.tier,
+            "details": self.details,
+        }
+
+
+class AuthorizationService:
+    def __init__(self, db: AsyncIOMotorDatabase):
+        self.db = db
+
+    async def _has_cluvik_super_admin(self, user: dict) -> bool:
+        group = await self.db.permission_groups.find_one(
+            {"system_key": "cluvik_super_admin", "is_system_group": True},
+            {"_id": 0, "id": 1},
+        )
+        if not group:
+            return False
+        exists = await self.db.user_permission_assignments.find_one(
+            {
+                "user_id": user.get("id"),
+                "assignment_type": "permission_group",
+                "assignment_ref_id": group["id"],
+                "status": "active",
+            },
+            {"_id": 0, "id": 1},
+        )
+        return bool(exists)
+
+    async def _has_direct_permission(self, user: dict, permission_code: str) -> bool:
+        exists = await self.db.user_permission_assignments.find_one(
+            {
+                "user_id": user.get("id"),
+                "$or": [
+                    {"permission_code": permission_code, "status": "active"},
+                ],
+            },
+            {"_id": 0, "id": 1},
+        )
+        if exists:
+            return True
+        # Permission may also come from a group membership
+        group_ids = [
+            a["assignment_ref_id"]
+            async for a in self.db.user_permission_assignments.find(
+                {
+                    "user_id": user.get("id"),
+                    "assignment_type": "permission_group",
+                    "status": "active",
+                },
+                {"_id": 0, "assignment_ref_id": 1},
+            )
+        ]
+        if not group_ids:
+            return False
+        group = await self.db.permission_groups.find_one(
+            {"id": {"$in": group_ids}, "permission_codes": permission_code},
+            {"_id": 0, "id": 1},
+        )
+        return bool(group)
+
+    async def is_super_admin(self, user: dict) -> bool:
+        """Either legacy boolean or canonical group membership."""
+        if user.get("is_super_admin"):
+            return True
+        return await self._has_cluvik_super_admin(user)
+
+    async def user_has_app_access(self, user: dict, app_code: str) -> AccessResult:
+        # Tenant status fast path
+        tenant = await self.db.tenants.find_one(
+            {"id": user.get("tenant_id")}, {"_id": 0, "status": 1}
+        )
+        if not tenant:
+            return AccessResult(False, "tenant_not_found", "canonical")
+        status = (tenant.get("status") or "").upper()
+        if status in ("SUSPENDED", "TERMINATED", "DELETED"):
+            return AccessResult(False, "tenant_inactive", "canonical")
+
+        # === TIER 1: canonical ===
+        if await self._has_cluvik_super_admin(user):
+            return AccessResult(True, "canonical_super_admin_group", "canonical")
+
+        if await self._has_direct_permission(user, f"access_{app_code}"):
+            return AccessResult(True, "canonical_permission", "canonical")
+
+        # === TIER 2: canonical tenant-app-assignment ===
+        row = await self.db.tenant_app_assignments.find_one(
+            {"tenant_id": user.get("tenant_id"), "app_code": app_code},
+            {"_id": 0, "enabled": 1, "source": 1},
+        )
+        tenant_enabled_canonically = bool(row and row.get("enabled"))
+        if row and not row.get("enabled"):
+            # Explicit admin-disable in canonical → DENY (only when enforcement ON)
+            if _enforcement_enabled():
+                return AccessResult(False, "canonical_admin_disabled", "canonical")
+
+        # === TIER 3: LEGACY fallback ===
+        if user.get("is_super_admin"):
+            return AccessResult(True, "legacy_super_admin_flag", "legacy_fallback")
+
+        role_id = (user.get("role_id") or "").lower()
+        role_name = (user.get("role_name") or user.get("role") or "").lower()
+        if role_id in LEGACY_ADMIN_ROLE_IDS or any(
+            s in role_name for s in LEGACY_ADMIN_ROLE_NAME_SUBSTRINGS
+        ):
+            return AccessResult(True, "legacy_admin_role", "legacy_fallback")
+
+        if tenant_enabled_canonically:
+            return AccessResult(True, "canonical_tenant_enabled", "canonical")
+
+        # Check legacy tenant_modules + license via existing engine
+        try:
+            from shared.services.feature_access_service import get_feature_access_service
+
+            fas = get_feature_access_service(self.db)
+            # Map app_code back to a legacy module_code via app_registry
+            meta = await self.db.app_registry.find_one(
+                {"app_code": app_code}, {"_id": 0, "legacy_module_codes": 1}
+            )
+            legacy_codes = (meta or {}).get("legacy_module_codes") or [app_code]
+            for legacy_code in legacy_codes:
+                res = await fas.check_feature_access(
+                    tenant_id=user.get("tenant_id"),
+                    user_id=user.get("id"),
+                    module_key=legacy_code,
+                )
+                if getattr(res, "allowed", False):
+                    return AccessResult(
+                        True, "legacy_license_implies_access", "legacy_fallback"
+                    )
+        except Exception as e:
+            logger.debug(f"[authz] legacy fallback error: {e}")
+
+        return AccessResult(False, "no_access", "canonical")
+
+    async def user_has_permission(self, user: dict, permission_code: str) -> AccessResult:
+        if await self._has_cluvik_super_admin(user):
+            return AccessResult(True, "canonical_super_admin_group", "canonical")
+        if await self._has_direct_permission(user, permission_code):
+            return AccessResult(True, "canonical_permission", "canonical")
+        if user.get("is_super_admin"):
+            return AccessResult(True, "legacy_super_admin_flag", "legacy_fallback")
+        return AccessResult(False, "no_permission", "canonical")
+
+
+_authz_singleton: AuthorizationService | None = None
+
+
+def get_authorization_service(db: AsyncIOMotorDatabase) -> AuthorizationService:
+    global _authz_singleton
+    if _authz_singleton is None or _authz_singleton.db is not db:
+        _authz_singleton = AuthorizationService(db)
+    return _authz_singleton

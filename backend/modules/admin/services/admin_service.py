@@ -551,6 +551,30 @@ class AdminService:
                 logger.info(f"Enabled {len(module_entitlements)} modules for tenant {tenant_id}")
             except Exception as e:
                 logger.warning(f"Failed to enable modules for tenant {tenant_id}: {e}")
+
+            # Phase 3 dual-write: populate tenant_app_assignments + super_admin group
+            try:
+                from shared.services.platform_sync import (
+                    sync_app_assignment_for_module,
+                    sync_super_admin_assignment,
+                )
+                for module_code in module_entitlements:
+                    await sync_app_assignment_for_module(
+                        self.db,
+                        tenant_id=tenant_id,
+                        module_code=module_code,
+                        enabled=True,
+                        updated_by="admin:create_tenant",
+                    )
+                if admin_user_id:
+                    await sync_super_admin_assignment(
+                        self.db,
+                        tenant_id=tenant_id,
+                        user_id=admin_user_id,
+                        granted_by="admin:create_tenant",
+                    )
+            except Exception as e:
+                logger.error(f"[dual_write] create_tenant sync failed tenant={tenant_id}: {e}")
             
             # =========================================================================
             # STEP 8: Always send verification email to tenant admin
@@ -1695,7 +1719,20 @@ class AdminService:
             await tms.enable_module(tenant_id, module_api_name, enabled_source="MANUAL_OVERRIDE")
         else:
             await tms.disable_module(tenant_id, module_api_name)
-        
+
+        # Phase 3 dual-write: canonical tenant_app_assignments
+        try:
+            from shared.services.platform_sync import sync_app_assignment_for_module
+            await sync_app_assignment_for_module(
+                self.db,
+                tenant_id=tenant_id,
+                module_code=module_api_name,
+                enabled=enabled,
+                updated_by="admin:toggle_tenant_module",
+            )
+        except Exception as e:
+            logger.error(f"[dual_write] toggle sync failed tenant={tenant_id} module={module_api_name}: {e}")
+
         return await self.update_tenant_modules(tenant_id, list(current_modules))
     
     async def sync_tenant_plan_data(self, tenant_id: str, actor_id: str = None, actor_email: str = None) -> Dict[str, Any]:
@@ -1786,6 +1823,35 @@ class AdminService:
                 },
                 upsert=True
             )
+
+        # Phase 3 dual-write: rebuild tenant_app_assignments after plan change
+        try:
+            from shared.services.platform_sync import sync_app_assignment_for_module
+            # First, disable all apps not in new plan
+            legacy_map: dict = {}
+            async for d in self.db.app_registry.find({}, {"_id": 0, "app_code": 1, "legacy_module_codes": 1}):
+                for legacy in d.get("legacy_module_codes", []) or []:
+                    legacy_map[legacy] = d["app_code"]
+            new_app_codes = {legacy_map[m] for m in module_entitlements if m in legacy_map}
+            async for row in self.db.tenant_app_assignments.find(
+                {"tenant_id": tenant_id}, {"_id": 0, "app_code": 1}
+            ):
+                if row["app_code"] not in new_app_codes:
+                    await self.db.tenant_app_assignments.update_one(
+                        {"tenant_id": tenant_id, "app_code": row["app_code"]},
+                        {"$set": {"enabled": False, "updated_at": now, "updated_by": "admin:plan_sync"}},
+                    )
+            # Upsert enabled for modules in new plan
+            for module_code in module_entitlements:
+                await sync_app_assignment_for_module(
+                    self.db,
+                    tenant_id=tenant_id,
+                    module_code=module_code,
+                    enabled=True,
+                    updated_by="admin:plan_sync",
+                )
+        except Exception as e:
+            logger.error(f"[dual_write] plan sync failed tenant={tenant_id}: {e}")
         
         # =========================================================================
         # STEP 4: Log audit event
