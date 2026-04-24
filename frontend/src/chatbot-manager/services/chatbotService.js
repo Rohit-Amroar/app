@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API ="https://docflow-crm-fix.preview.emergentagent.com";
+const API ="https://docflow-access-1.preview.emergentagent.com";
 
 export const chatbotService = {
   // Chatbots
