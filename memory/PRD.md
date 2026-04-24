@@ -15,6 +15,58 @@
 ### Phase 11: DocFlow-Only Tenant Experience Refinement (Apr 9)
 ### Phase 12: Admin Panel — Create Tenant Flow (Apr 9)
 
+### Phase 85: P0 Security Hardening — `/api/admin/setup` (Feb 25) ✅
+**Problem**: `/api/admin/setup` was publicly accessible, accepted password in the URL (query param), and leaked the existing admin's email in its "already exists" response — a classic email-enumeration + credential-in-URL vector.
+
+**Backend fix** (`/app/backend/modules/admin/api/admin_routes.py` + `admin_models.py`):
+- **Gate 1 — Self-lock**: If ANY row matches `{role:SUPER_ADMIN | platform_admin} OR {is_admin_portal_user:true}`, returns a uniform `403 "Setup is locked. Contact your platform administrator."` — NO email disclosure.
+- **Gate 2 — Setup token**: When env `ADMIN_SETUP_TOKEN` is set AND no admin exists, request MUST include an `X-Setup-Token` header that matches (constant-time `hmac.compare_digest`).
+- **New body-only contract**: `AdminSetupRequest` Pydantic model (EmailStr + `min_length=8` password + first/last name). Old `?email=…&password=…` query style rejected with 422. Passwords never traverse URLs again.
+- **Audit collection**: Every attempt (allowed or denied) inserts into `admin_setup_audit` with `{timestamp, email_attempted, success, reason, ip, user_agent}`. Audit failures are caught and never block the request.
+- **TTL index**: `admin_setup_audit_ttl` auto-deletes audit rows after 180 days; ascending `timestamp_-1` index for reporting queries. Isolated `try/except` in `server.py` so pre-existing DocFlow index warnings don't skip TTL creation.
+
+**Tests** (100% pass — `iteration_24.json`):
+- 403 + uniform message when admin exists (no email leak)
+- 422 when old query-param style used
+- Audit rows written with all 6 fields + 180d TTL verified
+- Regression: `/api/admin/login` still 200 for superadmin
+
+**Files changed**:
+- `/app/backend/modules/admin/api/admin_routes.py` — new `/setup` handler + `_log_setup_attempt` helper
+- `/app/backend/modules/admin/models/admin_models.py` — `AdminSetupRequest` model
+- `/app/backend/modules/admin/models/__init__.py` — export the new model
+- `/app/backend/server.py` — isolated try/except for `admin_setup_audit` indexes + 180d TTL
+- `/app/backend/tests/test_phase4_security.py` — 8 pytest cases (written by testing agent)
+
+
+### Phase 86: Platform Migration — Phase 4 Frontend Gradual Switch (Feb 25) ✅
+**Scope**: Introduce canonical shell/launcher/gate components alongside legacy `ModuleContext`/`ModuleGate`. Zero breakage — legacy routing remains authoritative; new routes are additive.
+
+**New frontend files** (all under `/app/frontend/src/platform/`):
+- `contexts/ShellContext.jsx` — fetches `/api/runtime/shell` (canonical source), caches in localStorage with 5min TTL, exposes `useShell() → { shell, getAppState, launcherItems, defaultLandingApp, accessPending, refresh }`. Auto-refreshes on auth token change.
+- `components/AuthenticatedShell.jsx` — thin wrapper that installs `ShellProvider` around the authenticated tree.
+- `components/AppAccessGate.jsx` — drop-in replacement for `<ModuleGate moduleCode="…">`. Uses canonical app state from the shell; **silently falls back to legacy `ModuleGate`** when the shell is unavailable (offline, 500, not-yet-rolled-out tenant). Same visual states (ACTIVE / ADMIN_DISABLED / LICENSE_REQUIRED / PLAN_LOCKED).
+- `components/AppLauncher.jsx` — grid of enabled apps from `launcherItems`; gradient icon tiles; "Default" badge on the default app.
+- `pages/AccessPendingPage.jsx` — full-page empty state for users with zero enabled apps (Check-again + Sign-out actions).
+
+**Top-level routes added** (`/app/frontend/src/routes/AppRoutes.jsx`):
+- `GET /docflow` → `AppAccessGate(appCode="docflow")` → DocFlowDashboard (was only at `/setup/docflow`)
+- `GET /chatbot` / `/chatbot/create` / `/chatbot/edit/:botId` / `/chatbot/analytics/:botId` → `AppAccessGate(appCode="chatbot", legacyModuleCode="chatbot_manager")` → ChatbotDashboard/BotWizard/AnalyticsDashboard
+- `GET /access-pending` → `AccessPendingPage`
+
+**Wiring** (`/app/frontend/src/App.js`): `AuthenticatedShell` added between `ModuleProvider` and `FieldSecurityProvider`, so `useShell()` is available everywhere without removing legacy `ModuleContext`.
+
+**Verified** (`iteration_24.json`, 6/6 Phase 4 scenarios):
+- DocFlow tenant at top-level `/docflow` renders the dashboard with `data_source: canonical`.
+- `/access-pending` renders with `data-testid=access-pending-title`.
+- `/chatbot` for DocFlow-only tenant shows "Upgrade Required" via AppAccessGate.
+- `/chatbot` for CRM tenant renders ChatbotDashboard (access granted via shell).
+- Legacy `/setup/docflow` and `/setup/chatbot-manager` still work unchanged.
+- `/crm-platform` regression OK.
+
+**Feature flag note**: Backend `PLATFORM_ACCESS_ENFORCEMENT_ENABLED` is still `false`. Phase 4 is purely a *frontend* migration — it reads canonical data but does not strictly enforce it. Phase 5 will flip the flag and apply `@require_app_access` decorators to the ~113 un-gated modules.
+
+
 ### Phase 84: Platform Drift Admin Dashboard (Feb 24) ✅
 - **Backend** (`/app/backend/modules/platform/api/drift_routes.py`, protected by `require_admin_auth`):
   - `GET /api/admin/platform-drift/summary` — total drift rows, tenants affected, top drifting apps, latest run timestamp.

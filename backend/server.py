@@ -995,6 +995,19 @@ async def startup_event():
     except Exception as e:
         logger.warning(f"DocFlow index creation warning: {str(e)}")
 
+    # Admin Setup Audit (P0 hardening) - 180 day TTL + timestamp index for reporting.
+    # Prevents unbounded growth from brute-force attempts on /api/admin/setup.
+    # Isolated try/except so prior index conflicts don't skip this.
+    try:
+        await db.admin_setup_audit.create_index([("timestamp", -1)])
+        await db.admin_setup_audit.create_index(
+            "timestamp", expireAfterSeconds=60 * 60 * 24 * 180,
+            name="admin_setup_audit_ttl"
+        )
+        logger.info("✅ admin_setup_audit indexes (incl. 180d TTL) created/verified")
+    except Exception as e:
+        logger.warning(f"admin_setup_audit index creation warning: {str(e)}")
+
     # Auto-migrate legacy templates with version fields (idempotent)
     try:
         from modules.docflow.services.template_service import TemplateService
