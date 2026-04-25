@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 
 from modules.crm_platform.services.activity_service import ActivityService
 from modules.crm_platform.models.activity_models import ActivityType, ActivityStatus
+from shared.services.tenant_scope import get_authoritative_tenant_id
 
 # Database setup
 mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
@@ -52,7 +53,7 @@ async def create_activity(request: CreateActivityRequest):
 async def get_activities(
     object_type: str = Query(...),
     record_id: str = Query(...),
-    tenant_id: str = Query(...),
+    tenant_id: str = Depends(get_authoritative_tenant_id),
     activity_types: Optional[str] = Query(None),
     limit: int = Query(50, le=100),
     skip: int = Query(0, ge=0)
@@ -74,7 +75,7 @@ async def get_activities(
 async def get_activity_summary(
     object_type: str = Query(...),
     record_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Get activity summary for a record"""
     service = ActivityService(db)
@@ -85,7 +86,7 @@ async def get_activity_summary(
 async def update_activity(
     activity_id: str,
     request: UpdateActivityRequest,
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Update an activity"""
     service = ActivityService(db)
@@ -100,7 +101,7 @@ async def update_activity(
 @router.delete("/{activity_id}")
 async def delete_activity(
     activity_id: str,
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Delete an activity"""
     service = ActivityService(db)

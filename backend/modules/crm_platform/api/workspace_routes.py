@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, HTTPException
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 
 from modules.crm_platform.services.workspace_service import WorkspaceService
+from shared.services.tenant_scope import get_authoritative_tenant_id
 
 # Database setup
 mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
@@ -30,7 +31,7 @@ class TabDataRequest(BaseModel):
 @router.get("")
 async def get_workspace(
     user_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Get user's workspace state"""
     service = WorkspaceService(db)
@@ -45,7 +46,7 @@ async def get_workspace(
 async def open_primary_tab(
     tab_data: TabDataRequest,
     user_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Open a primary tab"""
     service = WorkspaceService(db)
@@ -57,7 +58,7 @@ async def open_subtab(
     tab_data: TabDataRequest,
     primary_tab_id: str = Query(...),
     user_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Open a subtab"""
     service = WorkspaceService(db)
@@ -72,7 +73,7 @@ async def open_subtab(
 async def close_primary_tab(
     tab_id: str,
     user_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Close a primary tab"""
     service = WorkspaceService(db)
@@ -84,7 +85,7 @@ async def close_subtab(
     subtab_id: str,
     primary_tab_id: str = Query(...),
     user_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Close a subtab"""
     service = WorkspaceService(db)
@@ -95,7 +96,7 @@ async def close_subtab(
 async def reorder_tabs(
     new_order: List[str],
     user_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Reorder primary tabs"""
     service = WorkspaceService(db)
@@ -106,7 +107,7 @@ async def reorder_tabs(
 async def set_active_tab(
     tab_id: str = Query(...),
     user_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Set active primary tab"""
     service = WorkspaceService(db)

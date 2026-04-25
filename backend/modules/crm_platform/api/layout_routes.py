@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 
 from modules.crm_platform.services.layout_service import LayoutService
+from shared.services.tenant_scope import get_authoritative_tenant_id
 
 # Database setup
 mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
@@ -40,7 +41,7 @@ async def create_layout(request: CreateLayoutRequest):
 @router.get("")
 async def get_layouts(
     object_type_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Get all layouts for an object type"""
     service = LayoutService(db)
@@ -50,7 +51,7 @@ async def get_layouts(
 @router.get("/default")
 async def get_default_layout(
     object_type_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Get default layout for an object type"""
     service = LayoutService(db)
@@ -64,7 +65,7 @@ async def get_default_layout(
 @router.get("/{layout_id}")
 async def get_layout(
     layout_id: str,
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Get a specific layout"""
     service = LayoutService(db)
@@ -79,7 +80,7 @@ async def get_layout(
 async def update_layout(
     layout_id: str,
     request: UpdateLayoutRequest,
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Update a layout"""
     service = LayoutService(db)
@@ -95,7 +96,7 @@ async def update_layout(
 async def set_default_layout(
     layout_id: str,
     object_type_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Set a layout as default"""
     service = LayoutService(db)
@@ -109,7 +110,7 @@ async def set_default_layout(
 @router.delete("/{layout_id}")
 async def delete_layout(
     layout_id: str,
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Delete a layout"""
     service = LayoutService(db)

@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 
 from modules.crm_platform.services.config_service import ConfigService
+from shared.services.tenant_scope import get_authoritative_tenant_id
 
 # Database setup
 mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
@@ -49,7 +50,7 @@ async def create_or_update_config(
 @router.get("")
 async def get_config(
     object_type_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Get object configuration"""
     service = ConfigService(db)
@@ -77,7 +78,7 @@ async def get_config(
 async def add_field(
     request: AddFieldRequest,
     object_type_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Add a field configuration"""
     service = ConfigService(db)
@@ -94,7 +95,7 @@ async def add_field(
 async def add_validation_rule(
     request: AddValidationRuleRequest,
     object_type_id: str = Query(...),
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Add a validation rule"""
     service = ConfigService(db)

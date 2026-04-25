@@ -1,0 +1,42 @@
+{
+  "summary": "Round 1 / Batch 2 Tenant-Isolation Audit fixes verified end-to-end. All 23 migrated endpoints across 5 files (activity_routes, config_routes, file_routes, layout_routes, workspace_routes) correctly use Depends(get_authoritative_tenant_id). Same-tenant flows (no query + matching query) succeed for both reads AND writes (POST/PATCH/DELETE — including multipart upload). Cross-tenant attacks return 401/403 for CRM users, foreign-tenant DocFlow employees, and super-admins (Decision 4 honored). Audit script reports exactly 6 expected findings (admin_routes 2, template_public_routes 1, tenant_scope self-refs 3) — no migrated batch-2 file is flagged. Combined regression suite (unit + batch1 + batch2) = 195/195 pass.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_tenant_isolation_batch2.py",
+    "/app/backend/tests/test_tenant_isolation_batch1.py",
+    "/app/backend/tests/test_tenant_scope.py",
+    "/app/test_reports/pytest/tenant_batch2_results.xml",
+    "/app/test_reports/tenant_id_audit.json"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "All 5 batch-2 files correctly switched their Query(...) tenant_id param to Depends(get_authoritative_tenant_id) for the migrated handlers (4+3+3+6+7 = 23 endpoints). Param order respects FastAPI rules (Depends after positional/path params, before *args).",
+    "Decision 4 (no super-admin escape) holds across writes too — POST/PATCH/DELETE all return 401/403 when super-admin passes a foreign tenant_id. tenant_scope.py was unchanged; same strict semantics apply uniformly.",
+    "Phase 5 router-level gate (require_app_access_dep('sales_console')) still functions: docflow employee gets blocked at the gate (no sales_console entitlement) — that's still a valid 401/403 block per main agent's note.",
+    "DEFERRED (already documented in the request, NOT a regression): create_activity (POST ''), create_or_update_config (POST ''), create_layout (POST '') still trust Pydantic body-model `tenant_id`. These are out-of-scope for this batch and remain on the backlog. The audit script does NOT currently flag Pydantic body-model fields (its regex targets Query/Body/Form), so they will not appear as audit findings — main agent should track these separately for the follow-up batch.",
+    "Audit script result is now exactly 6 findings (down from 29 after Batch 1, originally 37). Breakdown: admin_routes.py (2 — relaxed admin helper candidates / out of scope), template_public_routes.py (1 — public unauth API), tenant_scope.py self-refs (3 — docstring example + helper's own Optional[str]=Query signature). No batch-2 files are flagged.",
+    "Same low-priority observation from iteration_25 still applies: tenant_scope.py self-flags 3 hits — consider tightening the audit regex to ignore lines on the same logical signature as `Depends(get_authoritative_tenant_id` or excluding shared/services/tenant_scope.py from the scan to keep counts clean for future batches.",
+    "Note (no action): super-admin login still uses /api/admin/login. Existing fixture `_login(..., admin=True)` handles this — preserved for batch2 fixture."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_tenant_isolation_batch2.py (new — 138 parametrized integration cases covering 23 endpoints x 6 scenarios)"
+  ],
+  "success_rate": {
+    "backend": "100% (138/138 batch2 + 48/48 batch1 + 9/9 unit = 195/195)",
+    "frontend": "n/a (backend-only request)"
+  },
+  "test_credentials": "testuser@emergent.com/Test123! (CRM, tenant 69f7f663...); employee@democorp.com/Employee123! (DocFlow, tenant 29f1108a...); superadmin@example.com/admin123 (admin login at /api/admin/login)",
+  "seed_data_creation": "None. All probes target non-existent IDs so any successful auth+scope traversal results in 4xx from the service layer (acceptable). No real DB writes were performed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Batch 1 + Batch 2 (13 files / 31 query-param endpoints) are fully verified. Regression suite at /app/backend/tests/test_tenant_isolation_batch1.py and /app/backend/tests/test_tenant_isolation_batch2.py — together 186 integration cases. To extend for Batch 3, just add tuples to the ENDPOINTS list in batch2.py (or create batch3.py with the same fixture pattern). The 6 remaining audit findings are intentional/deferred: admin_routes.py L497/L869 (relaxed admin helper candidates), template_public_routes.py L51 (public API), tenant_scope.py L14/L56/L92 (self-references). Pydantic body-model `tenant_id` vulnerabilities (CreateActivityRequest, CreateConfigRequest, CreateLayoutRequest) are explicitly out-of-scope for this batch and not flagged by the current audit regex — track separately. Super-admin login uses /api/admin/login.",
+  "rca of the issue": "N/A — no bugs found. Migration is correct and complete for Batch 2."
+}

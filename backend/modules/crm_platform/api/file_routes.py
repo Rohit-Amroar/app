@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 
 from modules.crm_platform.services.file_service import FileService
+from shared.services.tenant_scope import get_authoritative_tenant_id
 
 # Database setup
 mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
@@ -97,7 +98,7 @@ async def download_file(file_id: str):
 async def upload_file(
     object_type: str = Query(...),
     record_id: str = Query(...),
-    tenant_id: str = Query(...),
+    tenant_id: str = Depends(get_authoritative_tenant_id),
     file: UploadFile = File(...)
 ):
     """Upload a file for a record"""
@@ -134,7 +135,7 @@ async def upload_file(
 async def get_files(
     object_type: str = Query(...),
     record_id: str = Query(...),
-    tenant_id: str = Query(...),
+    tenant_id: str = Depends(get_authoritative_tenant_id),
     limit: int = Query(50, le=100),
     skip: int = Query(0, ge=0)
 ):
@@ -151,7 +152,7 @@ async def get_files(
 @router.delete("/{file_id}")
 async def delete_file(
     file_id: str,
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """Delete a file"""
     service = FileService(db)
