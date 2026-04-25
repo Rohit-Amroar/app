@@ -1,0 +1,40 @@
+{
+  "summary": "Round 1 / Batch 1 Tenant-Isolation Audit fixes verified end-to-end. All 8 migrated GET endpoints (5 in platform_routes.py, 3 in console_routes.py) correctly use Depends(get_authoritative_tenant_id). Same-tenant flows (no query + matching query) still return 200/404. Cross-tenant attacks return 401/403 for regular users, foreign-tenant users, and super-admins (Decision 4 confirmed). Unit tests 9/9 pass. Audit script reports 29 findings (down from 37); platform_routes.py and console_routes.py no longer flagged.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_tenant_isolation_batch1.py",
+    "/app/backend/tests/test_tenant_scope.py",
+    "/app/test_reports/pytest/tenant_batch1_results.xml",
+    "/app/test_reports/tenant_id_audit.json"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "shared/services/tenant_scope.py: get_authoritative_tenant_id correctly never grants super-admin escape (Decision 4 honored). Implementation is small, well-documented, and logs cross-tenant attempts at WARNING.",
+    "Both platform_routes.py and console_routes.py correctly switched their Query(...) tenant_id param to Depends(get_authoritative_tenant_id). All 8 endpoints exercised end-to-end against the live preview URL — same-tenant 200/404, cross-tenant 403 with 'Tenant scope mismatch' detail.",
+    "Phase 5 router-level gate (require_app_access_dep('sales_console')) still functions: docflow employee (no sales_console entitlement) is rejected at the gate, super-admin (tenant=system) without sales_console entitlement also rejected. Either layer rejecting is acceptable per main agent note.",
+    "Audit script results: 29 hits remain in 8 files (admin_routes, activity_routes, config_routes, file_routes, layout_routes, workspace_routes, template_public_routes, plus 3 self-reference rows in tenant_scope.py). Batch 1 files are NOT in the list — clean migration.",
+    "Minor: tenant_scope.py self-flags 3 hits because the docstring contains an example (`tenant_id: str = Query(...)`) and the helper's own Optional[str] = Query(None, ...) param. These are tagged [HAS_SAFE_HELPER_IMPORT] so triage is easy, but consider tightening the regex to ignore lines that include `Depends(get_authoritative_tenant_id` on the same logical signature, or excluding shared/services/tenant_scope.py from the scan to keep the count clean for future batches.",
+    "Note (no action): super-admin login uses /api/admin/login (not /api/auth/login — /api/auth/login fails with 'Tenant not found' because super-admin's tenant_id is 'system'). This is preexisting behavior; documenting so next testing agent doesn't get confused."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_tenant_isolation_batch1.py (new — 48 parametrized integration cases covering all 8 endpoints x 6 scenarios)"
+  ],
+  "success_rate": {
+    "backend": "100% (48/48 integration + 9/9 unit = 57/57)",
+    "frontend": "n/a (backend-only request)"
+  },
+  "test_credentials": "testuser@emergent.com/Test123! (CRM, tenant 69f7f663...); employee@democorp.com/Employee123! (DocFlow, tenant 29f1108a...); superadmin@example.com/admin123 (admin login at /api/admin/login)",
+  "seed_data_creation": "None. No DB writes, only authenticated GETs.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Batch 1 (platform_routes.py + console_routes.py) is fully verified. /app/backend/tests/test_tenant_isolation_batch1.py is the regression suite — it parametrizes 8 endpoints × 6 scenarios (no-query / matching-query / cross-tenant-CRM / cross-tenant-DocFlow / cross-tenant-SuperAdmin / unauthenticated). For Batch 2 / Batch 3, just extend the ENDPOINTS list. PLATFORM_ACCESS_ENFORCEMENT_ENABLED was NOT touched. Audit script remaining 29 findings are in: admin_routes.py (2 — relaxed admin helper candidates), activity_routes.py (4), config_routes.py (3), file_routes.py (3), layout_routes.py (6), workspace_routes.py (7), template_public_routes.py (1), plus 3 self-reference rows in tenant_scope.py. Same-tenant 200/404 and cross-tenant 403 'Tenant scope mismatch' both confirmed via curl on the live preview URL.",
+  "rca of the issue": "N/A — no bugs found. Migration is correct and complete for Batch 1."
+}

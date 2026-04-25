@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, HTTPException
 from motor.motor_asyncio import AsyncIOMotorClient
 from typing import Optional, Dict, Any
 import os
@@ -7,6 +7,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 
 from modules.crm_platform.services.console_adapter_service import ConsoleAdapterService
+from shared.services.tenant_scope import get_authoritative_tenant_id
 
 # Database setup
 mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
@@ -17,7 +18,7 @@ db = mongo_client[db_name]
 router = APIRouter(prefix="/api/console", tags=["Console"])
 
 @router.get("/objects")
-async def get_console_objects(tenant_id: str = Query(...)):
+async def get_console_objects(tenant_id: str = Depends(get_authoritative_tenant_id)):
     """Get all available objects for console"""
     service = ConsoleAdapterService(db)
     objects = await service.get_all_objects(tenant_id)
@@ -26,7 +27,7 @@ async def get_console_objects(tenant_id: str = Query(...)):
 @router.get("/list-view/{object_api_name}")
 async def get_console_list_view(
     object_api_name: str,
-    tenant_id: str = Query(...),
+    tenant_id: str = Depends(get_authoritative_tenant_id),
     limit: int = Query(50, le=100),
     skip: int = Query(0, ge=0),
     search: Optional[str] = Query(None),
@@ -55,7 +56,7 @@ async def get_console_list_view(
 @router.get("/record/{public_id}")
 async def get_console_record(
     public_id: str,
-    tenant_id: str = Query(...)
+    tenant_id: str = Depends(get_authoritative_tenant_id)
 ):
     """
     Universal dynamic record fetcher by public ID.

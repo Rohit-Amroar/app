@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 
 from modules.crm_platform.services.object_registry_service import ObjectRegistryService
 from modules.crm_platform.middleware.object_adapter import ObjectAdapter
+from shared.services.tenant_scope import get_authoritative_tenant_id
 
 # Database setup
 mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
@@ -35,14 +36,14 @@ async def initialize_platform(request: InitializeRequest):
     return {"status": "initialized", "tenant_id": request.tenant_id}
 
 @router.get("/object-types")
-async def list_object_types(tenant_id: str = Query(...)):
+async def list_object_types(tenant_id: str = Depends(get_authoritative_tenant_id)):
     """List all object types"""
     registry = ObjectRegistryService(db)
     object_types = await registry.list_object_types(tenant_id)
     return {"object_types": object_types}
 
 @router.get("/object-types/{object_type_id}")
-async def get_object_type(object_type_id: str, tenant_id: str = Query(...)):
+async def get_object_type(object_type_id: str, tenant_id: str = Depends(get_authoritative_tenant_id)):
     """Get specific object type"""
     registry = ObjectRegistryService(db)
     obj_type = await registry.get_object_type(object_type_id, tenant_id)
@@ -62,7 +63,7 @@ async def create_global_id(request: CreateGlobalIDRequest):
     return result
 
 @router.get("/resolve/{public_id}")
-async def resolve_public_id(public_id: str, tenant_id: str = Query(...)):
+async def resolve_public_id(public_id: str, tenant_id: str = Depends(get_authoritative_tenant_id)):
     """Resolve public ID to record"""
     adapter = ObjectAdapter(db, tenant_id)
     record = await adapter.get_record_by_public_id(public_id)
@@ -71,8 +72,8 @@ async def resolve_public_id(public_id: str, tenant_id: str = Query(...)):
     return record
 
 @router.get("/records/{object_type}")
-async def list_records(object_type: str, 
-                      tenant_id: str = Query(...),
+async def list_records(object_type: str,
+                      tenant_id: str = Depends(get_authoritative_tenant_id),
                       limit: int = Query(50, le=100),
                       skip: int = Query(0, ge=0)):
     """List records for an object type"""
@@ -88,7 +89,7 @@ async def list_records(object_type: str,
 
 @router.get("/records/{object_type}/{record_id}")
 async def get_record(object_type: str, record_id: str,
-                    tenant_id: str = Query(...)):
+                    tenant_id: str = Depends(get_authoritative_tenant_id)):
     """Get specific record"""
     adapter = ObjectAdapter(db, tenant_id)
     record = await adapter.get_record(object_type, record_id)
