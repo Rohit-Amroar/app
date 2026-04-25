@@ -22,14 +22,55 @@ LEGACY_ADMIN_ROLE_IDS = {"admin", "system_administrator", "system_admin"}
 LEGACY_ADMIN_ROLE_NAME_SUBSTRINGS = ("admin", "administrator")
 
 
+def _enforcement_enabled_for(tenant_id: str | None) -> bool:
+    """
+    Returns True iff strict denies should be applied for this tenant_id.
+
+    Evaluation order (first match wins):
+      1. PLATFORM_ACCESS_ENFORCEMENT_ENABLED=true → enforce for ALL tenants
+         (global cutover; Phase 5 final state).
+      2. PLATFORM_ACCESS_ENFORCEMENT_TENANTS=<csv tenant_ids> AND tenant_id is
+         in that list → CANARY mode for those tenants only.
+      3. Else → False (legacy fallback path; current Phase-3 default).
+
+    Rationale: keeping this as a env-driven evaluator means rollback is
+    literally `unset PLATFORM_ACCESS_ENFORCEMENT_TENANTS && supervisorctl
+    restart backend` — no DB mutation, no route registration changes.
+    """
+    if os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true":
+        return True
+    canary_csv = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_TENANTS", "").strip()
+    if canary_csv and tenant_id:
+        canary_set = {t.strip() for t in canary_csv.split(",") if t.strip()}
+        if tenant_id in canary_set:
+            return True
+    return False
+
+
+def _enforcement_status() -> dict:
+    """Snapshot of the current enforcement configuration (for admin readouts)."""
+    global_on = os.environ.get(
+        "PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false"
+    ).lower() == "true"
+    canary_csv = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_TENANTS", "").strip()
+    canary_list = sorted({t.strip() for t in canary_csv.split(",") if t.strip()}) if canary_csv else []
+    return {
+        "global_enforcement_enabled": global_on,
+        "canary_tenant_ids": canary_list,
+        "scope": (
+            "global"
+            if global_on
+            else ("canary" if canary_list else "off")
+        ),
+    }
+
+
+# Backwards-compatible alias used by older imports. Returns the global state
+# only — DO NOT add new call sites; use _enforcement_enabled_for(tenant_id).
 def _enforcement_enabled() -> bool:
-    """
-    Flag determining whether strict denies are returned.
-    Phase 3: default FALSE — service computes answers but route decorators
-    still return 200 for any user who would have had access under the
-    legacy system (Tier 3 fallback path).
-    """
-    return os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true"
+    return _enforcement_enabled_for(None) or os.environ.get(
+        "PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false"
+    ).lower() == "true"
 
 
 @dataclass
@@ -109,15 +150,18 @@ class AuthorizationService:
         return await self._has_cluvik_super_admin(user)
 
     async def user_has_app_access(self, user: dict, app_code: str) -> AccessResult:
+        tenant_id = user.get("tenant_id")
         # Tenant status fast path
         tenant = await self.db.tenants.find_one(
-            {"id": user.get("tenant_id")}, {"_id": 0, "status": 1}
+            {"id": tenant_id}, {"_id": 0, "status": 1}
         )
         if not tenant:
             return AccessResult(False, "tenant_not_found", "canonical")
         status = (tenant.get("status") or "").upper()
         if status in ("SUSPENDED", "TERMINATED", "DELETED"):
             return AccessResult(False, "tenant_inactive", "canonical")
+
+        enforce_strict = _enforcement_enabled_for(tenant_id)
 
         # === TIER 1: canonical ===
         if await self._has_cluvik_super_admin(user):
@@ -128,16 +172,34 @@ class AuthorizationService:
 
         # === TIER 2: canonical tenant-app-assignment ===
         row = await self.db.tenant_app_assignments.find_one(
-            {"tenant_id": user.get("tenant_id"), "app_code": app_code},
+            {"tenant_id": tenant_id, "app_code": app_code},
             {"_id": 0, "enabled": 1, "source": 1},
         )
         tenant_enabled_canonically = bool(row and row.get("enabled"))
         if row and not row.get("enabled"):
             # Explicit admin-disable in canonical → DENY (only when enforcement ON)
-            if _enforcement_enabled():
+            if enforce_strict:
                 return AccessResult(False, "canonical_admin_disabled", "canonical")
 
-        # === TIER 3: LEGACY fallback ===
+        # If canonical says YES, accept regardless of enforcement state.
+        if tenant_enabled_canonically:
+            return AccessResult(True, "canonical_tenant_enabled", "canonical")
+
+        # === Strict mode: short-circuit BEFORE Tier 3 legacy fallback ===
+        # Canary / global enforcement: if canonical says no AND user is not a
+        # super-admin (already returned above), refuse to fall back to legacy.
+        if enforce_strict:
+            return AccessResult(
+                False,
+                "no_canonical_access_strict_mode",
+                "canonical",
+                {
+                    "scope": _enforcement_status()["scope"],
+                    "tenant_id": tenant_id,
+                },
+            )
+
+        # === TIER 3: LEGACY fallback (only when enforcement is OFF for tenant) ===
         if user.get("is_super_admin"):
             return AccessResult(True, "legacy_super_admin_flag", "legacy_fallback")
 
@@ -147,9 +209,6 @@ class AuthorizationService:
             s in role_name for s in LEGACY_ADMIN_ROLE_NAME_SUBSTRINGS
         ):
             return AccessResult(True, "legacy_admin_role", "legacy_fallback")
-
-        if tenant_enabled_canonically:
-            return AccessResult(True, "canonical_tenant_enabled", "canonical")
 
         # Check legacy tenant_modules + license via existing engine
         try:
@@ -163,7 +222,7 @@ class AuthorizationService:
             legacy_codes = (meta or {}).get("legacy_module_codes") or [app_code]
             for legacy_code in legacy_codes:
                 res = await fas.check_feature_access(
-                    tenant_id=user.get("tenant_id"),
+                    tenant_id=tenant_id,
                     user_id=user.get("id"),
                     module_key=legacy_code,
                 )

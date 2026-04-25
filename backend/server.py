@@ -1077,8 +1077,16 @@ async def startup_event():
         app.include_router(drift_router, prefix="/api/admin", tags=["Platform Drift (Admin)"])
         enforcement = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true"
         dual_write = os.environ.get("PLATFORM_DUAL_WRITE_ENABLED", "true").lower() == "true"
+        canary_csv = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_TENANTS", "").strip()
+        canary_count = len([t for t in canary_csv.split(",") if t.strip()])
+        if enforcement:
+            scope_label = "ON (global)"
+        elif canary_count:
+            scope_label = f"CANARY ({canary_count} tenants)"
+        else:
+            scope_label = "OFF"
         logger.info(
-            f"✅ Phase 3 runtime shell + drift dashboard mounted (enforcement={'ON' if enforcement else 'OFF'}, "
+            f"✅ Phase 3 runtime shell + drift dashboard mounted (enforcement={scope_label}, "
             f"dual_write={'ON' if dual_write else 'OFF'})"
         )
     except Exception as e:

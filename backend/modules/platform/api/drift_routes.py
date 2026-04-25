@@ -148,3 +148,38 @@ async def reconcile_now(_: dict = Depends(require_admin_auth)):
 
     asyncio.create_task(_run())
     return {"ok": True, "status": "reconcile_started_in_background"}
+
+
+
+@router.get("/platform-enforcement-status")
+async def get_enforcement_status(_: dict = Depends(require_admin_auth)):
+    """
+    Admin-only readout of the current Phase 5 enforcement scope.
+
+    Phase 5 canary: returns whichever tenants have strict denies active.
+    Phase 5 cutover: returns global=True with all tenants in scope.
+    Phase 3/4: returns scope='off' (current default).
+
+    Use this endpoint after every env change to verify what's active without
+    inspecting pod env vars.
+    """
+    from shared.services.authorization_service import _enforcement_status
+    from server import db  # late import
+
+    status = _enforcement_status()
+
+    # Hydrate canary tenant ids with names for readability.
+    enriched_canary = []
+    if status.get("canary_tenant_ids"):
+        async for t in db.tenants.find(
+            {"id": {"$in": status["canary_tenant_ids"]}},
+            {"_id": 0, "id": 1, "name": 1, "tenant_name": 1, "plan": 1, "status": 1},
+        ):
+            enriched_canary.append({
+                "tenant_id": t.get("id"),
+                "name": t.get("name") or t.get("tenant_name"),
+                "plan": t.get("plan"),
+                "status": t.get("status"),
+            })
+    status["canary_tenants"] = enriched_canary
+    return status
