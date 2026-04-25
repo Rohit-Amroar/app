@@ -98,10 +98,17 @@ def require_app_access_dep(app_code: str, extra_public_patterns: Optional[list] 
 
     Args:
         app_code: canonical app code (e.g. "docflow", "sales_console").
-        extra_public_patterns: list of path substrings that should bypass
-            BOTH auth and authz (e.g. ["/web-to-lead/"] for the public lead
-            capture form). The implicit "/public/" pattern is always
-            included; this list is additive.
+        extra_public_patterns: list of path patterns that should bypass
+            BOTH auth and authz. Pattern syntax:
+              - Plain string         → substring match (e.g. "/web-to-lead/")
+              - Pattern ending in $  → exact path suffix
+                                        (e.g. "/chat$" matches paths ending
+                                        in "/chat" but not "/chatbot-manager")
+              - Pattern starting ^   → exact path prefix
+                                        (e.g. "^/api/foo" matches only paths
+                                        starting with "/api/foo")
+            The implicit "/public/" pattern is always included; this list
+            is additive.
 
     Per-stage kill-switch (instant rollback, no code change):
         PLATFORM_APP_GATES_ENABLED=docflow,chatbot
@@ -128,9 +135,32 @@ def require_app_access_dep(app_code: str, extra_public_patterns: Optional[list] 
     from fastapi import Request as _Req
 
     # Build the public-path matcher set once at construction time.
-    public_patterns = ["/public/"]
+    # Patterns:
+    #   "...$" → endsWith
+    #   "^..." → startsWith
+    #   else   → substring
+    # Implicit set covers both "/public/" (sub-path) and "/public" suffix
+    # (e.g. /api/chatbot-manager/bots/{id}/public has no trailing slash).
+    raw_patterns = ["/public/", "/public$"]
     if extra_public_patterns:
-        public_patterns.extend(extra_public_patterns)
+        raw_patterns.extend(extra_public_patterns)
+    _suffix_patterns = [p[:-1] for p in raw_patterns if p.endswith("$")]
+    _prefix_patterns = [p[1:] for p in raw_patterns if p.startswith("^")]
+    _substr_patterns = [
+        p for p in raw_patterns if not p.endswith("$") and not p.startswith("^")
+    ]
+
+    def _is_public_path(path: str) -> bool:
+        for s in _suffix_patterns:
+            if path.endswith(s):
+                return True
+        for p in _prefix_patterns:
+            if path.startswith(p):
+                return True
+        for s in _substr_patterns:
+            if s in path:
+                return True
+        return False
 
     def _gate_active() -> bool:
         csv = os.environ.get("PLATFORM_APP_GATES_ENABLED", "").strip()
@@ -145,9 +175,8 @@ def require_app_access_dep(app_code: str, extra_public_patterns: Optional[list] 
         # handlers. For paths that match any registered public pattern,
         # skip auth entirely. Handlers verify tokens/OTP/API-keys.
         path = request.url.path or ""
-        for pat in public_patterns:
-            if pat in path:
-                return None
+        if _is_public_path(path):
+            return None
 
         # === Auth (manual invocation so the public bypass above wins) ===
         from fastapi.security import HTTPBearer

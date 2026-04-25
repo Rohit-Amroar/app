@@ -37,16 +37,27 @@ PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,...
 ## Current state
 - Canary scope: **1 tenant** (`PLATFORM_ACCESS_ENFORCEMENT_TENANTS`)
   - `29f1108a-efea-4785-b227-cab900b52624` (Demo Corp, free plan, ACTIVE)
-- App router-level gates: **DocFlow + Sales Console** (`PLATFORM_APP_GATES_ENABLED=docflow,sales_console`)
+- App router-level gates: **DocFlow + Sales Console + Chatbot** (`PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot`)
   - **DocFlow gated routers** (12): template, template_enhanced, document, trigger, docflow_crm,
     generate_links, salesforce, cluebot, cluebot_lifecycle, package, package_template, email_template
   - **DocFlow public (untouched)**: package_public, package_public_link, package_public_api, template_public
   - **Sales Console gated routers** (8 + leads): platform, activity, file, layout, crm_config,
     workspace, console, crm_records, leads
-  - **Sales Console explicit public bypass**: `/web-to-lead/` (additive `extra_public_patterns`)
-  - **Implicit `/public/` sub-path bypass** applies to all
+  - **Sales Console explicit public bypass**: `/web-to-lead/`
+  - **Chatbot gated routers** (4): chatbots, conversations, knowledge, knowledge_enhanced
+  - **Chatbot explicit public bypass**: `/chat$` (widget chat endpoint)
+  - **Implicit `/public/` substring + `/public$` suffix bypass** applies to all
   - **NOT gated under sales_console**: lightning_router (separate `lightning_builder` app)
+  - **NOT gated under chatbot**: clu_bot_router (separate AI CRM Assistant — no app_registry entry yet)
 - Global enforcement: **OFF**
+
+## Pattern syntax for `extra_public_patterns`
+
+| Pattern | Match | Example |
+|---|---|---|
+| `"foo"` | substring | `/api/foo/bar` |
+| `"foo$"` | endsWith | `/api/x/foo` (not `/api/foo/x`) |
+| `"^/api/foo"` | startsWith | `/api/foo/anything` |
 
 ## Test users for stage validation
 - Admin (super-admin, bypasses strict denies): `admin@democorp.com / DemoPass123!`

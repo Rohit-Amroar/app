@@ -522,11 +522,19 @@ try:
     from modules.chatbot_manager.api.conversations_api import router as conversations_router
     from modules.chatbot_manager.api.knowledge_api import router as knowledge_router
     from modules.chatbot_manager.api.knowledge_api_enhanced import router as knowledge_enhanced_router
-    
-    app.include_router(chatbots_router, prefix="/api", tags=["Chatbot Manager"])
-    app.include_router(conversations_router, prefix="/api", tags=["Chatbot Conversations"])
-    app.include_router(knowledge_router, prefix="/api", tags=["Knowledge Sources"])
-    app.include_router(knowledge_enhanced_router, prefix="/api", tags=["Knowledge Sources"])
+    from fastapi import Depends
+    from shared.services.authz_decorators import require_app_access_dep
+
+    # Stage 3 (chatbot) — gate all internal endpoints, bypass widget /chat
+    # and /public path patterns. Public widget chat: POST .../bots/{id}/chat.
+    _chatbot_dep = require_app_access_dep(
+        "chatbot",
+        extra_public_patterns=["/chat$"],
+    )
+    app.include_router(chatbots_router, prefix="/api", tags=["Chatbot Manager"], dependencies=[Depends(_chatbot_dep)])
+    app.include_router(conversations_router, prefix="/api", tags=["Chatbot Conversations"], dependencies=[Depends(_chatbot_dep)])
+    app.include_router(knowledge_router, prefix="/api", tags=["Knowledge Sources"], dependencies=[Depends(_chatbot_dep)])
+    app.include_router(knowledge_enhanced_router, prefix="/api", tags=["Knowledge Sources"], dependencies=[Depends(_chatbot_dep)])
     logger.info("Chatbot Manager routes loaded successfully")
 except Exception as e:
     logger.warning(f"Chatbot Manager routes not loaded: {str(e)}")
