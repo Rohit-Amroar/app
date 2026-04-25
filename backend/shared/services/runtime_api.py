@@ -385,6 +385,27 @@ async def get_module_states(
     if crm_state == "ADMIN_DISABLED":
         default_landing = "/setup"
 
+    # Phase 4: additionally compute canonical default_app_code (additive only;
+    # frontend uses this to route DocFlow-only tenants to /docflow instead of
+    # the legacy /setup landing page).
+    default_app_code = None
+    try:
+        from shared.services.runtime_access_service import get_runtime_access_service
+        ras = get_runtime_access_service(db)
+        # The shared runtime_access_service expects a user_doc dict; build a
+        # minimal one from the authenticated user.
+        user_doc = {
+            "id": getattr(current_user, "id", None),
+            "tenant_id": tenant_id,
+            "is_super_admin": getattr(current_user, "is_super_admin", False),
+        }
+        da = await ras.get_default_app(user_doc)
+        if da:
+            default_app_code = da.app_code
+    except Exception:
+        # Never fail the legacy endpoint over an additive computation.
+        pass
+
     return {
         "tenant_id": tenant_id,
         "plan": tenant_plan,
@@ -393,6 +414,7 @@ async def get_module_states(
         "enabled_modules": enabled_modules,
         "module_states": module_states,
         "default_landing_page": default_landing,
+        "default_app_code": default_app_code,
     }
 
 

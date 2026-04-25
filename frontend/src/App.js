@@ -279,6 +279,8 @@ const useAuth = () => {
 };
 
 // Auth Components
+import { resolveLandingRoute } from './platform/utils/appRouteMap';
+
 const AuthForm = () => {
   const [isLogin, setIsLogin] = useState(true);
   const [industries, setIndustries] = useState({});
@@ -335,8 +337,11 @@ const AuthForm = () => {
       login(access_token, user, tenant);
       toast.success(`${isLogin ? 'Logged in' : 'Account created'} successfully!`);
 
-      // Use landing page from login response (computed server-side)
-      const landingPage = response.data.default_landing_page || '/crm-platform';
+      // Phase 4: prefer canonical app route (e.g. /docflow) when we know it's
+      // mounted; otherwise fall back to legacy default_landing_page. CRM
+      // tenants stay on /crm-platform automatically (sales_console not in the
+      // canonical allowlist yet).
+      const landingPage = resolveLandingRoute(response.data);
 
       // Trigger background module context refresh for subsequent use
       if (moduleCtx?.refreshModuleStates) {
@@ -494,7 +499,7 @@ const RootRouteHandler = () => {
   
   // If module context has data, use it immediately
   if (moduleCtx && !moduleCtx.loading && moduleCtx.tenantPlan) {
-    const landingPage = moduleCtx.defaultLandingPage || '/crm-platform';
+    const landingPage = resolveLandingRoute(moduleCtx);
     return <Navigate to={landingPage} replace />;
   }
 
@@ -504,7 +509,7 @@ const RootRouteHandler = () => {
   }
   
   // Default fallback
-  const landingPage = moduleCtx?.defaultLandingPage || '/crm-platform';
+  const landingPage = resolveLandingRoute(moduleCtx);
   return <Navigate to={landingPage} replace />;
 };
 
@@ -521,11 +526,11 @@ const RootLoadingFallback = ({ moduleCtx }) => {
 
   // Check if resolved while waiting
   if (moduleCtx && !moduleCtx.loading && moduleCtx.tenantPlan) {
-    return <Navigate to={moduleCtx.defaultLandingPage || '/crm-platform'} replace />;
+    return <Navigate to={resolveLandingRoute(moduleCtx)} replace />;
   }
   
   if (timedOut) {
-    return <Navigate to={moduleCtx?.defaultLandingPage || '/crm-platform'} replace />;
+    return <Navigate to={resolveLandingRoute(moduleCtx)} replace />;
   }
   
   return (

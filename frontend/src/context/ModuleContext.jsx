@@ -57,6 +57,7 @@ export const ModuleProvider = ({ children }) => {
   const [enabledModules, setEnabledModules] = useState(cached.current?.enabledModules || []);
   const [tenantPlan, setTenantPlan] = useState(cached.current?.tenantPlan || null);
   const [defaultLandingPage, setDefaultLandingPage] = useState(cached.current?.defaultLandingPage || '/crm-platform');
+  const [defaultAppCode, setDefaultAppCode] = useState(cached.current?.defaultAppCode || null);
   // If we have cache, start with loading=false so pages render immediately
   const [loading, setLoading] = useState(!cached.current);
   const [error, setError] = useState(null);
@@ -123,6 +124,7 @@ export const ModuleProvider = ({ children }) => {
         setEnabledModules(data.enabled_modules || []);
         setTenantPlan(data.plan || null);
         setDefaultLandingPage(data.default_landing_page || '/crm-platform');
+        setDefaultAppCode(data.default_app_code || null);
         setLastRefresh(Date.now());
         setError(null);
 
@@ -133,6 +135,7 @@ export const ModuleProvider = ({ children }) => {
           enabledModules: data.enabled_modules || [],
           tenantPlan: data.plan || null,
           defaultLandingPage: data.default_landing_page || '/crm-platform',
+          defaultAppCode: data.default_app_code || null,
         });
         
       } catch (fetchErr) {
@@ -212,6 +215,7 @@ export const ModuleProvider = ({ children }) => {
           setEnabledModules([]);
           setTenantPlan(null);
           setDefaultLandingPage('/crm-platform');
+          setDefaultAppCode(null);
           setLoading(true);
           fetchModuleStates(true);
         } else {
@@ -223,6 +227,7 @@ export const ModuleProvider = ({ children }) => {
           setEnabledModules([]);
           setTenantPlan(null);
           setDefaultLandingPage('/crm-platform');
+          setDefaultAppCode(null);
           setLoading(false);
         }
       }
@@ -245,6 +250,7 @@ export const ModuleProvider = ({ children }) => {
     setEnabledModules([]);
     setTenantPlan(null);
     setDefaultLandingPage('/crm-platform');
+    setDefaultAppCode(null);
     setLoading(true);
     return fetchModuleStates(true);
   }, [fetchModuleStates]);
@@ -317,6 +323,7 @@ export const ModuleProvider = ({ children }) => {
     planModules,
     enabledModules,
     defaultLandingPage,
+    defaultAppCode,
     loading,
     error,
     lastRefresh,
@@ -367,6 +374,7 @@ export const useModuleEntitlementsContext = () => {
       planModules: [],
       enabledModules: [],
       defaultLandingPage: '/crm-platform',
+      defaultAppCode: null,
       loading: true,
       error: null,
       lastRefresh: Date.now(),

@@ -14,6 +14,7 @@ import ModuleGate from '../components/ModuleGate';
 // Phase 4 — canonical AppAccessGate (falls back to ModuleGate when shell unavailable)
 import AppAccessGate from '../platform/components/AppAccessGate';
 import AccessPendingPage from '../platform/pages/AccessPendingPage';
+import { resolveLandingRoute } from '../platform/utils/appRouteMap';
 
 // Module context for dynamic catch-all redirect
 import ModuleContext from '../context/ModuleContext';
@@ -789,11 +790,12 @@ const AppRoutes = () => {
 };
 
 /**
- * DynamicCatchAll - Redirects unknown routes to tenant's default landing page
+ * DynamicCatchAll - Redirects unknown routes to tenant's default landing page.
+ * Phase 4: routes DocFlow-only tenants to /docflow (canonical) when known.
  */
 const DynamicCatchAll = () => {
   const ctx = React.useContext(ModuleContext);
-  const landing = ctx?.defaultLandingPage || '/crm-platform';
+  const landing = resolveLandingRoute(ctx);
   return <Navigate to={landing} replace />;
 };
 
