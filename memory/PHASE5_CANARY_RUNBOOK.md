@@ -37,7 +37,7 @@ PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,...
 ## Current state
 - Canary scope: **1 tenant** (`PLATFORM_ACCESS_ENFORCEMENT_TENANTS`)
   - `29f1108a-efea-4785-b227-cab900b52624` (Demo Corp, free plan, ACTIVE)
-- App router-level gates: **DocFlow + Sales Console + Chatbot + Form/Flow/Schema/Survey/Import Builders** (`PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,form_builder,flow_builder,schema_builder,survey_builder,import_builder`)
+- App router-level gates: **all 13 active apps** (`PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,form_builder,flow_builder,schema_builder,survey_builder,import_builder,field_service,file_manager,booking,connections,email_templates,task_manager,app_manager`)
   - **DocFlow gated routers** (12): template, template_enhanced, document, trigger, docflow_crm,
     generate_links, salesforce, cluebot, cluebot_lifecycle, package, package_template, email_template
   - **DocFlow public (untouched)**: package_public, package_public_link, package_public_api, template_public
@@ -48,13 +48,24 @@ PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,...
   - **Chatbot explicit public bypass**: `/chat$` (widget chat endpoint)
   - **Form Builder gated**: form_builder_router with bypass `/submit$`, `/submit-with-crm$`
   - **Flow Builder gated**: flows_router (no public)
-  - **Schema Builder gated**: 5 schema routers (objects, fields, relationships, metadata, visualization) — all internal admin
+  - **Schema Builder gated**: 5 schema routers (objects, fields, relationships, metadata, visualization)
   - **Survey Builder gated**: survey_v2_router with bypass `POST:/responses$` (method-aware)
   - **Import Builder gated**: object_import_router (no public)
+  - **Field Service gated**: field_service_router (mounted at `/api`, no public)
+  - **File Manager gated** (3 routers): file, setup, admin — implicit `/public/` covers `/api/files/public/{token}`
+  - **Booking gated**: booking_router — implicit `/public/` covers all 3 booking public routes
+  - **Connections gated**: connection_router with bypass `/callback$` (Salesforce OAuth redirect)
+  - **Email Templates gated**: email_templates_router (no public)
+  - **Task Manager gated** (6 routers): task_manager, integrations, governance, recurring_tasks,
+    reports, custom_dashboards — bypass `/webhook/` for GitHub webhook
+  - **App Manager gated**: app_manager_router (no public)
   - **Implicit `/public/` substring + `/public$` suffix bypass** applies to all
   - **NOT gated**:
     - `lightning_router` — no `app_registry` entry yet (TODO: add `lightning_builder` registry entry, then gate)
     - `clu_bot_router` — no `app_registry` entry (separate AI CRM Assistant)
+    - `admin_integration_router` — admin-only via `require_admin_auth`, separate auth model
+    - `formula_router` — cross-cutting (CRM + custom objects), no clean app mapping
+    - `ai_features` — registry entry exists but no actual module/router
     - `reporting`, `export_builder` — registry entries exist but no actual module/router
 - Global enforcement: **OFF**
 

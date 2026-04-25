@@ -561,7 +561,15 @@ except Exception as e:
 # Booking Module
 try:
     from modules.booking.api.booking_routes import router as booking_router
-    app.include_router(booking_router, prefix="/api/booking", tags=["Booking System"])
+    from fastapi import Depends as _Depends_bk
+    from shared.services.authz_decorators import require_app_access_dep as _gate_bk
+    # Stage 5: gate; implicit /public/ bypass covers the public booking endpoints.
+    app.include_router(
+        booking_router,
+        prefix="/api/booking",
+        tags=["Booking System"],
+        dependencies=[_Depends_bk(_gate_bk("booking"))],
+    )
     logger.info("Booking System routes loaded successfully")
 except Exception as e:
     logger.warning(f"Booking System routes not loaded: {str(e)}")
@@ -668,7 +676,14 @@ except Exception as e:
 # Email Templates Module
 try:
     from modules.email_templates.api.routes import router as email_templates_router
-    app.include_router(email_templates_router, tags=["Email Templates"])
+    from fastapi import Depends as _Depends_et
+    from shared.services.authz_decorators import require_app_access_dep as _gate_et
+    # Stage 5: gate. No public endpoints.
+    app.include_router(
+        email_templates_router,
+        tags=["Email Templates"],
+        dependencies=[_Depends_et(_gate_et("email_templates"))],
+    )
     logger.info("Email Templates module loaded successfully")
 except Exception as e:
     logger.warning(f"Email Templates module not loaded: {str(e)}")
@@ -760,7 +775,12 @@ except Exception as e:
 # Task Manager Module
 try:
     from modules.task_manager import task_manager_router
-    app.include_router(task_manager_router, prefix="/api", tags=["Task Manager"])
+    from fastapi import Depends as _Depends_tm
+    from shared.services.authz_decorators import require_app_access_dep as _gate_tm
+    # Stage 5: shared dep for all six task_manager routers below. The
+    # /webhook/ substring bypass covers POST .../integrations/github/webhook/{id}.
+    _tm_dep = _gate_tm("task_manager", extra_public_patterns=["/webhook/"])
+    app.include_router(task_manager_router, prefix="/api", tags=["Task Manager"], dependencies=[_Depends_tm(_tm_dep)])
     logger.info("Task Manager module loaded successfully")
 except Exception as e:
     logger.warning(f"Task Manager module not loaded: {str(e)}")
@@ -768,7 +788,7 @@ except Exception as e:
 # Task Manager Integrations
 try:
     from modules.task_manager.api.integrations_api import integrations_router
-    app.include_router(integrations_router, tags=["Task Manager Integrations"])
+    app.include_router(integrations_router, tags=["Task Manager Integrations"], dependencies=[_Depends_tm(_tm_dep)])
     logger.info("Task Manager Integrations module loaded successfully")
 except Exception as e:
     logger.warning(f"Task Manager Integrations module not loaded: {str(e)}")
@@ -776,7 +796,7 @@ except Exception as e:
 # Task Manager Governance (Formula Fields, Validation Rules, SLA)
 try:
     from modules.task_manager.api.governance_api import governance_router
-    app.include_router(governance_router, tags=["Task Manager Governance"])
+    app.include_router(governance_router, tags=["Task Manager Governance"], dependencies=[_Depends_tm(_tm_dep)])
     logger.info("Task Manager Governance module loaded successfully")
 except Exception as e:
     logger.warning(f"Task Manager Governance module not loaded: {str(e)}")
@@ -784,7 +804,7 @@ except Exception as e:
 # Task Manager Recurring Tasks (Phase 14)
 try:
     from modules.task_manager.api.recurring_tasks_api import recurring_tasks_router
-    app.include_router(recurring_tasks_router, tags=["Task Manager Recurring Tasks"])
+    app.include_router(recurring_tasks_router, tags=["Task Manager Recurring Tasks"], dependencies=[_Depends_tm(_tm_dep)])
     logger.info("Task Manager Recurring Tasks module loaded successfully")
 except Exception as e:
     logger.warning(f"Task Manager Recurring Tasks module not loaded: {str(e)}")
@@ -792,7 +812,7 @@ except Exception as e:
 # Task Manager Reports (Phase 15)
 try:
     from modules.task_manager.api.reports_api import reports_router
-    app.include_router(reports_router, tags=["Task Manager Reports"])
+    app.include_router(reports_router, tags=["Task Manager Reports"], dependencies=[_Depends_tm(_tm_dep)])
     logger.info("Task Manager Reports module loaded successfully")
 except Exception as e:
     logger.warning(f"Task Manager Reports module not loaded: {str(e)}")
@@ -800,7 +820,7 @@ except Exception as e:
 # Task Manager Custom Dashboards (Phase 16)
 try:
     from modules.task_manager.api.custom_dashboards_api import custom_dashboards_router
-    app.include_router(custom_dashboards_router, tags=["Task Manager Custom Dashboards"])
+    app.include_router(custom_dashboards_router, tags=["Task Manager Custom Dashboards"], dependencies=[_Depends_tm(_tm_dep)])
     logger.info("Task Manager Custom Dashboards module loaded successfully")
 except Exception as e:
     logger.warning(f"Task Manager Custom Dashboards module not loaded: {str(e)}")
@@ -863,9 +883,13 @@ try:
     from modules.file_manager.api.file_routes import router as file_manager_router
     from modules.file_manager.api.setup_routes import router as file_manager_setup_router
     from modules.file_manager.api.admin_routes import router as file_manager_admin_router
-    app.include_router(file_manager_router, prefix="/api", tags=["File Manager"])
-    app.include_router(file_manager_setup_router, prefix="/api", tags=["File Manager Setup"])
-    app.include_router(file_manager_admin_router, prefix="/api", tags=["File Manager Admin"])
+    from fastapi import Depends as _Depends_fm
+    from shared.services.authz_decorators import require_app_access_dep as _gate_fm
+    # Stage 5: gate; implicit /public/ bypass covers /api/files/public/{token}.
+    _fm_dep = _gate_fm("file_manager")
+    app.include_router(file_manager_router, prefix="/api", tags=["File Manager"], dependencies=[_Depends_fm(_fm_dep)])
+    app.include_router(file_manager_setup_router, prefix="/api", tags=["File Manager Setup"], dependencies=[_Depends_fm(_fm_dep)])
+    app.include_router(file_manager_admin_router, prefix="/api", tags=["File Manager Admin"], dependencies=[_Depends_fm(_fm_dep)])
     logger.info("File Manager module loaded successfully")
 except Exception as e:
     logger.warning(f"File Manager module not loaded: {str(e)}")
@@ -889,7 +913,10 @@ except Exception as e:
 # App Manager Module (Configurable Apps, Pages, Components)
 try:
     from modules.app_manager import app_manager_router
-    app.include_router(app_manager_router, prefix="/api", tags=["App Manager"])
+    from fastapi import Depends as _Depends_am
+    from shared.services.authz_decorators import require_app_access_dep as _gate_am
+    # Stage 5: gate. No public endpoints.
+    app.include_router(app_manager_router, prefix="/api", tags=["App Manager"], dependencies=[_Depends_am(_gate_am("app_manager"))])
     logger.info("App Manager module loaded successfully")
 except Exception as e:
     logger.warning(f"App Manager module not loaded: {str(e)}")
@@ -913,7 +940,15 @@ except Exception as e:
 # Field Service Module (Work Orders & Service Appointments)
 try:
     from modules.field_service import field_service_router
-    app.include_router(field_service_router, prefix="/api", tags=["Field Service"])
+    from fastapi import Depends as _Depends_fs
+    from shared.services.authz_decorators import require_app_access_dep as _gate_fs
+    # Stage 5: gate. No public endpoints.
+    app.include_router(
+        field_service_router,
+        prefix="/api",
+        tags=["Field Service"],
+        dependencies=[_Depends_fs(_gate_fs("field_service"))],
+    )
     logger.info("Field Service module loaded successfully")
 except Exception as e:
     logger.warning(f"Field Service module not loaded: {str(e)}")
@@ -929,8 +964,20 @@ except Exception as e:
 # Integrations Module (Connections Architecture)
 try:
     from modules.integrations import admin_integration_router, connection_router
+    from fastapi import Depends as _Depends_cn
+    from shared.services.authz_decorators import require_app_access_dep as _gate_cn
+    # admin_integration_router is admin-only (separate auth model) — leave ungated.
     app.include_router(admin_integration_router, prefix="/api", tags=["Admin Integrations"])
-    app.include_router(connection_router, prefix="/api", tags=["Connections"])
+    # Stage 5: gate Connections; bypass /callback$ for the Salesforce OAuth redirect.
+    app.include_router(
+        connection_router,
+        prefix="/api",
+        tags=["Connections"],
+        dependencies=[_Depends_cn(_gate_cn(
+            "connections",
+            extra_public_patterns=["/callback$"],
+        ))],
+    )
     logger.info("Integrations module loaded successfully")
 except Exception as e:
     logger.warning(f"Integrations module not loaded: {str(e)}")
