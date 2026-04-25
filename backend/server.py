@@ -609,7 +609,7 @@ try:
     app.include_router(template_router, prefix="/api", tags=["DocFlow"], dependencies=[Depends(require_app_access_dep("docflow"))])
     app.include_router(template_enhanced_router, prefix="/api", tags=["DocFlow"], dependencies=[Depends(require_app_access_dep("docflow"))])
     app.include_router(document_router, prefix="/api", tags=["DocFlow"], dependencies=[Depends(require_app_access_dep("docflow"))])
-    app.include_router(trigger_router, prefix="/api", tags=["DocFlow"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(trigger_router, prefix="/api", tags=["DocFlow"], dependencies=[Depends(require_app_access_dep("docflow", extra_public_patterns=["/webhook/"]))])
     app.include_router(docflow_crm_router, prefix="/api", tags=["DocFlow CRM"], dependencies=[Depends(require_app_access_dep("docflow"))])
     app.include_router(generate_links_router, prefix="/api", tags=["DocFlow External APIs"], dependencies=[Depends(require_app_access_dep("docflow"))])
     app.include_router(salesforce_router, prefix="/api", tags=["DocFlow Salesforce"], dependencies=[Depends(require_app_access_dep("docflow"))])
