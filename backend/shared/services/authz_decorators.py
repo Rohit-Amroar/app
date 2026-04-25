@@ -83,7 +83,7 @@ def require_app_access(app_code: str) -> Callable:
     return decorator
 
 
-def require_app_access_dep(app_code: str):
+def require_app_access_dep(app_code: str, extra_public_patterns: Optional[list] = None):
     """
     FastAPI Dependency-style gate (counterpart to `require_app_access`).
 
@@ -96,15 +96,22 @@ def require_app_access_dep(app_code: str):
             dependencies=[Depends(require_app_access_dep("docflow"))],
         )
 
+    Args:
+        app_code: canonical app code (e.g. "docflow", "sales_console").
+        extra_public_patterns: list of path substrings that should bypass
+            BOTH auth and authz (e.g. ["/web-to-lead/"] for the public lead
+            capture form). The implicit "/public/" pattern is always
+            included; this list is additive.
+
     Per-stage kill-switch (instant rollback, no code change):
         PLATFORM_APP_GATES_ENABLED=docflow,chatbot
         # restart backend → only those apps' router-level gates run
         # any other app_code → dep is a no-op (auth still required, but
         # no authz check)
 
-    Public sub-path bypass: paths containing "/public/" (e.g. document
-    signing endpoints) skip BOTH the auth and authz checks. The handlers
-    themselves verify the public token / OTP / API key.
+    Public sub-path bypass: paths containing "/public/" OR any pattern in
+    `extra_public_patterns` skip BOTH auth and authz. Handlers themselves
+    verify the public token / OTP / API key.
 
     Behavioral guarantees:
       - Public sub-paths → pass through with no auth check.
@@ -120,6 +127,11 @@ def require_app_access_dep(app_code: str):
     from shared.auth import get_current_user_dict
     from fastapi import Request as _Req
 
+    # Build the public-path matcher set once at construction time.
+    public_patterns = ["/public/"]
+    if extra_public_patterns:
+        public_patterns.extend(extra_public_patterns)
+
     def _gate_active() -> bool:
         csv = os.environ.get("PLATFORM_APP_GATES_ENABLED", "").strip()
         if not csv:
@@ -130,13 +142,12 @@ def require_app_access_dep(app_code: str):
     async def _dep(request: _Req) -> Optional[dict]:
         # === Public sub-path bypass — runs BEFORE any auth dependency ===
         # Some routers mix authenticated handlers AND no-auth public
-        # handlers (e.g. `/api/docflow/documents/public/{token}` in the
-        # same `document_routes.py` router). For paths containing
-        # "/public/", skip auth entirely. The handlers themselves verify
-        # the public token / OTP / API key.
+        # handlers. For paths that match any registered public pattern,
+        # skip auth entirely. Handlers verify tokens/OTP/API-keys.
         path = request.url.path or ""
-        if "/public/" in path:
-            return None
+        for pat in public_patterns:
+            if pat in path:
+                return None
 
         # === Auth (manual invocation so the public bypass above wins) ===
         from fastapi.security import HTTPBearer

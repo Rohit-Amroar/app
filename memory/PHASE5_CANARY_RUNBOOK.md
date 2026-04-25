@@ -37,15 +37,20 @@ PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,...
 ## Current state
 - Canary scope: **1 tenant** (`PLATFORM_ACCESS_ENFORCEMENT_TENANTS`)
   - `29f1108a-efea-4785-b227-cab900b52624` (Demo Corp, free plan, ACTIVE)
-- App router-level gates: **DocFlow** (`PLATFORM_APP_GATES_ENABLED=docflow`)
-  - Routers gated: template, template_enhanced, document, trigger, docflow_crm,
-    generate_links, salesforce, cluebot, cluebot_lifecycle, package, package_template,
-    email_template
-  - Routers NOT gated (public, no-auth): package_public, package_public_link,
-    package_public_api, template_public
-  - **Implicit `/public/` sub-path bypass**: any path containing `/public/`
-    skips the gate (e.g. `/api/docflow/documents/public/{token}` for signing).
+- App router-level gates: **DocFlow + Sales Console** (`PLATFORM_APP_GATES_ENABLED=docflow,sales_console`)
+  - **DocFlow gated routers** (12): template, template_enhanced, document, trigger, docflow_crm,
+    generate_links, salesforce, cluebot, cluebot_lifecycle, package, package_template, email_template
+  - **DocFlow public (untouched)**: package_public, package_public_link, package_public_api, template_public
+  - **Sales Console gated routers** (8 + leads): platform, activity, file, layout, crm_config,
+    workspace, console, crm_records, leads
+  - **Sales Console explicit public bypass**: `/web-to-lead/` (additive `extra_public_patterns`)
+  - **Implicit `/public/` sub-path bypass** applies to all
+  - **NOT gated under sales_console**: lightning_router (separate `lightning_builder` app)
 - Global enforcement: **OFF**
+
+## Test users for stage validation
+- Admin (super-admin, bypasses strict denies): `admin@democorp.com / DemoPass123!`
+- **Non-admin (validates strict denies)**: `employee@democorp.com / Employee123!`
 
 ## Verify scope at any time
 ```bash

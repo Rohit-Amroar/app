@@ -19,6 +19,14 @@
 - Enabled Modules: DocFlow, Connections ONLY
 - Landing Page: /setup
 
+## Demo Corp NON-ADMIN user (Phase 5 strict-enforcement test)
+- Email: employee@democorp.com
+- Password: Employee123!
+- Tenant: Demo Corp (29f1108a-efea-4785-b227-cab900b52624)
+- Role: standard_user (is_super_admin=False)
+- Use case: validates that strict-mode (canary) returns 403 when user lacks
+  canonical app entitlement. DocFlow → 200. CRM/sales_console → 403.
+
 ## Old DocFlow-Only Tenant (Broad - Many modules enabled, CRM disabled)
 - Email: test@gmail.com
 - Password: test123

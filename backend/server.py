@@ -439,7 +439,15 @@ except Exception as e:
 # Leads Module (NEW - Phase 3)
 try:
     from modules.leads import leads_router
-    app.include_router(leads_router, prefix="/api", tags=["Leads"])
+    # Stage 2 (sales_console): gate Leads, but bypass /web-to-lead/ public form.
+    from fastapi import Depends as _Depends_leads
+    from shared.services.authz_decorators import require_app_access_dep as _gate_leads
+    app.include_router(
+        leads_router,
+        prefix="/api",
+        tags=["Leads"],
+        dependencies=[_Depends_leads(_gate_leads("sales_console", extra_public_patterns=["/web-to-lead/"]))],
+    )
     logger.info("Leads module routes loaded successfully")
 except Exception as e:
     logger.warning(f"Leads module routes not loaded: {str(e)}")
@@ -604,14 +612,15 @@ try:
     from modules.crm_platform.api.crm_records_routes import router as crm_records_router
     from modules.lightning_builder.api.lightning_layout_routes import router as lightning_router
     
-    app.include_router(platform_router, tags=["CRM Platform"])
-    app.include_router(activity_router, tags=["CRM Platform - Activities"])
-    app.include_router(file_router, tags=["CRM Platform - Files"])
-    app.include_router(layout_router, tags=["CRM Platform - Layouts"])
-    app.include_router(crm_config_router, tags=["CRM Platform - Configuration"])
-    app.include_router(workspace_router, tags=["CRM Platform - Workspace"])
-    app.include_router(console_router, tags=["CRM Platform - Console"])
-    app.include_router(crm_records_router, tags=["CRM Records"])
+    app.include_router(platform_router, tags=["CRM Platform"], dependencies=[Depends(require_app_access_dep("sales_console"))])
+    app.include_router(activity_router, tags=["CRM Platform - Activities"], dependencies=[Depends(require_app_access_dep("sales_console"))])
+    app.include_router(file_router, tags=["CRM Platform - Files"], dependencies=[Depends(require_app_access_dep("sales_console"))])
+    app.include_router(layout_router, tags=["CRM Platform - Layouts"], dependencies=[Depends(require_app_access_dep("sales_console"))])
+    app.include_router(crm_config_router, tags=["CRM Platform - Configuration"], dependencies=[Depends(require_app_access_dep("sales_console"))])
+    app.include_router(workspace_router, tags=["CRM Platform - Workspace"], dependencies=[Depends(require_app_access_dep("sales_console"))])
+    app.include_router(console_router, tags=["CRM Platform - Console"], dependencies=[Depends(require_app_access_dep("sales_console"))])
+    app.include_router(crm_records_router, tags=["CRM Records"], dependencies=[Depends(require_app_access_dep("sales_console"))])
+    # Lightning Page Builder is a separate app — NOT gated under sales_console.
     app.include_router(lightning_router, tags=["Lightning Page Builder"])
     logger.info("CRM Platform routes loaded successfully")
 except Exception as e:
