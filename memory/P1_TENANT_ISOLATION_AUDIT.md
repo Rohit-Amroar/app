@@ -1,8 +1,21 @@
 # P1 Security Hardening — Tenant-ID Trust Boundary Audit
 
 ## Status
-🔴 **Open** — Logged Feb 25, 2026 during Phase 5 Stage 2 rollout.
-**Not blocking** the app-gating rollout. Tracked here as an independent security task.
+✅ **A + C CLOSED** (Feb 26, 2026) — see `/app/memory/ROUND1_COMPLETION.md`.
+🔴 ~~Open~~ — superseded. 31 query-param endpoints migrated; 195/195 tests
+pass. Cross-tenant attacks now blocked with 403 at the dependency layer.
+
+Remaining intentionally-deferred surface (NOT a regression):
+- `admin/api/admin_routes.py` (2 hits) — legitimate cross-tenant admin
+  filtering behind `require_admin_auth`; switch to
+  `get_admin_authoritative_tenant_id` in a follow-up if explicit tagging
+  is desired.
+- `docflow/api/template_public_routes.py` (1 hit) — public unauth API;
+  needs API-key auth refactor first.
+- Pydantic body-model `tenant_id` fields on POST handlers (handful across
+  CRM Platform / Email Templates / Task Manager). Audit regex currently
+  targets `Query/Body/Form` keyword syntax only; follow-up batch will
+  extend the scan to body models.
 
 ## Problem statement
 Many CRM/Platform endpoints accept `tenant_id` as a **query parameter** or

@@ -1,0 +1,41 @@
+{
+  "summary": "Round 1 / Workstream C verification COMPLETE. Confirmed (a) two new app_registry rows (lightning_builder cat=setup_utility sort=290 active; clu_bot cat=business_app sort=120 active) via direct DB query; (b) seed script idempotent (created=0 updated=0 unchanged=2 on re-run); (c) PLATFORM_APP_GATES_ENABLED env extended with both new app_codes; (d) router-level gates enforce canonical entitlement — unauth=403, DocFlow employee=403, CRM super-admin (cluvik_super_admin tier)=200 on both /api/lightning/layouts and /api/clu-bot/conversations; (e) no regression on existing Phase 5 gates (sales_console gate still blocks DocFlow employee and allows CRM super-admin). Combined regression suite test_tenant_scope.py(9) + test_tenant_isolation_batch1.py(48) + test_tenant_isolation_batch2.py(138) = 195/195 pass. New targeted suite test_round1_app_gates.py = 8/8 pass. Grand total: 203/203 (100%).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_round1_app_gates.py",
+    "/app/backend/tests/test_tenant_scope.py",
+    "/app/backend/tests/test_tenant_isolation_batch1.py",
+    "/app/backend/tests/test_tenant_isolation_batch2.py",
+    "/app/test_reports/pytest/round1_gates.xml",
+    "/app/test_reports/pytest/round1_regression.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py L660-675 (lightning) and L998-1008 (clu_bot): router include with Depends(require_app_access_dep('<app_code>')) is correct, additive, and matches the existing Phase 5 pattern used by sales_console / docflow / chatbot routers. Param ordering (prefix='/api' on clu_bot) preserved.",
+    "PLATFORM_APP_GATES_ENABLED CSV is appended at the END preserving the existing list. Parsing in server.py is whitespace-tolerant. No conflicts.",
+    "Seed script /app/backend/scripts/seed_round1_apps.py is correctly idempotent: detects diffs by comparing app field-by-field (excluding seed_version/timestamps), emits [UNCHANGED] on re-run. Verified live: created=0 updated=0 unchanged=2.",
+    "Decision 4 still honored across new gates — DocFlow-only employee (29f1108a tenant) is rejected with 403 on both /api/lightning/layouts and /api/clu-bot/conversations, while CRM super-admin (cluvik_super_admin group) sails through with 200/non-blocking status.",
+    "Backend logs (per main agent) show [AUTHZ:dep] lines for each request — canonical entitlement evaluation path is exercised. No SAFE_MODE or PASSIVE bypass observed."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_round1_app_gates.py (new — 8 targeted integration cases for the two new gates + sales_console regression checks)"
+  ],
+  "success_rate": {
+    "backend": "100% (203/203 — 9 unit tenant_scope + 48 batch1 + 138 batch2 + 8 round1 gate)",
+    "frontend": "n/a (backend-only request)"
+  },
+  "test_credentials": "testuser@emergent.com/Test123! (CRM super-admin, tenant 69f7f663...); employee@democorp.com/Employee123! (DocFlow-only employee, tenant 29f1108a...); superadmin@example.com/admin123 (admin login at /api/admin/login).",
+  "seed_data_creation": "None. Seed /app/backend/scripts/seed_round1_apps.py was re-run only to verify idempotency (no new rows created).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Round 1 / Workstream C is FULLY VERIFIED. Two new canonical gates (lightning_builder, clu_bot) live; combined Phase 5 regression suite (195) + new gate suite (8) = 203 passing. Workstream B (legacy ModuleEnforcementMiddleware removal, ModuleGate→AppAccessGate frontend migration, /api/runtime/modules/states deprecation) is explicitly PAUSED per user Decision 3 — DO NOT START. To extend gate tests for future apps, add (path, app_code) tuples to GATED_PATHS in test_round1_app_gates.py. Existing audit script remaining 6 findings (admin_routes 2, template_public_routes 1, tenant_scope self-refs 3) are still intentional/deferred — no change. Super-admin login still uses /api/admin/login (not /api/auth/login), but for testuser@emergent.com (CRM super-admin within tenant) /api/auth/login works fine — fixture in test_round1_app_gates.py uses /api/auth/login.",
+  "rca of the issue": "N/A — no bugs found. Workstream C migration is correct, additive, idempotent, and production-safe."
+}

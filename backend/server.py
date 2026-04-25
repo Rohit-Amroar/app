@@ -667,8 +667,12 @@ try:
     app.include_router(workspace_router, tags=["CRM Platform - Workspace"], dependencies=[Depends(require_app_access_dep("sales_console"))])
     app.include_router(console_router, tags=["CRM Platform - Console"], dependencies=[Depends(require_app_access_dep("sales_console"))])
     app.include_router(crm_records_router, tags=["CRM Records"], dependencies=[Depends(require_app_access_dep("sales_console"))])
-    # Lightning Page Builder is a separate app — NOT gated under sales_console.
-    app.include_router(lightning_router, tags=["Lightning Page Builder"])
+    # Lightning Page Builder is a separate app — gated under canonical `lightning_builder` (Round 1 / Workstream C).
+    app.include_router(
+        lightning_router,
+        tags=["Lightning Page Builder"],
+        dependencies=[Depends(require_app_access_dep("lightning_builder"))],
+    )
     logger.info("CRM Platform routes loaded successfully")
 except Exception as e:
     logger.warning(f"CRM Platform routes not loaded: {str(e)}")
@@ -994,7 +998,13 @@ except Exception as e:
 # CLU-BOT Module (AI CRM Assistant - Phase 1)
 try:
     from modules.clu_bot import clu_bot_router
-    app.include_router(clu_bot_router, prefix="/api", tags=["CLU-BOT"])
+    # Round 1 / Workstream C — gated under canonical `clu_bot` app.
+    app.include_router(
+        clu_bot_router,
+        prefix="/api",
+        tags=["CLU-BOT"],
+        dependencies=[Depends(require_app_access_dep("clu_bot"))],
+    )
     logger.info("CLU-BOT module loaded successfully")
 except Exception as e:
     logger.warning(f"CLU-BOT module not loaded: {str(e)}")
