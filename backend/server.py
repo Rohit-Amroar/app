@@ -558,22 +558,28 @@ try:
     from modules.docflow.api.package_public_api_routes import router as package_public_api_router
     from modules.docflow.api.email_template_routes import router as email_template_router
 
-    app.include_router(template_router, prefix="/api", tags=["DocFlow"])
-    app.include_router(template_enhanced_router, prefix="/api", tags=["DocFlow"])
-    app.include_router(document_router, prefix="/api", tags=["DocFlow"])
-    app.include_router(trigger_router, prefix="/api", tags=["DocFlow"])
-    app.include_router(docflow_crm_router, prefix="/api", tags=["DocFlow CRM"])
-    app.include_router(generate_links_router, prefix="/api", tags=["DocFlow External APIs"])
-    app.include_router(salesforce_router, prefix="/api", tags=["DocFlow Salesforce"])
-    app.include_router(cluebot_router, prefix="/api", tags=["DocFlow ClueBot"])
-    app.include_router(cluebot_lifecycle_router, prefix="/api", tags=["DocFlow ClueBot Lifecycle"])
-    app.include_router(package_router, prefix="/api", tags=["DocFlow Packages"])
-    app.include_router(package_template_router, prefix="/api", tags=["DocFlow Package Templates"])
+    # Phase 5 (canary) — router-level app-access gate. Activated only when
+    # `PLATFORM_APP_GATES_ENABLED` env var contains "docflow". Otherwise no-op.
+    from fastapi import Depends
+    from shared.services.authz_decorators import require_app_access_dep
+
+    app.include_router(template_router, prefix="/api", tags=["DocFlow"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(template_enhanced_router, prefix="/api", tags=["DocFlow"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(document_router, prefix="/api", tags=["DocFlow"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(trigger_router, prefix="/api", tags=["DocFlow"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(docflow_crm_router, prefix="/api", tags=["DocFlow CRM"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(generate_links_router, prefix="/api", tags=["DocFlow External APIs"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(salesforce_router, prefix="/api", tags=["DocFlow Salesforce"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(cluebot_router, prefix="/api", tags=["DocFlow ClueBot"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(cluebot_lifecycle_router, prefix="/api", tags=["DocFlow ClueBot Lifecycle"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(package_router, prefix="/api", tags=["DocFlow Packages"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    app.include_router(package_template_router, prefix="/api", tags=["DocFlow Package Templates"], dependencies=[Depends(require_app_access_dep("docflow"))])
+    # PUBLIC routers — NO gate (no auth required; they verify token / API key in-handler).
     app.include_router(package_public_router, prefix="/api", tags=["DocFlow Package Public"])
     app.include_router(package_public_link_router, prefix="/api", tags=["DocFlow Public Link"])
     app.include_router(package_public_api_router, prefix="/api", tags=["DocFlow Public API"])
     app.include_router(template_public_router, prefix="/api", tags=["DocFlow Public Templates"])
-    app.include_router(email_template_router, prefix="/api", tags=["DocFlow Email Templates"])
+    app.include_router(email_template_router, prefix="/api", tags=["DocFlow Email Templates"], dependencies=[Depends(require_app_access_dep("docflow"))])
     logger.info("DocFlow routes loaded successfully (including CRM routes)")
 except Exception as e:
     logger.warning(f"DocFlow routes not loaded: {str(e)}")

@@ -6,12 +6,14 @@ Thin wrapper around authorization_service.user_has_app_access.
 
 Phase 3: decorator exists. Applied to ZERO existing routes. A single pilot
 endpoint (/api/platform/ping/<app_code>) demonstrates correct behavior.
-Mass adoption happens in Phase 5.
+Phase 5 (canary): used as a router-level FastAPI Dependency via
+`require_app_access_dep` so an entire APIRouter can be gated in one line
+without touching each endpoint.
 """
 import logging
 from functools import wraps
-from typing import Callable
-from fastapi import HTTPException
+from typing import Callable, Optional
+from fastapi import HTTPException, Request
 
 logger = logging.getLogger(__name__)
 
@@ -79,3 +81,104 @@ def require_app_access(app_code: str) -> Callable:
         return wrapper
 
     return decorator
+
+
+def require_app_access_dep(app_code: str):
+    """
+    FastAPI Dependency-style gate (counterpart to `require_app_access`).
+
+    Designed for router-level enforcement, e.g.:
+
+        from shared.services.authz_decorators import require_app_access_dep
+        app.include_router(
+            template_router,
+            prefix="/api",
+            dependencies=[Depends(require_app_access_dep("docflow"))],
+        )
+
+    Per-stage kill-switch (instant rollback, no code change):
+        PLATFORM_APP_GATES_ENABLED=docflow,chatbot
+        # restart backend → only those apps' router-level gates run
+        # any other app_code → dep is a no-op (auth still required, but
+        # no authz check)
+
+    Public sub-path bypass: paths containing "/public/" (e.g. document
+    signing endpoints) skip BOTH the auth and authz checks. The handlers
+    themselves verify the public token / OTP / API key.
+
+    Behavioral guarantees:
+      - Public sub-paths → pass through with no auth check.
+      - Otherwise calls `shared.auth.get_current_user_dict` to resolve the
+        bearer token. Missing/invalid → 401.
+      - When kill-switch enables this app AND user is not entitled
+        → 403 with `{error, app_code, reason}`.
+      - When kill-switch disables this app (default), the dep just passes
+        through after authentication — pure no-op.
+      - Emits `[AUTHZ:dep]` log line every request when the gate is on.
+    """
+    import os
+    from shared.auth import get_current_user_dict
+    from fastapi import Request as _Req
+
+    def _gate_active() -> bool:
+        csv = os.environ.get("PLATFORM_APP_GATES_ENABLED", "").strip()
+        if not csv:
+            return False
+        enabled = {x.strip().lower() for x in csv.split(",") if x.strip()}
+        return app_code.lower() in enabled
+
+    async def _dep(request: _Req) -> Optional[dict]:
+        # === Public sub-path bypass — runs BEFORE any auth dependency ===
+        # Some routers mix authenticated handlers AND no-auth public
+        # handlers (e.g. `/api/docflow/documents/public/{token}` in the
+        # same `document_routes.py` router). For paths containing
+        # "/public/", skip auth entirely. The handlers themselves verify
+        # the public token / OTP / API key.
+        path = request.url.path or ""
+        if "/public/" in path:
+            return None
+
+        # === Auth (manual invocation so the public bypass above wins) ===
+        from fastapi.security import HTTPBearer
+
+        bearer = HTTPBearer(auto_error=True)
+        creds = await bearer(request)
+        current_user = await get_current_user_dict(creds)
+
+        # Normalize: get_current_user_dict returns {user_id, tenant_id} but
+        # the authorization service everywhere reads user.get("id").
+        if current_user and "id" not in current_user and current_user.get("user_id"):
+            current_user = {**current_user, "id": current_user["user_id"]}
+
+        if not _gate_active():
+            # Gate is OFF for this app — pass through after auth resolves.
+            return current_user
+
+        # Lazy db import to avoid circular imports at module load time.
+        from server import db  # type: ignore
+        from shared.services.authorization_service import (
+            get_authorization_service,
+        )
+
+        authz = get_authorization_service(db)
+        result = await authz.user_has_app_access(current_user, app_code)
+
+        logger.info(
+            f"[AUTHZ:dep] app={app_code} path={request.url.path} "
+            f"user={current_user.get('id')} tenant={current_user.get('tenant_id')} "
+            f"allowed={result.allowed} tier={result.tier} reason={result.reason}"
+        )
+
+        if not result.allowed:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "error": "app_access_denied",
+                    "app_code": app_code,
+                    "reason": result.reason,
+                },
+            )
+        return current_user
+
+    return _dep
+
