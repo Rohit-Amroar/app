@@ -495,7 +495,18 @@ except Exception as e:
 # Form Builder Module (Refactored - Phase 3 Step 2)
 try:
     from modules.form_builder import form_builder_router
-    app.include_router(form_builder_router, prefix="/api/form-builder", tags=["Form Builder"])
+    from fastapi import Depends as _Depends_fb
+    from shared.services.authz_decorators import require_app_access_dep as _gate_fb
+    # Stage 4: gate, except for public form-submission endpoints.
+    app.include_router(
+        form_builder_router,
+        prefix="/api/form-builder",
+        tags=["Form Builder"],
+        dependencies=[_Depends_fb(_gate_fb(
+            "form_builder",
+            extra_public_patterns=["/submit$", "/submit-with-crm$"],
+        ))],
+    )
     logger.info("Form Builder routes loaded successfully")
 except Exception as e:
     logger.warning(f"Form Builder routes not loaded: {str(e)}")
@@ -503,7 +514,15 @@ except Exception as e:
 # Flow Builder Module
 try:
     from modules.flow_builder.api.flows_api import router as flows_router
-    app.include_router(flows_router, prefix="/api/flow-builder", tags=["Flow Builder"])
+    from fastapi import Depends as _Depends_fl
+    from shared.services.authz_decorators import require_app_access_dep as _gate_fl
+    # Stage 4: gate. No public webhook endpoints currently registered.
+    app.include_router(
+        flows_router,
+        prefix="/api/flow-builder",
+        tags=["Flow Builder"],
+        dependencies=[_Depends_fl(_gate_fl("flow_builder"))],
+    )
     logger.info("Flow Builder routes loaded successfully")
 except Exception as e:
     logger.warning(f"Flow Builder routes not loaded: {str(e)}")
@@ -603,7 +622,19 @@ except Exception as e:
 # Survey Builder V2 Module
 try:
     from modules.survey_builder_v2.api.survey_routes import router as survey_v2_router
-    app.include_router(survey_v2_router, prefix="/api/survey-v2", tags=["Survey Builder V2"])
+    from fastapi import Depends as _Depends_sv
+    from shared.services.authz_decorators import require_app_access_dep as _gate_sv
+    # Stage 4: gate, but allow anonymous response submission via
+    # POST /surveys/{id}/responses (the matching GET stays authenticated).
+    app.include_router(
+        survey_v2_router,
+        prefix="/api/survey-v2",
+        tags=["Survey Builder V2"],
+        dependencies=[_Depends_sv(_gate_sv(
+            "survey_builder",
+            extra_public_patterns=["POST:/responses$"],
+        ))],
+    )
     logger.info("Survey Builder V2 routes loaded successfully")
 except Exception as e:
     logger.warning(f"Survey Builder V2 routes not loaded: {str(e)}")
@@ -783,11 +814,15 @@ try:
         metadata_api_router as schema_metadata_router
     )
     from modules.schema_builder import visualization_router as schema_visualization_router
-    app.include_router(schema_objects_router, prefix="/api/schema-builder", tags=["Schema Builder - Objects"])
-    app.include_router(schema_fields_router, prefix="/api/schema-builder", tags=["Schema Builder - Fields"])
-    app.include_router(schema_relationships_router, prefix="/api/schema-builder", tags=["Schema Builder - Relationships"])
-    app.include_router(schema_metadata_router, prefix="/api/schema-builder", tags=["Schema Builder - Metadata"])
-    app.include_router(schema_visualization_router, prefix="/api/schema-builder", tags=["Schema Builder - Visualization"])
+    from fastapi import Depends as _Depends_sb
+    from shared.services.authz_decorators import require_app_access_dep as _gate_sb
+    _schema_dep = _gate_sb("schema_builder")
+    # Stage 4: all schema_builder routers are internal admin endpoints — gate uniformly.
+    app.include_router(schema_objects_router, prefix="/api/schema-builder", tags=["Schema Builder - Objects"], dependencies=[_Depends_sb(_schema_dep)])
+    app.include_router(schema_fields_router, prefix="/api/schema-builder", tags=["Schema Builder - Fields"], dependencies=[_Depends_sb(_schema_dep)])
+    app.include_router(schema_relationships_router, prefix="/api/schema-builder", tags=["Schema Builder - Relationships"], dependencies=[_Depends_sb(_schema_dep)])
+    app.include_router(schema_metadata_router, prefix="/api/schema-builder", tags=["Schema Builder - Metadata"], dependencies=[_Depends_sb(_schema_dep)])
+    app.include_router(schema_visualization_router, prefix="/api/schema-builder", tags=["Schema Builder - Visualization"], dependencies=[_Depends_sb(_schema_dep)])
     logger.info("Schema Builder module routes loaded successfully")
 except Exception as e:
     logger.warning(f"Schema Builder module routes not loaded: {str(e)}")
@@ -795,7 +830,14 @@ except Exception as e:
 # Object Import Module (Create Objects via Excel)
 try:
     from modules.object_import import object_import_router
-    app.include_router(object_import_router, tags=["Object Import"])
+    from fastapi import Depends as _Depends_oi
+    from shared.services.authz_decorators import require_app_access_dep as _gate_oi
+    # Stage 4: gate under import_builder. No public endpoints.
+    app.include_router(
+        object_import_router,
+        tags=["Object Import"],
+        dependencies=[_Depends_oi(_gate_oi("import_builder"))],
+    )
     logger.info("Object Import module loaded successfully")
 except Exception as e:
     logger.warning(f"Object Import module not loaded: {str(e)}")

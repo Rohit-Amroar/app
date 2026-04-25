@@ -107,8 +107,15 @@ def require_app_access_dep(app_code: str, extra_public_patterns: Optional[list] 
               - Pattern starting ^   → exact path prefix
                                         (e.g. "^/api/foo" matches only paths
                                         starting with "/api/foo")
-            The implicit "/public/" pattern is always included; this list
-            is additive.
+              - "METHOD:pattern"     → method + pattern (METHOD ∈ GET,POST,
+                                        PUT,DELETE,PATCH); the path side may
+                                        itself use $ or ^ qualifiers.
+                                        (e.g. "POST:/responses$" matches
+                                        only POST requests ending in
+                                        "/responses", letting the GET on
+                                        the same path remain authenticated.)
+            The implicit "/public/" + "/public$" patterns are always
+            included; this list is additive.
 
     Per-stage kill-switch (instant rollback, no code change):
         PLATFORM_APP_GATES_ENABLED=docflow,chatbot
@@ -136,29 +143,46 @@ def require_app_access_dep(app_code: str, extra_public_patterns: Optional[list] 
 
     # Build the public-path matcher set once at construction time.
     # Patterns:
-    #   "...$" → endsWith
-    #   "^..." → startsWith
-    #   else   → substring
+    #   "...$"            → endsWith
+    #   "^..."            → startsWith
+    #   "METHOD:pattern"  → method-restricted (METHOD case-insensitive); the
+    #                       pattern may itself use $/^ qualifiers
+    #   else              → substring
     # Implicit set covers both "/public/" (sub-path) and "/public" suffix
     # (e.g. /api/chatbot-manager/bots/{id}/public has no trailing slash).
     raw_patterns = ["/public/", "/public$"]
     if extra_public_patterns:
         raw_patterns.extend(extra_public_patterns)
-    _suffix_patterns = [p[:-1] for p in raw_patterns if p.endswith("$")]
-    _prefix_patterns = [p[1:] for p in raw_patterns if p.startswith("^")]
-    _substr_patterns = [
-        p for p in raw_patterns if not p.endswith("$") and not p.startswith("^")
-    ]
 
-    def _is_public_path(path: str) -> bool:
-        for s in _suffix_patterns:
-            if path.endswith(s):
+    _ALLOWED_METHODS = {"GET", "POST", "PUT", "DELETE", "PATCH"}
+    # Normalised form: list of (method_or_None, pattern_kind, pattern_value)
+    # where pattern_kind ∈ {"prefix","suffix","contains"}.
+    _matchers = []
+    for p in raw_patterns:
+        method = None
+        body = p
+        if ":" in p:
+            head, sep, tail = p.partition(":")
+            if head.upper() in _ALLOWED_METHODS:
+                method = head.upper()
+                body = tail
+        if body.endswith("$"):
+            _matchers.append((method, "suffix", body[:-1]))
+        elif body.startswith("^"):
+            _matchers.append((method, "prefix", body[1:]))
+        else:
+            _matchers.append((method, "contains", body))
+
+    def _is_public_path(path: str, request_method: str) -> bool:
+        rm = (request_method or "").upper()
+        for m, kind, val in _matchers:
+            if m and m != rm:
+                continue
+            if kind == "suffix" and path.endswith(val):
                 return True
-        for p in _prefix_patterns:
-            if path.startswith(p):
+            if kind == "prefix" and path.startswith(val):
                 return True
-        for s in _substr_patterns:
-            if s in path:
+            if kind == "contains" and val in path:
                 return True
         return False
 
@@ -175,7 +199,7 @@ def require_app_access_dep(app_code: str, extra_public_patterns: Optional[list] 
         # handlers. For paths that match any registered public pattern,
         # skip auth entirely. Handlers verify tokens/OTP/API-keys.
         path = request.url.path or ""
-        if _is_public_path(path):
+        if _is_public_path(path, request.method):
             return None
 
         # === Auth (manual invocation so the public bypass above wins) ===

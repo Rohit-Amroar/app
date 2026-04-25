@@ -37,7 +37,7 @@ PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,...
 ## Current state
 - Canary scope: **1 tenant** (`PLATFORM_ACCESS_ENFORCEMENT_TENANTS`)
   - `29f1108a-efea-4785-b227-cab900b52624` (Demo Corp, free plan, ACTIVE)
-- App router-level gates: **DocFlow + Sales Console + Chatbot** (`PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot`)
+- App router-level gates: **DocFlow + Sales Console + Chatbot + Form/Flow/Schema/Survey/Import Builders** (`PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,form_builder,flow_builder,schema_builder,survey_builder,import_builder`)
   - **DocFlow gated routers** (12): template, template_enhanced, document, trigger, docflow_crm,
     generate_links, salesforce, cluebot, cluebot_lifecycle, package, package_template, email_template
   - **DocFlow public (untouched)**: package_public, package_public_link, package_public_api, template_public
@@ -46,9 +46,16 @@ PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,...
   - **Sales Console explicit public bypass**: `/web-to-lead/`
   - **Chatbot gated routers** (4): chatbots, conversations, knowledge, knowledge_enhanced
   - **Chatbot explicit public bypass**: `/chat$` (widget chat endpoint)
+  - **Form Builder gated**: form_builder_router with bypass `/submit$`, `/submit-with-crm$`
+  - **Flow Builder gated**: flows_router (no public)
+  - **Schema Builder gated**: 5 schema routers (objects, fields, relationships, metadata, visualization) — all internal admin
+  - **Survey Builder gated**: survey_v2_router with bypass `POST:/responses$` (method-aware)
+  - **Import Builder gated**: object_import_router (no public)
   - **Implicit `/public/` substring + `/public$` suffix bypass** applies to all
-  - **NOT gated under sales_console**: lightning_router (separate `lightning_builder` app)
-  - **NOT gated under chatbot**: clu_bot_router (separate AI CRM Assistant — no app_registry entry yet)
+  - **NOT gated**:
+    - `lightning_router` — no `app_registry` entry yet (TODO: add `lightning_builder` registry entry, then gate)
+    - `clu_bot_router` — no `app_registry` entry (separate AI CRM Assistant)
+    - `reporting`, `export_builder` — registry entries exist but no actual module/router
 - Global enforcement: **OFF**
 
 ## Pattern syntax for `extra_public_patterns`
@@ -58,6 +65,8 @@ PLATFORM_APP_GATES_ENABLED=docflow,sales_console,chatbot,...
 | `"foo"` | substring | `/api/foo/bar` |
 | `"foo$"` | endsWith | `/api/x/foo` (not `/api/foo/x`) |
 | `"^/api/foo"` | startsWith | `/api/foo/anything` |
+| `"POST:/foo$"` | method + suffix | only `POST` requests ending in `/foo` |
+| `"GET:/foo"` | method + substring | only `GET` requests containing `/foo` |
 
 ## Test users for stage validation
 - Admin (super-admin, bypasses strict denies): `admin@democorp.com / DemoPass123!`
