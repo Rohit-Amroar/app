@@ -1,13 +1,61 @@
 # Phase 6 Deprecation Inventory
 
 **Date**: Apr 27, 2026
-**Status**: 🟡 Cleanup in progress
+**Status**: ✅ **CLOSED** — Workstream B complete. See iteration_29.json (232/232 pass).
 
 ## Goals
 Remove the legacy module-enforcement layer now that Phase 5 canonical
 authorization (`require_app_access_dep` + `app_registry` +
 `tenant_app_assignments`) has been live and stable in production with
 `PLATFORM_ACCESS_ENFORCEMENT_ENABLED=true`.
+
+## Items completed
+
+### B2: ModuleEnforcementMiddleware — DEPRECATED (default off, reversible)
+- `server.py` L327-355: middleware registration now gated behind
+  `LEGACY_MODULE_ENFORCEMENT_MIDDLEWARE_ENABLED` (default **false**).
+- File `enforcement_middleware.py` is **kept intact** for instant
+  rollback (no dead-code deletion).
+- Reversibility verified: setting the env to `true` and restarting brings
+  the middleware back online (logged at WARNING level). Default-off
+  startup logged at INFO.
+
+### B3: `<ModuleGate>` → `<AppAccessGate>` — MIGRATED
+- `routes/AppRoutes.jsx`: 42 `<ModuleGate moduleCode="…">` JSX tags
+  replaced with `<AppAccessGate appCode="<canonical>" legacyModuleCode="<legacy>">`.
+  `ModuleGate` import removed from this file.
+- `pages/Setup/SetupPage.jsx`: untouched. Its `<ModuleMenuButton moduleCode="…">`
+  usages render sidebar links (not gates) and are out of Phase 6 scope.
+- `AppAccessGate` already had silent fallback to `ModuleGate` when the
+  canonical shell hasn't hydrated — verified live via console warnings.
+
+### B4: `/api/runtime/modules/states` — DEPRECATED (functional)
+- `runtime_api.py` L145-186: emits RFC 8594 headers
+  `Deprecation: true`, `Sunset: Wed, 31 Dec 2026 00:00:00 GMT`,
+  `Link: </api/runtime/shell>; rel="successor-version"`.
+- Per-call WARN log: `[phase6:deprecated] /api/runtime/modules/states called user=… tenant=… — migrate to /api/runtime/shell`.
+- Body shape unchanged → frontend `ModuleContext` and
+  `useModuleEntitlements` continue to work without modification.
+
+## Verification
+- Backend regression: **232/232 pass** (221 prior + 11 new
+  `tests/test_phase6_deprecation.py`).
+- Frontend e2e: 3/3 smoke flows pass — CRM `/crm-platform` loads
+  (Sales Console + Object Manager shell), DocFlow `/docflow` loads
+  (DocFlow dashboard), DocFlow `/chatbot` correctly gated with
+  "Upgrade Required".
+
+## Reversibility checklist
+- B2: `echo "LEGACY_MODULE_ENFORCEMENT_MIDDLEWARE_ENABLED=true" >> /app/backend/.env && sudo supervisorctl restart backend`.
+- B3: `git revert <commit>` brings legacy `<ModuleGate>` JSX back; AppAccessGate silent fallback would also handle outage.
+- B4: remove the 3 header lines in `runtime_api.py` and the warning
+  log; one-line change.
+
+## Out-of-scope items (kept intact)
+- `enforcement_middleware.py` file — kept for rollback.
+- `pages/Setup/SetupPage.jsx` `<ModuleMenuButton>` — sidebar render concern, not a route gate.
+- `components/ModuleGate.jsx` — still used internally as fallback by AppAccessGate.
+- Pre-existing `ActivityService` `_id`/`ObjectId` JSON-encoding 500 — separate ticket.
 
 ## Items in scope
 1. `ModuleEnforcementMiddleware` — backend HTTP middleware that maps URL

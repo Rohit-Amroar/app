@@ -27,9 +27,13 @@
 - Routers gated with `Depends(require_app_access_dep("<app_code>"))`.
 - `.env` `PLATFORM_APP_GATES_ENABLED` extended.
 
-**B: Legacy cleanup — PAUSED** per user Decision 3. Awaiting explicit user approval.
+**B: Phase 6 Cleanup — CLOSED (Apr 27, 2026) ✅**
+- `ModuleEnforcementMiddleware` deprecated: registration feature-flagged behind `LEGACY_MODULE_ENFORCEMENT_MIDDLEWARE_ENABLED` (default off). Class file retained for instant rollback.
+- Frontend: 42 `<ModuleGate>` usages in `routes/AppRoutes.jsx` migrated to `<AppAccessGate appCode legacyModuleCode>`; `ModuleGate` import removed from that file. `SetupPage.jsx <ModuleMenuButton>` left untouched (sidebar render, not a gate).
+- `GET /api/runtime/modules/states` marked deprecated: emits `Deprecation: true`, `Sunset`, and `Link: …rel="successor-version"` headers (RFC 8594) + per-call WARN log; body shape unchanged for compatibility.
+- Tests: **232/232 pass** (221 prior + 11 new `test_phase6_deprecation.py`) + 3/3 frontend e2e flows (iteration 29).
 
-Detailed completion doc: `/app/memory/ROUND1_COMPLETION.md`.
+Detailed completion docs: `/app/memory/ROUND1_COMPLETION.md`, `/app/memory/PHASE6_DEPRECATION_INVENTORY.md`.
 
 ### Phase 85: P0 Security Hardening — `/api/admin/setup` (Feb 25) ✅
 **Problem**: `/api/admin/setup` was publicly accessible, accepted password in the URL (query param), and leaked the existing admin's email in its "already exists" response — a classic email-enumeration + credential-in-URL vector.
