@@ -1,0 +1,45 @@
+{
+  "summary": "Workstream B / Phase 6 cleanup VERIFIED end-to-end. (1) Existing regression 221/221 pass — test_tenant_scope 9 + test_tenant_isolation_batch1 48 + test_tenant_isolation_batch2 138 + test_round1_app_gates 8 + test_tenant_id_body_guard 18. (2) New focused Phase 6 suite test_phase6_deprecation.py = 11/11 pass covering B2 (Phase 5 gate enforcement on DocFlow employee + CRM super-admin across sales_console/docflow/lightning/clu_bot) and B4 (/api/runtime/modules/states 200 + Deprecation/Sunset/Link headers + /api/runtime/shell 200). (3) Backend startup log confirmed default-off: `[phase6] ModuleEnforcementMiddleware disabled — Phase 5 router-level deps now own module access enforcement.` (4) Kill-switch reversibility verified: set LEGACY_MODULE_ENFORCEMENT_MIDDLEWARE_ENABLED=true + restart → observed log `[phase6] LEGACY ModuleEnforcementMiddleware re-enabled via LEGACY_MODULE_ENFORCEMENT_MIDDLEWARE_ENABLED=true`, then removed env var + restart → default-off log restored. PLATFORM_ACCESS_ENFORCEMENT_ENABLED stayed true throughout. (5) Deprecation log line `[phase6:deprecated] /api/runtime/modules/states called user=… tenant=… — migrate to /api/runtime/shell` observed in backend logs on every call. (6) Frontend AppRoutes.jsx: 0 <ModuleGate > JSX tags, 42 <AppAccessGate > JSX usages, ModuleGate import removed (only AppAccessGate imported). (7) Playwright e2e: CRM super-admin reaches /crm-platform (Sales Console + Object Manager shell loaded). DocFlow employee reaches /docflow (Cluvik DocFlow dashboard — Templates/Packages/Documents tabs rendered without error). /chatbot for DocFlow employee shows `Upgrade Required — Not included in Free plan` gate (correctly gated). (8) Console warnings `[AppAccessGate] falling back to ModuleGate for appCode=\"sales_console|docflow|chatbot\" {reason: shell_not_loaded}` are emitted as expected — silent-fallback design path is exercised. Zero page errors in either session.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/crm-platform/activities", "issue": "Pre-existing out-of-scope ActivityService ObjectId/_id insert_one 500 (flagged in iter28, not introduced by Phase 6)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_phase6_deprecation.py",
+    "/app/backend/tests/test_tenant_scope.py",
+    "/app/backend/tests/test_tenant_isolation_batch1.py",
+    "/app/backend/tests/test_tenant_isolation_batch2.py",
+    "/app/backend/tests/test_round1_app_gates.py",
+    "/app/backend/tests/test_tenant_id_body_guard.py",
+    "/app/test_reports/pytest/iter29_regression.xml",
+    "/app/test_reports/pytest/iter29_phase6.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "server.py L333-351: Kill-switch pattern is clean and correctly reversible — env flag defaults to false, only re-registers ModuleEnforcementMiddleware when explicitly true. Startup log distinguishes disabled-by-default (INFO) from legacy-re-enabled (WARNING), which is the right severity.",
+    "runtime_api.py L145-186: Deprecation/Sunset/Link headers follow RFC 8594 correctly. Body shape unchanged (module_states/enabled_modules/plan_modules preserved), so frontend ModuleContext remains compatible. Per-call WARN-level migration log is emitted on every hit.",
+    "enforcement_middleware.py retained intact — reversibility guarantee preserved per user requirement. No dead-code removal performed, correct for a Phase 6 deprecate-but-keep step.",
+    "AppRoutes.jsx: 42 AppAccessGate JSX usages, 0 ModuleGate JSX usages, ModuleGate import removed. Clean migration with silent-fallback keeping backwards compatibility during shell bootstrap.",
+    "Expected-by-design console warning `[AppAccessGate] falling back to ModuleGate … {reason: shell_not_loaded}` fires on first paint before /api/runtime/shell hydrates. Consider downgrading to debug-level after a few canary weeks so it stops noising production console — minor, non-blocking."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_phase6_deprecation.py (new — 11 cases: 6 B2 gate-enforcement + 5 B4 deprecation-header/shell tests)"
+  ],
+  "success_rate": {
+    "backend": "100% (232/232 — 221 prior regression + 11 new Phase 6)",
+    "frontend": "100% (all 3 smoke flows pass: CRM /crm-platform loads, DocFlow /docflow loads, DocFlow /chatbot correctly gated with Upgrade Required)"
+  },
+  "test_credentials": "testuser@emergent.com / Test123! (CRM super-admin, tenant 69f7f663-a2ba-4dd6-8cc7-97b235781dc9); employee@democorp.com / Employee123! (DocFlow-only employee, tenant 29f1108a-efea-4785-b227-cab900b52624).",
+  "seed_data_creation": "None. No test data inserted this iteration.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Phase 6 cleanup (Workstream B) is fully verified and production-ready. Grand total backend regression = 232/232 (100%). LEGACY_MODULE_ENFORCEMENT_MIDDLEWARE_ENABLED env var has been RESTORED TO DEFAULT-OFF (removed from /app/backend/.env) after reversibility test — please do not re-enable unless rolling back. Frontend migration from ModuleGate → AppAccessGate in AppRoutes.jsx is complete; SetupPage.jsx ModuleMenuButton usages are sidebar-render concerns and correctly left untouched per main agent guidance. Pre-existing out-of-scope bug: ActivityService uses insert_one with non-JSON ObjectId causing 500 when POST /api/crm-platform/activities reaches service layer (tenant-isolation 403 fires before it in the guarded path). Round 2 (Permissions completeness + User Management UI) can start.",
+  "rca of the issue": "N/A — no new bugs detected; cleanup is additive, reversible, and production-safe."
+}

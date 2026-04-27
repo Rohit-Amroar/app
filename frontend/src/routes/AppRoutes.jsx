@@ -8,10 +8,8 @@ import { Routes, Route, Navigate, useParams } from 'react-router-dom';
 // Admin Module (Isolated Super Admin Portal)
 import { AdminRoutes } from '../modules/admin';
 
-// Module access gate
-import ModuleGate from '../components/ModuleGate';
-
-// Phase 4 — canonical AppAccessGate (falls back to ModuleGate when shell unavailable)
+// Phase 6 — canonical AppAccessGate (silently falls back to legacy ModuleGate
+// internally when the canonical shell endpoint is unavailable).
 import AppAccessGate from '../platform/components/AppAccessGate';
 import AccessPendingPage from '../platform/pages/AccessPendingPage';
 import { resolveLandingRoute } from '../platform/utils/appRouteMap';
@@ -372,140 +370,140 @@ const AppRoutes = () => {
       
       <Route path="/flows" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="flow_builder">
+          <AppAccessGate appCode="flow_builder" legacyModuleCode="flow_builder">
             <FlowListPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/form-builder" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="form_builder">
+          <AppAccessGate appCode="form_builder" legacyModuleCode="form_builder">
             <FormBuilderPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/form-builder/editor/:formId?" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="form_builder">
+          <AppAccessGate appCode="form_builder" legacyModuleCode="form_builder">
             <FormEditorPro />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/form-builder/submissions/:formId" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="form_builder">
+          <AppAccessGate appCode="form_builder" legacyModuleCode="form_builder">
             <FormSubmissions />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/form-builder/web-to-lead" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="form_builder">
+          <AppAccessGate appCode="form_builder" legacyModuleCode="form_builder">
             <WebToLeadGenerator />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
      
       <Route path="/flows/new" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="flow_builder">
+          <AppAccessGate appCode="flow_builder" legacyModuleCode="flow_builder">
             <ChooseAutomationType />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/flows/new/screen-mode" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="flow_builder">
+          <AppAccessGate appCode="flow_builder" legacyModuleCode="flow_builder">
             <ChooseScreenFlowMode />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/flows/:flowId/edit" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="flow_builder">
+          <AppAccessGate appCode="flow_builder" legacyModuleCode="flow_builder">
             <FlowEditorPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/flows/:flowId/info" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="flow_builder">
+          <AppAccessGate appCode="flow_builder" legacyModuleCode="flow_builder">
             <FlowInfoPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/flows/:flowId/run" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="flow_builder">
+          <AppAccessGate appCode="flow_builder" legacyModuleCode="flow_builder">
             <ScreenFlowRunner />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       
       {/* Chatbot Manager Routes */}
       <Route path="/setup/chatbot-manager" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="chatbot_manager">
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
             <ChatbotDashboard />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/chatbot-manager/create" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="chatbot_manager">
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
             <BotWizard />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/chatbot-manager/edit/:botId" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="chatbot_manager">
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
             <BotWizard />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/chatbot-manager/analytics/:botId" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="chatbot_manager">
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
             <AnalyticsDashboard />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       
       {/* DocFlow Routes */}
       <Route path="/setup/docflow" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="docflow">
+          <AppAccessGate appCode="docflow" legacyModuleCode="docflow">
             <DocFlowDashboard />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/docflow/templates/new" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="docflow">
+          <AppAccessGate appCode="docflow" legacyModuleCode="docflow">
             <TemplateEditor />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/docflow/templates/:templateId" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="docflow">
+          <AppAccessGate appCode="docflow" legacyModuleCode="docflow">
             <TemplateEditor />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/docflow/documents/generate" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="docflow">
+          <AppAccessGate appCode="docflow" legacyModuleCode="docflow">
             <GenerateDocumentWizard />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/docflow/documents/:id" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="docflow">
+          <AppAccessGate appCode="docflow" legacyModuleCode="docflow">
             <DocumentDetailPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       
@@ -559,74 +557,74 @@ const AppRoutes = () => {
       {/* DocFlow Package Routes */}
       <Route path="/setup/docflow/packages/create" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="docflow">
+          <AppAccessGate appCode="docflow" legacyModuleCode="docflow">
             <CreatePackagePage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/docflow/packages/:packageId/send" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="docflow">
+          <AppAccessGate appCode="docflow" legacyModuleCode="docflow">
             <SendPackagePage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/docflow/packages/:packageId/runs/:runId" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="docflow">
+          <AppAccessGate appCode="docflow" legacyModuleCode="docflow">
             <RunDetailPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/docflow/packages/:packageId" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="docflow">
+          <AppAccessGate appCode="docflow" legacyModuleCode="docflow">
             <PackageDetailPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       
       {/* Booking Routes */}
       <Route path="/booking" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="booking">
+          <AppAccessGate appCode="booking" legacyModuleCode="booking">
             <DashboardPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/booking/bookings" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="booking">
+          <AppAccessGate appCode="booking" legacyModuleCode="booking">
             <BookingsPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/booking/services" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="booking">
+          <AppAccessGate appCode="booking" legacyModuleCode="booking">
             <ServicesPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/booking/staff" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="booking">
+          <AppAccessGate appCode="booking" legacyModuleCode="booking">
             <StaffPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/booking/calendar" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="booking">
+          <AppAccessGate appCode="booking" legacyModuleCode="booking">
             <CalendarPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/booking/widget" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="booking">
+          <AppAccessGate appCode="booking" legacyModuleCode="booking">
             <WidgetGenerator />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       
@@ -645,63 +643,63 @@ const AppRoutes = () => {
       {/* CRM Platform - Gated by crm module */}
       <Route path="/crm-platform" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="crm">
+          <AppAccessGate appCode="sales_console" legacyModuleCode="crm">
             <CRMPlatformPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       
       {/* CRM Deep-link Routes - Object list and record views */}
       <Route path="/crm" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="crm">
+          <AppAccessGate appCode="sales_console" legacyModuleCode="crm">
             <CRMPlatformPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/crm/:objectType" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="crm">
+          <AppAccessGate appCode="sales_console" legacyModuleCode="crm">
             <CRMPlatformPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/crm/:objectType/:recordId" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="crm">
+          <AppAccessGate appCode="sales_console" legacyModuleCode="crm">
             <CRMPlatformPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       
       <Route path="/crm-platform/object-manager" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="crm">
+          <AppAccessGate appCode="sales_console" legacyModuleCode="crm">
             <ObjectManagerPage tenantId={localStorage.getItem('tenant_id')} />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       
       {/* Salesforce-style Object Manager */}
       <Route path="/object-manager" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="crm">
+          <AppAccessGate appCode="sales_console" legacyModuleCode="crm">
             <ObjectManagerListPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/object-manager/:objectName" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="crm">
+          <AppAccessGate appCode="sales_console" legacyModuleCode="crm">
             <ObjectManagerDetailPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/crm-platform/lightning-builder" element={
         <ProtectedRoute>
-          <ModuleGate moduleCode="crm">
+          <AppAccessGate appCode="sales_console" legacyModuleCode="crm">
             <LightningPageBuilderPage />
-          </ModuleGate>
+          </AppAccessGate>
         </ProtectedRoute>
       } />
 

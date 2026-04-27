@@ -332,13 +332,27 @@ app.add_middleware(
 # Note: Middleware is added in reverse order (last added runs first)
 try:
     from shared.services import EnforcementMiddleware, ModuleEnforcementMiddleware
-    
-    # Module enforcement middleware (checks if module is enabled for URL path)
-    app.add_middleware(ModuleEnforcementMiddleware)
-    
-    # Subscription enforcement middleware (checks tenant status)
+
+    # Phase 6 deprecation: ModuleEnforcementMiddleware is superseded by the
+    # canonical Phase 5 dependency (`require_app_access_dep`) applied at the
+    # router level. The middleware is now disabled by default and only
+    # re-registered when LEGACY_MODULE_ENFORCEMENT_MIDDLEWARE_ENABLED=true.
+    # Reversible kill-switch — keep the import intact for fast rollback.
+    if os.environ.get("LEGACY_MODULE_ENFORCEMENT_MIDDLEWARE_ENABLED", "false").lower() == "true":
+        app.add_middleware(ModuleEnforcementMiddleware)
+        logger.warning(
+            "[phase6] LEGACY ModuleEnforcementMiddleware re-enabled via "
+            "LEGACY_MODULE_ENFORCEMENT_MIDDLEWARE_ENABLED=true"
+        )
+    else:
+        logger.info(
+            "[phase6] ModuleEnforcementMiddleware disabled — Phase 5 "
+            "router-level deps now own module access enforcement."
+        )
+
+    # Subscription enforcement middleware (checks tenant status) — UNCHANGED.
     app.add_middleware(EnforcementMiddleware)
-    
+
     logger.info("Runtime enforcement middleware loaded successfully")
 except Exception as e:
     logger.warning(f"Runtime enforcement middleware not loaded: {str(e)}")

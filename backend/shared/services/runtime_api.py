@@ -7,7 +7,7 @@ These endpoints are used by:
 - Frontend to display usage meters and warnings
 - Backend services that need to check entitlements without dependencies
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from typing import Dict, Any, List
 import logging
 
@@ -144,25 +144,46 @@ async def get_enabled_modules(
 
 @router.get("/modules/states")
 async def get_module_states(
+    response: Response,
     current_user: User = Depends(get_current_user),
     service: RuntimeEnforcementService = Depends(get_service)
 ) -> Dict[str, Any]:
     """
     Get ALL modules with their states for the current tenant.
-    
+
+    DEPRECATED (Phase 6, Apr 27 2026): This endpoint is superseded by
+    GET /api/runtime/shell which returns canonical app entitlement data.
+    Existing callers continue to work — `Deprecation` and `Sunset` headers
+    are emitted per RFC 8594 to allow clients to track migration. The
+    endpoint will remain functional through the Phase 6 observation
+    window. Plan to migrate frontend `ModuleContext` and
+    `useModuleEntitlements` to consume `/api/runtime/shell` directly.
+
     This is the V3 API that returns every module with its access state:
     - ACTIVE: Module is enabled and user has access
     - PLAN_LOCKED: Module not included in current subscription plan
     - ADMIN_DISABLED: Tenant administrator has disabled the module
     - LICENSE_REQUIRED: Module requires a seat/license the user doesn't have
-    
+
     Resolution Hierarchy:
     1. Plan → Determines which modules are available for the tenant
     2. Module Entitlement → Admin can override to enable/disable
     3. License/Seat → User-level access based on assigned licenses
-    
+
     UI should NEVER hide modules - show them with appropriate badges.
     """
+    # Phase 6 deprecation signals (RFC 8594).
+    response.headers["Deprecation"] = "true"
+    response.headers["Sunset"] = "Wed, 31 Dec 2026 00:00:00 GMT"
+    response.headers["Link"] = (
+        '</api/runtime/shell>; rel="successor-version"'
+    )
+    logger.info(
+        "[phase6:deprecated] /api/runtime/modules/states called "
+        "user=%s tenant=%s — migrate to /api/runtime/shell",
+        getattr(current_user, "id", "?"),
+        getattr(current_user, "tenant_id", "?"),
+    )
     tenant_id = current_user.tenant_id
     
     # Get tenant info for plan
