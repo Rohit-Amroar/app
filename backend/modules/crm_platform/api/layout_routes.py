@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/crm-platform/layouts", tags=["Layouts"])
 class CreateLayoutRequest(BaseModel):
     name: str
     object_type_id: str
-    tenant_id: str
+    tenant_id: Optional[str] = None  # Verified against JWT; override rejected if mismatched.
     tabs: List[Dict[str, Any]] = []
     is_default: bool = False
 
@@ -32,8 +32,14 @@ class UpdateLayoutRequest(BaseModel):
     is_default: Optional[bool] = None
 
 @router.post("")
-async def create_layout(request: CreateLayoutRequest):
+async def create_layout(
+    request: CreateLayoutRequest,
+    authoritative_tenant_id: str = Depends(get_authoritative_tenant_id),
+):
     """Create a new page layout"""
+    if request.tenant_id and request.tenant_id != authoritative_tenant_id:
+        raise HTTPException(status_code=403, detail="Tenant scope mismatch")
+    request.tenant_id = authoritative_tenant_id
     service = LayoutService(db)
     layout = await service.create_layout(request.dict())
     return layout

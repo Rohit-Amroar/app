@@ -1,0 +1,47 @@
+{
+  "summary": "Round 1 follow-up — Pydantic body-model tenant_id migration VERIFIED. All 6 target endpoints (activities, config, layouts, initialize, global-id, public/packages/create) correctly reject foreign tenant_id in body with HTTP 403 'Tenant scope mismatch', and both the matching-tenant and omitted-tenant backwards-compat paths pass the guard (no 403). New focused regression suite tests/test_tenant_id_body_guard.py = 18/18 pass. Full pre-existing regression 203/203 pass (test_tenant_scope 9 + batch1 48 + batch2 138 + round1_app_gates 8). Both audits clean: audit_tenant_id_body_trust.py reports 6/6 PROTECTED, audit_tenant_id_trust.py reports 6 intentional findings (admin_routes 2, template_public_routes 1, tenant_scope self-refs 3). Combined grand total 221/221 (100%).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/crm-platform/activities", "issue": "Pre-existing (OUT OF SCOPE per main agent): when a same-tenant or tenantless request actually reaches ActivityService.create_activity, the service returns 500 due to insert_one mutating the dict with a non-JSON-serialisable ObjectId. The tenant-isolation 403 guard fires BEFORE this service call, so the tenant-isolation contract is intact. Flagged here so the bug is not forgotten; the request explicitly states NOT to fix as part of Round 1 follow-up."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_tenant_id_body_guard.py",
+    "/app/backend/tests/test_tenant_scope.py",
+    "/app/backend/tests/test_tenant_isolation_batch1.py",
+    "/app/backend/tests/test_tenant_isolation_batch2.py",
+    "/app/backend/tests/test_round1_app_gates.py",
+    "/app/test_reports/pytest/iter28_body_guard.xml",
+    "/app/test_reports/pytest/iter28_regression.xml",
+    "/app/test_reports/tenant_id_body_audit.json",
+    "/app/test_reports/tenant_id_audit.json"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Guard pattern is consistent across all 5 CRM body-model handlers (activity_routes L51-53, config_routes L47-49, layout_routes L40-42, platform_routes L37-39 + L67-69): early 403 on mismatch, then assign authoritative tenant to request.tenant_id before service call. Matches Decision 5 (additive / production-safe).",
+    "package_public_api_routes.py create_package L742-751: API-key tenant is authoritative, body override accepted only when matching, else 403. The `api_key_tenant_id` empty check (L743-744) returns 400 not 403 which is correct — that's a malformed key, not a cross-tenant attempt.",
+    "IMPORTANT defense-in-depth note: Pydantic body-schema validation (HTTP 422) runs BEFORE the handler guard, so an incomplete foreign-tenant payload is rejected at 422 rather than 403. This is still safe (no write occurred) but means the 403 path only fires for schema-valid payloads. No action needed — the isolation contract holds either way.",
+    "Tests correctly use schema-valid bodies (with `type`, `object_type_id`, `activity_date`, etc.) to ensure the 403 guard — not Pydantic — is what's being exercised.",
+    "Audit script audit_tenant_id_body_trust.py's recognition of the guard via either `Depends(get_authoritative_tenant_id)` OR a literal 'Tenant scope mismatch' string is pragmatic but slightly brittle — if anyone refactors the error message, the audit could silently drop its protection signal. Acceptable for now; could be hardened by looking for the full pattern `request.tenant_id and request.tenant_id != authoritative_tenant_id` via AST. Low priority.",
+    "DocFlow API-key generation endpoint /api/public/packages/api-keys/generate returns a full raw key once; tests created a TEST_-prefixed key. No cleanup implemented — negligible data leakage for test collection (docflow_api_keys). Could add teardown in a future iteration."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_tenant_id_body_guard.py (new — 18 targeted cases, 3 scenarios × 5 CRM endpoints + 3 scenarios × 1 public-API endpoint)"
+  ],
+  "success_rate": {
+    "backend": "100% (221/221 — 18 new body-guard + 203 existing regression)",
+    "frontend": "n/a (backend-only request)"
+  },
+  "test_credentials": "testuser@emergent.com/Test123! (CRM super-admin, tenant 69f7f663-a2ba-4dd6-8cc7-97b235781dc9); employee@democorp.com/Employee123! (DocFlow-only employee, tenant 29f1108a-efea-4785-b227-cab900b52624). DocFlow API key generated on-the-fly by fixture via /api/public/packages/api-keys/generate using CRM super-admin JWT.",
+  "seed_data_creation": "One DocFlow API key (name='TEST_tenant_body_guard_key') per test run, inserted into docflow_api_keys. Not cleaned up (low risk, prefixed for easy bulk deletion later).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Round 1 follow-up (Workstream A — Pydantic body-model tenant_id migration) is FULLY VERIFIED. All 6 endpoints guarded; new suite tests/test_tenant_id_body_guard.py covers foreign/matching/omitted scenarios per endpoint. Grand total regression 221/221 (100%). Workstream B (legacy ModuleEnforcementMiddleware / frontend ModuleGate cleanup) remains EXPLICITLY PAUSED. Pre-existing ActivityService ObjectId/insert_one 500 bug is OUT OF SCOPE — do not fix. For future: (a) the body-guard audit script accepts string match 'Tenant scope mismatch' as proof of protection; harden to AST-match the full `if request.tenant_id and request.tenant_id != authoritative_tenant_id` pattern if refactoring error copy. (b) teardown for TEST_-prefixed docflow_api_keys rows would tidy the collection. Neither is blocking.",
+  "rca of the issue": "N/A — no bugs introduced by Round 1 follow-up. Migration is correct, additive, and production-safe."
+}

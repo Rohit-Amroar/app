@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/crm-platform/config", tags=["Configuration"])
 
 class CreateConfigRequest(BaseModel):
     object_type_id: str
-    tenant_id: str
+    tenant_id: Optional[str] = None  # Verified against JWT; override rejected if mismatched.
     fields: List[Dict[str, Any]] = []
     highlighted_fields: List[str] = []
     standard_buttons: List[Dict[str, Any]] = []
@@ -40,9 +40,13 @@ class AddValidationRuleRequest(BaseModel):
 
 @router.post("")
 async def create_or_update_config(
-    request: CreateConfigRequest
+    request: CreateConfigRequest,
+    authoritative_tenant_id: str = Depends(get_authoritative_tenant_id),
 ):
     """Create or update object configuration"""
+    if request.tenant_id and request.tenant_id != authoritative_tenant_id:
+        raise HTTPException(status_code=403, detail="Tenant scope mismatch")
+    request.tenant_id = authoritative_tenant_id
     service = ConfigService(db)
     config = await service.create_or_update_config(request.dict())
     return config

@@ -1,0 +1,60 @@
+{
+  "total_findings": 6,
+  "files_affected": 5,
+  "rows": [
+    {
+      "file": "modules/crm_platform/api/layout_routes.py",
+      "handler_line": 35,
+      "handler": "create_layout",
+      "body_model": "CreateLayoutRequest",
+      "model_line": 22,
+      "param_name": "request",
+      "protected": true
+    },
+    {
+      "file": "modules/crm_platform/api/platform_routes.py",
+      "handler_line": 32,
+      "handler": "initialize_platform",
+      "body_model": "InitializeRequest",
+      "model_line": 23,
+      "param_name": "request",
+      "protected": true
+    },
+    {
+      "file": "modules/crm_platform/api/platform_routes.py",
+      "handler_line": 61,
+      "handler": "create_global_id",
+      "body_model": "CreateGlobalIDRequest",
+      "model_line": 26,
+      "param_name": "request",
+      "protected": true
+    },
+    {
+      "file": "modules/crm_platform/api/activity_routes.py",
+      "handler_line": 46,
+      "handler": "create_activity",
+      "body_model": "CreateActivityRequest",
+      "model_line": 24,
+      "param_name": "request",
+      "protected": true
+    },
+    {
+      "file": "modules/crm_platform/api/config_routes.py",
+      "handler_line": 42,
+      "handler": "create_or_update_config",
+      "body_model": "CreateConfigRequest",
+      "model_line": 22,
+      "param_name": "request",
+      "protected": true
+    },
+    {
+      "file": "modules/docflow/api/package_public_api_routes.py",
+      "handler_line": 731,
+      "handler": "create_package",
+      "body_model": "CreatePackageRequest",
+      "model_line": 116,
+      "param_name": "req",
+      "protected": true
+    }
+  ]
+}

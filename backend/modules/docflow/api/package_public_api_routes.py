@@ -739,9 +739,16 @@ async def create_package(
     field-level assignment per template, delivery modes (email / public_link),
     and webhook configuration.
     """
-    tenant_id = req.tenant_id or api_key.get("tenant_id")
-    if not tenant_id:
-        raise HTTPException(status_code=400, detail="tenant_id is required")
+    api_key_tenant_id = api_key.get("tenant_id")
+    if not api_key_tenant_id:
+        raise HTTPException(status_code=400, detail="API key has no tenant_id")
+    # Round-1 follow-up: API-key tenant is authoritative. Body override only
+    # accepted when it MATCHES the api-key tenant; otherwise reject 403 to
+    # prevent cross-tenant package creation by a leaked/misused key.
+    if req.tenant_id and req.tenant_id != api_key_tenant_id:
+        raise HTTPException(status_code=403, detail="Tenant scope mismatch")
+    tenant_id = api_key_tenant_id
+    req.tenant_id = tenant_id
 
     frontend_url = os.environ.get("FRONTEND_URL", "")
     errors = []

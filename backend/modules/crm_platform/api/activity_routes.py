@@ -22,7 +22,7 @@ db = mongo_client[db_name]
 router = APIRouter(prefix="/api/crm-platform/activities", tags=["Activities"])
 
 class CreateActivityRequest(BaseModel):
-    tenant_id: str
+    tenant_id: Optional[str] = None  # Verified against JWT; override rejected if mismatched.
     object_type: str
     record_id: str
     type: ActivityType
@@ -43,8 +43,14 @@ class UpdateActivityRequest(BaseModel):
     completed_date: Optional[datetime] = None
 
 @router.post("")
-async def create_activity(request: CreateActivityRequest):
+async def create_activity(
+    request: CreateActivityRequest,
+    authoritative_tenant_id: str = Depends(get_authoritative_tenant_id),
+):
     """Create a new activity"""
+    if request.tenant_id and request.tenant_id != authoritative_tenant_id:
+        raise HTTPException(status_code=403, detail="Tenant scope mismatch")
+    request.tenant_id = authoritative_tenant_id
     service = ActivityService(db)
     activity = await service.create_activity(request.dict())
     return activity

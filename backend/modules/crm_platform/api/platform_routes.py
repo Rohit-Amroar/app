@@ -21,16 +21,22 @@ db = mongo_client[db_name]
 router = APIRouter(prefix="/api/crm-platform", tags=["CRM Platform"])
 
 class InitializeRequest(BaseModel):
-    tenant_id: str
+    tenant_id: Optional[str] = None  # Verified against JWT; override rejected if mismatched.
 
 class CreateGlobalIDRequest(BaseModel):
     object_type: str
     legacy_id: Optional[str] = None
-    tenant_id: str
+    tenant_id: Optional[str] = None  # Verified against JWT; override rejected if mismatched.
 
 @router.post("/initialize")
-async def initialize_platform(request: InitializeRequest):
+async def initialize_platform(
+    request: InitializeRequest,
+    authoritative_tenant_id: str = Depends(get_authoritative_tenant_id),
+):
     """Initialize CRM Platform for a tenant"""
+    if request.tenant_id and request.tenant_id != authoritative_tenant_id:
+        raise HTTPException(status_code=403, detail="Tenant scope mismatch")
+    request.tenant_id = authoritative_tenant_id
     registry = ObjectRegistryService(db)
     await registry.initialize_default_objects(request.tenant_id)
     return {"status": "initialized", "tenant_id": request.tenant_id}
@@ -52,8 +58,14 @@ async def get_object_type(object_type_id: str, tenant_id: str = Depends(get_auth
     return obj_type
 
 @router.post("/global-id")
-async def create_global_id(request: CreateGlobalIDRequest):
+async def create_global_id(
+    request: CreateGlobalIDRequest,
+    authoritative_tenant_id: str = Depends(get_authoritative_tenant_id),
+):
     """Create a global ID for a record"""
+    if request.tenant_id and request.tenant_id != authoritative_tenant_id:
+        raise HTTPException(status_code=403, detail="Tenant scope mismatch")
+    request.tenant_id = authoritative_tenant_id
     registry = ObjectRegistryService(db)
     result = await registry.create_global_id(
         request.object_type,
