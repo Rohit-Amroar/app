@@ -15,24 +15,19 @@
 ### Phase 11: DocFlow-Only Tenant Experience Refinement (Apr 9)
 ### Phase 12: Admin Panel — Create Tenant Flow (Apr 9)
 
-### Round 1 — Workstreams A + C (Feb 26, 2026) ✅
-**A: Tenant-Isolation Audit Fixes (P1)**
-- New helper `shared/services/tenant_scope.py` with two dependencies:
-  `get_authoritative_tenant_id` (strict — never grants silent cross-tenant access, even for super-admins) and `get_admin_authoritative_tenant_id` (relaxed for admin tooling).
-- 31 query-param endpoints across 7 CRM Platform files migrated:
-  `platform_routes.py` (5), `console_routes.py` (3), `activity_routes.py` (4), `config_routes.py` (3), `file_routes.py` (3), `layout_routes.py` (6), `workspace_routes.py` (7).
-- New audit script `scripts/audit_tenant_id_trust.py` reduced findings from 37 → 6 (all intentionally out-of-scope: 2 admin routes behind `require_admin_auth`, 1 public unauth API, 3 self-references in the helper itself).
-- Tests: 9 unit + 48 batch1 + 138 batch2 = **195/195 pass** (iterations 25, 26).
+### Round 1 — Workstreams A + C (Feb 26, 2026; closed Apr 27, 2026) ✅
+**A: Tenant-Isolation Audit Fixes (P1) — FULLY CLOSED**
+- New helper `shared/services/tenant_scope.py` with two dependencies (strict + admin variant). Decision 4: strict helper never grants silent cross-tenant access, even for super-admins.
+- **Query-param migration** (Feb 26): 31 endpoints across 7 CRM Platform files. Audit `audit_tenant_id_trust.py` 37 → 6 (intentional only).
+- **Pydantic body-model migration** (Apr 27): 6 endpoints across 5 files (CRM Platform 5 + DocFlow public API 1). New AST-based `audit_tenant_id_body_trust.py` reports 6/6 PROTECTED.
+- Tests: 9 unit + 48 batch1 + 138 batch2 + 8 round1-gates + 18 body-guard = **221/221 pass** (iterations 25, 26, 27, 28).
 
-**C: Missing app_registry entries (P2)**
-- Added canonical app rows for `lightning_builder` (setup_utility, ADMIN_CONSOLE_SEAT) and `clu_bot` (business_app).
-- Idempotent seed script `scripts/seed_round1_apps.py`.
-- `lightning_router` and `clu_bot_router` in `server.py` now wrapped with `Depends(require_app_access_dep("<app_code>"))`.
+**C: Missing app_registry entries (P2) — CLOSED**
+- Added canonical `lightning_builder` and `clu_bot` rows via idempotent seed.
+- Routers gated with `Depends(require_app_access_dep("<app_code>"))`.
 - `.env` `PLATFORM_APP_GATES_ENABLED` extended.
-- Live smoke + 8 targeted integration tests pass (iteration 27).
-- Combined Round 1 regression: **203/203 pass**.
 
-**B: Legacy cleanup — PAUSED** per user Decision 3. Awaiting explicit user approval before starting (`ModuleEnforcementMiddleware` removal, `ModuleGate→AppAccessGate` frontend migration, `/api/runtime/modules/states` deprecation).
+**B: Legacy cleanup — PAUSED** per user Decision 3. Awaiting explicit user approval.
 
 Detailed completion doc: `/app/memory/ROUND1_COMPLETION.md`.
 

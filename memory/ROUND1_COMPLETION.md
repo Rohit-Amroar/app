@@ -1,18 +1,91 @@
-# Round 1 Completion — Workstreams A + C
+# Round 1 Completion — Workstreams A + C (incl. Pydantic body-model follow-up)
 
-**Date**: Feb 26, 2026
-**Status**: ✅ A + C COMPLETE — Workstream B (legacy cleanup) PAUSED per user decision.
+**Date**: Feb 26 – Apr 27, 2026
+**Status**: ✅ A + C **FULLY CLOSED** — Workstream B (legacy cleanup) PAUSED per user decision.
 
 ---
 
-## Workstream A — Tenant-Isolation Audit Fixes (P1)
+## Workstream A — Tenant-Isolation Audit Fixes (P1) — CLOSED
 
 ### Outcome
-- **31 query-param endpoints** across 7 files migrated from
-  `tenant_id: str = Query(...)` → `tenant_id: str = Depends(get_authoritative_tenant_id)`.
-- Cross-tenant attacks now blocked at the dependency layer with `403 Tenant scope mismatch`.
-- Decision 4 honored: even Cluvik super-admins are blocked from silent
-  cross-tenant access on the strict helper.
+- **Query / Body / Form parameter migration** (initial pass): 31 endpoints across 7 files. Audit `audit_tenant_id_trust.py` 37 → 6 (intentional only).
+- **Pydantic body-model `tenant_id` migration** (follow-up pass): 6 endpoints across 5 files. Audit `audit_tenant_id_body_trust.py` reports 6/6 PROTECTED, 0 unprotected.
+- Cross-tenant attacks now blocked at the dependency / handler layer with `403 Tenant scope mismatch`.
+- Decision 4 honored: even Cluvik super-admins are blocked from silent cross-tenant access on the strict helper.
+
+### Migrated body-model endpoints (Apr 27)
+
+| File | Handler | Body model | Auth |
+|---|---|---|---|
+| `crm_platform/api/activity_routes.py` | `create_activity` | `CreateActivityRequest` | JWT |
+| `crm_platform/api/config_routes.py` | `create_or_update_config` | `CreateConfigRequest` | JWT |
+| `crm_platform/api/layout_routes.py` | `create_layout` | `CreateLayoutRequest` | JWT |
+| `crm_platform/api/platform_routes.py` | `initialize_platform` | `InitializeRequest` | JWT |
+| `crm_platform/api/platform_routes.py` | `create_global_id` | `CreateGlobalIDRequest` | JWT |
+| `docflow/api/package_public_api_routes.py` | `create_package` | `CreatePackageRequest` | API key |
+
+**Migration pattern (additive, non-breaking)**:
+1. Body field made `Optional[str] = None` so callers may omit it.
+2. Handler accepts `Depends(get_authoritative_tenant_id)` (JWT) **or** uses API-key tenant.
+3. If body `tenant_id` is set AND mismatches the authoritative source → `HTTP 403 Tenant scope mismatch`.
+4. Body `tenant_id` is then canonicalised to authoritative value before passing to service.
+
+### New audit script (Apr 27)
+`/app/backend/scripts/audit_tenant_id_body_trust.py` — AST-based scanner that
+identifies Pydantic `BaseModel` subclasses with a `tenant_id` field, then
+finds route handlers using them as body parameters. Tags each finding as
+`PROTECTED` (uses `get_authoritative_tenant_id` Depends OR has a `Tenant
+scope mismatch` guard string) or `UNPROTECTED`.
+
+### Helper module (unchanged, Feb 26)
+`/app/backend/shared/services/tenant_scope.py`
+- `get_authoritative_tenant_id` — strict (default for business routes).
+- `get_admin_authoritative_tenant_id` — relaxed admin variant.
+
+### Test coverage
+- Unit: `tests/test_tenant_scope.py` (9 cases).
+- Integration:
+  - `tests/test_tenant_isolation_batch1.py` (48 — Query-param batch).
+  - `tests/test_tenant_isolation_batch2.py` (138 — Query-param batch + writes).
+  - `tests/test_round1_app_gates.py` (8 — new app gates lightning/clu_bot).
+  - `tests/test_tenant_id_body_guard.py` (18 — body-model batch).
+- **Total: 221/221 pass** across iterations 25, 26, 27, 28.
+
+### Out-of-scope items intentionally NOT fixed
+- `admin_routes.py` (2 hits) — behind `require_admin_auth`, legitimate cross-tenant filtering.
+- `template_public_routes.py` (1 hit) — public unauth API, awaits API-key auth refactor.
+- `tenant_scope.py` (3 self-refs) — docstring + helper's own `Optional[str]=Query`.
+- **Pre-existing `ActivityService` `_id` / `ObjectId` JSON-encoding bug** — not introduced by Round 1, separate ticket.
+
+---
+
+## Workstream C — Missing app_registry entries (P2) — CLOSED (Feb 26)
+
+| app_code | Router | Prefix | License | Category |
+|---|---|---|---|---|
+| `lightning_builder` | `lightning_router` | `/api/lightning` | `ADMIN_CONSOLE_SEAT` | `setup_utility` |
+| `clu_bot` | `clu_bot_router` | `/api/clu-bot` | none | `business_app` |
+
+- Idempotent seed: `/app/backend/scripts/seed_round1_apps.py`.
+- `server.py`: both routers gated with `Depends(require_app_access_dep("<app_code>"))`.
+- `.env`: `PLATFORM_APP_GATES_ENABLED` extended.
+- Live smoke + 8 targeted integration tests pass (iteration 27).
+
+---
+
+## Workstream B — Phase 6 cleanup (PAUSED)
+
+Per user Decision 3, do NOT start without explicit re-approval. Tracked items:
+- Delete `ModuleEnforcementMiddleware`.
+- Migrate residual `<ModuleGate>` → `<AppAccessGate>`.
+- Deprecate `GET /api/runtime/modules/states`.
+
+---
+
+## Production observation
+- `PLATFORM_ACCESS_ENFORCEMENT_ENABLED=true` — unchanged.
+- `PLATFORM_APP_GATES_ENABLED` — extended with `lightning_builder,clu_bot`.
+- No Phase 5 logic was modified.
 
 ### New helper module
 `/app/backend/shared/services/tenant_scope.py`
