@@ -228,6 +228,25 @@ export default function useGuidedFillIn({
   const hasAnyRequired = totalRequired > 0;
   const allComplete = totalRequired > 0 && pendingFieldIds.length === 0;
 
+  // Phase 6/Round 1 UX fix — Issue 1 (Auto-jump):
+  // Free-typing field types (text, merge-with-input-fallback, manual-date)
+  // must NOT trigger auto-advance while the user is typing. The user has to
+  // explicitly click "Next", press Tab, or press Enter to move on. Atomic
+  // types (signature/initials/checkbox/radio/dropdown/auto-date) still
+  // auto-advance the moment the value becomes "filled".
+  const TYPING_TYPES = new Set(['text', 'email', 'number', 'phone']);
+  const isTypingField = (field) => {
+    if (!field) return false;
+    const t = getFieldType(field);
+    if (TYPING_TYPES.has(t)) return true;
+    if (t === 'date' && (field.dateMode || 'auto') === 'manual') return true;
+    if (t === 'merge' && field.fallbackToInput === true) {
+      // Free-typing unless the fallback is a checkbox.
+      return (field.fallbackInputType || 'text') !== 'checkbox';
+    }
+    return false;
+  };
+
   // Auto-advance: after a field is filled, move to the next UNFILLED navigable
   // field so the signer flows through everything (DocuSign-style), not just the
   // required ones. Falls back to next navigable if all are filled.
@@ -240,6 +259,12 @@ export default function useGuidedFillIn({
       setActiveFieldId(pendingFieldIds[0] || navigableFieldIds[0] || null);
       return;
     }
+    // Issue 1 fix: never auto-advance while the user is typing into a
+    // free-text field. Typing fires onChange → fieldValues update → this
+    // effect re-runs; without this guard focus jumps to the next field
+    // after the first character. User advances explicitly via Tab/Next.
+    if (isTypingField(activeField)) return;
+
     // Compute unfilled across all navigable (required + optional)
     const navUnfilled = navigableFields.filter(f => !isFilled(f, fieldValues)).map(f => f.id);
     const wasFilled = !navUnfilled.includes(activeFieldId);

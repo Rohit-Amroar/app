@@ -1341,7 +1341,14 @@ const PublicDocumentViewEnhanced = () => {
                       if (fieldAssignedTo) {
                         // Field has explicit assignment — check it matches current recipient
                         isAssigned = fieldAssignedTo === activeRcpt?.template_recipient_id || fieldAssignedTo === activeRcpt?.id;
-                      } else if (hasAssignments && signingTypes.has(f.type)) {
+                      } else if (hasAssignments) {
+                        // Issue 4 fix (recipient isolation): when the backend
+                        // gives us an authoritative assigned_field_ids list,
+                        // it applies to EVERY interactive field type, not just
+                        // signing fields. Previously this branch was gated by
+                        // `signingTypes.has(f.type)` which let non-signing
+                        // fields (text / merge / date / dropdown assigned to
+                        // recipient 2) leak to recipient 1.
                         isAssigned = assignedIds.includes(f.id);
                       }
                       // Backward compat: no assignment + no assigned_field_ids = visible to all

@@ -544,6 +544,13 @@ const InteractiveDocumentViewer = ({
       case 'text': {
         const baseFs = Number((field.style?.fontSize || '').toString().replace('px', '')) || 13;
         const effectiveFs = resolveResponsiveFontSize(baseFs, field.height, field.width);
+        // Issue 2 + 3 fix: render as a contained textarea so typed content
+        // wraps INSIDE the field boundary and scrolls vertically when it
+        // exceeds the field height — never overflowing onto surrounding
+        // document content. A plain <input> with whiteSpace:nowrap silently
+        // clipped text, which looked broken in the final PDF and during
+        // authoring. `resize:none` stops user-dragged resize; `overflow:auto`
+        // enables the in-field scrollbar when needed.
         const textStyle = {
           fontFamily: field.style?.fontFamily || undefined,
           fontSize: `${effectiveFs}px`,
@@ -552,18 +559,28 @@ const InteractiveDocumentViewer = ({
           textDecoration: field.style?.textDecoration || undefined,
           textAlign: field.style?.textAlign || undefined,
           color: field.style?.color || undefined,
-          // Keep text on a single line — prevents multi-line wrap that would
-          // visually overflow a short-height box. `text-overflow` kicks in
-          // naturally because the outer wrapper already has overflow:hidden.
-          whiteSpace: 'nowrap',
-          textOverflow: 'ellipsis',
-          lineHeight: 1.1,
+          whiteSpace: 'pre-wrap',
+          wordWrap: 'break-word',
+          overflowWrap: 'break-word',
+          wordBreak: 'break-word',
+          overflowX: 'hidden',
+          overflowY: 'auto',
+          resize: 'none',
+          lineHeight: 1.2,
         };
         return (
-          <input
-            type="text"
+          <textarea
             value={fieldValue || ''}
             onChange={(e) => !isDisabled && handleFieldChange(field.id, e.target.value)}
+            onKeyDown={(e) => {
+              // Single-line semantics: Enter should NOT insert a newline and
+              // should NOT auto-advance either — that's user Decision from
+              // Issue 1. Tab still advances via default browser behavior.
+              if (e.key === 'Enter') {
+                e.preventDefault();
+              }
+            }}
+            rows={1}
             placeholder={field.placeholder || field.defaultValue || field.label || 'Enter text...'}
             disabled={isDisabled}
             className={`w-full h-full px-2 py-1 border-2 border-blue-400 bg-blue-50 rounded focus:ring-2 focus:ring-blue-400 focus:border-transparent ${disabledStyle}`}
@@ -852,13 +869,29 @@ const InteractiveDocumentViewer = ({
                   <span className="text-xs text-gray-500">{field.label || mergeField}</span>
                 </div>
               ) : (
-                <input
-                  type={inputType}
+                <textarea
                   value={userEnteredValue}
                   onChange={(e) => !isDisabled && handleFieldChange(field.id, e.target.value)}
+                  onKeyDown={(e) => {
+                    // Issue 2/3: same wrap-inside-boundary behavior as text
+                    // fields — Enter must not insert a newline for single-line
+                    // semantics. Tab advances via browser default.
+                    if (e.key === 'Enter') e.preventDefault();
+                  }}
+                  rows={1}
                   placeholder={field.placeholder || field.defaultValue || field.label || mergeField || 'Enter value...'}
                   disabled={isDisabled}
                   className={`w-full h-full px-2 py-1 text-sm border-2 border-orange-400 bg-orange-50 rounded focus:ring-2 focus:ring-orange-400 focus:border-transparent ${disabledStyle}`}
+                  style={{
+                    whiteSpace: 'pre-wrap',
+                    wordWrap: 'break-word',
+                    overflowWrap: 'break-word',
+                    wordBreak: 'break-word',
+                    overflowX: 'hidden',
+                    overflowY: 'auto',
+                    resize: 'none',
+                    lineHeight: 1.2,
+                  }}
                 />
               )}
             </div>
