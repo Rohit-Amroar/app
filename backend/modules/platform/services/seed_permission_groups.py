@@ -18,6 +18,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from ..data.permission_groups_seed import (
     PERMISSION_GROUPS_DATA,
     SUPER_ADMIN_PERMISSIONS_SENTINEL,
+    TENANT_ADMIN_PERMISSIONS_SENTINEL,
     _SEED_VERSION,
 )
 
@@ -43,6 +44,21 @@ async def _resolve_all_permission_codes(db: AsyncIOMotorDatabase) -> list:
     return sorted(codes)
 
 
+async def _resolve_all_tenant_permission_codes(db: AsyncIOMotorDatabase) -> list:
+    """All permission codes scoped to a tenant (excludes platform-only).
+
+    Round 2 / Batch A: today every catalog row is `scope_type=tenant`, so this
+    returns the full sorted catalog. The function exists as a guard for
+    future platform-only codes; filter is applied in the query so callers
+    cannot accidentally over-grant.
+    """
+    cursor = db.permission_catalog.find(
+        {"scope_type": "tenant"}, {"_id": 0, "permission_code": 1}
+    )
+    rows = await cursor.to_list(None)
+    return sorted({r["permission_code"] for r in rows if r.get("permission_code")})
+
+
 async def seed_system_permission_groups(
     db: AsyncIOMotorDatabase,
 ) -> dict:
@@ -55,6 +71,7 @@ async def seed_system_permission_groups(
     await _ensure_permission_groups_indexes(db)
 
     all_codes = await _resolve_all_permission_codes(db)
+    tenant_codes = await _resolve_all_tenant_permission_codes(db)
 
     created = 0
     updated = 0
@@ -63,10 +80,12 @@ async def seed_system_permission_groups(
     for entry in PERMISSION_GROUPS_DATA:
         system_key = entry["system_key"]
 
-        # Resolve sentinel for super admin
+        # Resolve sentinels.
         perm_codes = entry["permission_codes"]
         if perm_codes == SUPER_ADMIN_PERMISSIONS_SENTINEL:
             perm_codes = all_codes
+        elif perm_codes == TENANT_ADMIN_PERMISSIONS_SENTINEL:
+            perm_codes = tenant_codes
 
         doc = {
             "system_key": system_key,

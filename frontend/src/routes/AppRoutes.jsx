@@ -110,6 +110,9 @@ import AcceptInvitePage from '../auth-pages/AcceptInvitePage';
 import ForgotPasswordPage from '../auth-pages/ForgotPasswordPage';
 import ResetPasswordPage from '../auth-pages/ResetPasswordPage';
 import UsersPage from '../setup/pages/UsersPage';
+// Round 2 / Batch A — new platform pages.
+import UserManagementPage from '../platform/pages/UserManagementPage';
+import PermissionManagerPage from '../platform/pages/PermissionManagerPage';
 import UserDetailPage from '../pages/UserDetailPage';
 
 // Step 5: Security Center Module
@@ -206,6 +209,17 @@ const AppRoutes = () => {
       <Route path="/setup/users" element={
         <ProtectedRoute>
           <UsersPage />
+        </ProtectedRoute>
+      } />
+      {/* Round 2 / Batch A — new platform pages (additive, do not replace legacy /setup/users). */}
+      <Route path="/setup/user-management" element={
+        <ProtectedRoute>
+          <UserManagementPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/setup/permission-manager" element={
+        <ProtectedRoute>
+          <PermissionManagerPage />
         </ProtectedRoute>
       } />
       <Route path="/users/:userId" element={

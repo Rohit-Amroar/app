@@ -1211,6 +1211,9 @@ async def startup_event():
         app.include_router(shell_router, prefix="/api/runtime", tags=["Runtime Shell (Phase 3)"])
         from modules.platform.api.drift_routes import router as drift_router
         app.include_router(drift_router, prefix="/api/admin", tags=["Platform Drift (Admin)"])
+        # Round 2 / Batch A — read-only catalog + group assignment endpoints.
+        from modules.platform.api.permissions_routes import router as platform_permissions_router
+        app.include_router(platform_permissions_router, prefix="/api", tags=["Platform Permissions"])
         enforcement = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true"
         dual_write = os.environ.get("PLATFORM_DUAL_WRITE_ENABLED", "true").lower() == "true"
         canary_csv = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_TENANTS", "").strip()

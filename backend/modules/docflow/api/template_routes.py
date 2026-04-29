@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 from shared.database import db
 from shared.models import User
 from shared.auth import get_current_user
+from shared.services.permission_enforcement import require_permission
 from ..models.template_model import Template, TemplateCreate, TemplateUpdate
 from ..services.template_service import TemplateService
 from ..services.ai_template_service import AITemplateService
@@ -112,7 +113,11 @@ def pdf_url_to_html(pdf_url: str) -> str:
     html_output += "</body></html>"
     return html_output
 
-@router.post("/templates", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/templates",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("docflow.create_template"))],
+)
 async def create_template(
     template_data: TemplateCreate,
     current_user: User = Depends(get_current_user)
@@ -331,7 +336,11 @@ async def update_template(
     return template
 
 
-@router.delete("/templates/{template_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/templates/{template_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_permission("docflow.delete_template"))],
+)
 async def delete_template(
     template_id: str,
     current_user: User = Depends(get_current_user)
