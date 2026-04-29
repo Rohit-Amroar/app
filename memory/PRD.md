@@ -33,6 +33,14 @@
 - `GET /api/runtime/modules/states` marked deprecated: emits `Deprecation: true`, `Sunset`, and `Link: …rel="successor-version"` headers (RFC 8594) + per-call WARN log; body shape unchanged for compatibility.
 - Tests: **232/232 pass** (221 prior + 11 new `test_phase6_deprecation.py`) + 3/3 frontend e2e flows (iteration 29).
 
+### Round 2 — Batch B (Apr 29, 2026) ✅
+**App Manager redesign + Global Header AppLauncher + per-user app preferences**
+- **Backend** (`/app/backend/modules/platform/api/user_preferences_routes.py`, prefix `/api/platform/me`): `GET /app-preferences`, `PUT /app-preferences/default` (with `app_code: null` to clear), `PUT /app-preferences/{app_code}` (label/icon/pin/sort partial upsert), `DELETE /app-preferences/{app_code}`. Self-only, JWT-tenant-scoped, whitelist-validated payload, unique compound index `(tenant_id, user_id, app_code)`.
+- **Shell layering** (`shell_builder.py`): user prefs are layered onto the canonical app catalog so `launcherItems` already reflects label/icon overrides + pin state, and `defaultLandingApp` honours the user override.
+- **Frontend**: New `GlobalHeader.jsx` (suppressed on /auth, /admin/*, /access-pending, /form/, /p/), `AppLauncher.jsx` popover, `AppManagerPage.jsx` (label/icon overrides, set-default, pin/unpin) wired into `AppRoutes.jsx` inside `AuthenticatedShell` (fixes prior `useNavigate` context bug).
+- **Batch A follow-up bugs from iteration_31 also closed in this cycle**: `GET /platform/users/{id}/permission-groups` now uses `if user is None:` (or projection includes `id:1`) → 17/17 pass; permission_catalog category split corrected to spec 12/18/29 (was 11/19/29) — `access_setup` re-bucketed under `app_access`.
+- **Tests**: `test_round2_batchB_user_prefs.py` 11/11 PASS + Round 1/Batch A regression 79/79 PASS = 90/90. Iteration 32 verified.
+
 ### Round 2 — Batch A (Apr 28–29, 2026) ✅
 **Permission catalog completion + System Permission Groups + Feature-Level Enforcement + UI**
 - **Catalog**: 30 → 59 codes. Final split: app_access=12 / setup_access=18 / feature=29. Added 29 `<app>.<verb>_<noun>` codes for DocFlow, Sales Console, Builders, Task Manager, Booking, File Manager, Field Service, Reporting, plus cross-app system codes.
