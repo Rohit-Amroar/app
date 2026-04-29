@@ -416,11 +416,21 @@ class TestPasswordPolicy:
         assert d["min_length"] == 8
 
     def test_put_persists_and_clamps(self, super_session):
-        # min_length=3 violates Pydantic ge=6 → 422 (API-level guard).
-        r422 = super_session.put(
+        # min_length=3 is below the service-side clamp floor (6) — Pydantic
+        # was deliberately relaxed so the service clamps silently rather than
+        # rejecting with 422 (Batch C post-review change).
+        r_low = super_session.put(
             f"{API}/platform/security/password-policy",
             json={"min_length": 3})
-        assert r422.status_code == 422
+        assert r_low.status_code == 200, r_low.text
+        assert r_low.json()["min_length"] == 6  # clamped to floor
+
+        # history_count=999 should clamp to ceiling (24).
+        r_high = super_session.put(
+            f"{API}/platform/security/password-policy",
+            json={"history_count": 999})
+        assert r_high.status_code == 200, r_high.text
+        assert r_high.json()["history_count"] == 24
 
         # Within API range, service-level clamping for max_age_days=0 → None
         r = super_session.put(

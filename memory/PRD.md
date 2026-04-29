@@ -33,6 +33,14 @@
 - `GET /api/runtime/modules/states` marked deprecated: emits `Deprecation: true`, `Sunset`, and `Link: …rel="successor-version"` headers (RFC 8594) + per-call WARN log; body shape unchanged for compatibility.
 - Tests: **232/232 pass** (221 prior + 11 new `test_phase6_deprecation.py`) + 3/3 frontend e2e flows (iteration 29).
 
+### Round 2 — Batch D (May 1, 2026) ✅
+**Sales Console page versions + Navigation Manager + Data Operations Hub**
+- **Page Versions** (NEW): Backend `crm_page_versions` collection. 5 endpoints under `/api/app-manager`: snapshot (`POST /pages/{id}/versions`), list (newest-first, projection excludes heavy `snapshot/components/layout` blobs), get full snapshot, restore (auto-snapshots current state first → fully reversible), delete. Tenant scope enforced via `_load_page` guard. Wired into existing `app_manager` app-access gate.
+- **Navigation Manager UI** (NEW): `crm_platform/app_manager/components/NavigationManager.jsx` — replaces the prior read-only Navigation tab content with a full editor: add items (label/type/target/priority), reorder via up/down, toggle visibility, delete, and save. Persists via existing `/api/app-manager/apps/{id}/navigation` endpoints (zero new backend code).
+- **Page Versions UI** (NEW): `PageVersionsPanel.jsx` mounted under a new "Versions" tab on `/setup/app-manager/{appId}`. Snapshot with optional comment, list with relative timestamps + "auto" badge for restore-time auto-snapshots, restore-with-confirm, delete-with-confirm.
+- **Data Operations Hub** (NEW): `/setup/data-operations` — unified landing for Import / Export / Jobs with 3 action tiles, 4 summary cards (Recent / Completed / Running / Failed), and a Recent Jobs table fed by existing `/api/data-operations/jobs`. Existing wizards at `/setup/import-builder`, `/setup/export-builder`, `/setup/jobs` unchanged.
+- **Tests**: `test_round2_batchD_page_versions.py` 15/15 PASS + 130/130 baseline regression after Batch C stale-test refresh = **145/145 PASS**. Iteration 34 verified.
+
 ### Round 2 — Batch C (Apr 30, 2026) ✅
 **Quotas + Quota Enforcement + IP Policy + Password Policy + Security Center expansion**
 - **Quota system**: New `quota_catalog` (7 canonical keys across `usage`, `api`, `storage`, `identity`) + `tenant_quotas` (per-tenant overrides + usage). Service `quota_service.py` provides `get_quota` (with status ∈ ok/warning/exceeded/unknown), `list_tenant_quotas`, `set_tenant_limit`, `reset_usage`, `increment_usage` (atomic `$inc` + revert-on-overshoot, period-aware rollover for monthly/daily).
