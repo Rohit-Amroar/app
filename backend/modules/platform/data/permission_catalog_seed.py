@@ -140,16 +140,16 @@ PERMISSION_CATALOG_DATA = [
     },
 
     # ─────────────────────────────────────────────────────────────────
-    # SETUP ACCESS PERMISSIONS (18 = 1 shell + 9 view/manage pairs - wait, 1 + 8 pairs = 17; actual: 1 + 9 pairs = 19)
-    # Correction: access_setup (1) + 9 pairs (18) = 19 total... we had 18 before.
-    # Keeping 1 access_setup + 9 view/manage pairs = 19 total, but setup_access category stays at 18 if we drop access_setup (which belongs in app_access category).
-    # DECISION: keep access_setup in this catalog tagged as "setup_access" so it's grouped with setup perms, while 9 pairs (18) follow.
+    # SETUP ACCESS PERMISSIONS (18 = 9 view/manage pairs).
+    # `access_setup` is the shell-open perm — semantically an `access_*` code,
+    # so it lives in `app_access` (not `setup_access`) for spec parity.
+    # Final split: app_access=12 / setup_access=18 / feature=29 = 59.
     # ─────────────────────────────────────────────────────────────────
     {
         "permission_code": "access_setup",
         "label": "Access Setup",
         "description": "Can access the Setup shell.",
-        "category": "setup_access",
+        "category": "app_access",
         "app_code": "setup",
         "scope_type": "tenant",
         "is_system_managed": True,

@@ -96,9 +96,9 @@ async def list_user_permission_groups(
     # Tenant scope is JWT-derived (Round 1 hardening still applies).
     user = await db.users.find_one(
         {"id": user_id, "tenant_id": current_user.tenant_id},
-        {"_id": 0, "permission_group_ids": 1},
+        {"_id": 0, "id": 1, "permission_group_ids": 1},
     )
-    if not user:
+    if user is None:
         raise HTTPException(status_code=404, detail="User not found")
 
     direct_ids: List[str] = list(user.get("permission_group_ids") or [])

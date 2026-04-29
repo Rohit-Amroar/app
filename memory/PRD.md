@@ -33,6 +33,16 @@
 - `GET /api/runtime/modules/states` marked deprecated: emits `Deprecation: true`, `Sunset`, and `Link: …rel="successor-version"` headers (RFC 8594) + per-call WARN log; body shape unchanged for compatibility.
 - Tests: **232/232 pass** (221 prior + 11 new `test_phase6_deprecation.py`) + 3/3 frontend e2e flows (iteration 29).
 
+### Round 2 — Batch A (Apr 28–29, 2026) ✅
+**Permission catalog completion + System Permission Groups + Feature-Level Enforcement + UI**
+- **Catalog**: 30 → 59 codes. Final split: app_access=12 / setup_access=18 / feature=29. Added 29 `<app>.<verb>_<noun>` codes for DocFlow, Sales Console, Builders, Task Manager, Booking, File Manager, Field Service, Reporting, plus cross-app system codes.
+- **System Permission Groups**: 2 → 8. New: `tenant_admin` (sentinel — full tenant catalog), `standard_user`, `read_only_user`, 3× `app_user_*`. Two sentinel patterns: `__ALL_PERMISSIONS__` (cluvik_super_admin) and `__ALL_TENANT_PERMISSIONS__` (tenant_admin). Idempotent across restarts.
+- **`require_permission(code)` dependency** (`shared/services/permission_enforcement.py`): super-admin bypass → effective `system_permissions` → permission_groups fallback (via `user.permission_group_ids` and `user_permission_groups` join). 403 carries `X-Permission-Required` header. Wired on `POST /api/docflow/templates` and `DELETE /api/docflow/templates/{id}` as starter coverage.
+- **Read-only catalog/group endpoints**: `GET /api/platform/permission-catalog`, `GET /api/platform/permission-groups`. Assignment lifecycle: `GET/POST/DELETE /api/platform/users/{user_id}/permission-groups` (POST/DELETE self-gated by `system.assign_permissions`). Idempotent upsert into `user_permission_groups`. Cache invalidation on grant/revoke.
+- **UI**: New `/setup/user-management` (UserManagementPage) — tenant user list, group badges, search, slide-in assignment drawer with grant/revoke buttons. New `/setup/permission-manager` (PermissionManagerPage) — tabbed catalog browser + system-groups inspector with monospace code chips. Cross-page navigation links.
+- Both pages additive — legacy `/setup/users` (UsersPage) untouched.
+- Tests: **79/79 pass** (33 new permission-infra + 17 + 16 + 9 + 8 + 18 + 11 regression). Iteration 31 verified.
+
 Detailed completion docs: `/app/memory/ROUND1_COMPLETION.md`, `/app/memory/PHASE6_DEPRECATION_INVENTORY.md`.
 
 ### Phase 85: P0 Security Hardening — `/api/admin/setup` (Feb 25) ✅
