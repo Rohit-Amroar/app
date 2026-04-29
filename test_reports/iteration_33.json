@@ -1,0 +1,38 @@
+{
+  "summary": "Round 2 / Batch C verified end-to-end. Wrote 25 new pytest tests in /app/backend/tests/test_round2_batchC_quotas_security.py covering quota CRUD, permission gating, period rollover, increment overshoot, IP policy CRUD + evaluate (no_policy / allow_match / no_allow_match / deny_match / IPv6), password policy GET/PUT/validate (incl. service-level clamping & API-level 422 guard), and tenant isolation across all 3 new collections. ALL 25 Batch C tests pass. Re-ran the full Batch A + Batch B + Round 1 baseline (Permissions 16, Permission Enforcement 17, User Prefs 11, App Gates 8, Tenant ID Body Guard 18, Phase 6 Deprecation 11, Tenant Scope 9) → 90/90 pass. Frontend: /setup/quotas renders title 'Quotas & Usage' with quotas-list mounted, all 7 quota-row-{key} testids present across the 4 sections (Usage, API, Storage, Identity); /setup/security-center/ip-policy + /setup/security-center/password-policy both render with their canonical data-testids; password validator surfaces specific errors (e.g. 'Must contain an uppercase letter.') and reports valid for 'StrongPass1!' under default policy. Regression check: /setup/app-manager, /setup/user-management, /setup/permission-manager, /setup/security-center/audit-logs all load without console errors and GlobalHeader / Apps launcher still mount.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/platform/security/password-policy", "issue": "API surface uses Pydantic ge/le constraints identical to the service-level clamping ranges, so out-of-range values (e.g. min_length=3 or history_count=99) return 422 instead of being silently clamped. Spec wording said 'clamped' — current behaviour is stricter (422). Documented test-side; not blocking."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_round2_batchC_quotas_security.py",
+    "/app/test_reports/pytest/batchC_results.xml",
+    "/app/test_reports/pytest/regression_results.xml"
+  ],
+  "action_items": [
+    "Optional: decide whether PUT /password-policy should clamp (200) or reject (422) for out-of-range numeric fields — current behaviour is consistent (422) but contradicts the spec wording. If 'clamp' is the desired UX, relax Pydantic Field constraints on PasswordPolicyUpdate and rely solely on service-side clamping."
+  ],
+  "critical_code_review_comments": [
+    "quota_service.increment_usage() does an upsert with $setOnInsert.limit=null AND $inc.current_usage=delta in the same op — this is fine because $setOnInsert doesn't conflict with $inc, but worth a comment so future contributors don't try to add limit to $set.",
+    "ip_policy_service.evaluate(): when the same IP is matched by both an allow and a deny rule, deny wins regardless of priority. Current behaviour is documented but priority ordering inside a single mode is also not honoured for tie-break (first-seen wins via list order). Acceptable for v1, worth noting in docstring.",
+    "quota_security_routes.py PUT /quotas/{key} returns 404 when key unknown, but GET /quotas/{key} returns status='unknown' (200) — asymmetric by design and documented; flagged here for awareness only.",
+    "DEFAULT_POLICY in password_policy_service is a module-level dict — copy-on-merge is used in get_policy via {**DEFAULT_POLICY, ...} so safe from mutation; ok."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_round2_batchC_quotas_security.py"
+  ],
+  "success_rate": {"backend": "100% (25/25 batch C, 90/90 regression)", "frontend": "100% (all Batch C pages + regression pages render with no console errors)"},
+  "test_credentials": "Super-admin: testuser@emergent.com / Test123! (DanSoft tenant). Demo Corp admin: admin@democorp.com / DemoPass123!. Demo Corp non-admin: employee@democorp.com / Employee123!.",
+  "seed_data_creation": "None persisted — tests cleaned up overrides (set limit back to None / reset usage / deleted IP rules / reset password policy to default after run).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Total backend regression coverage now: 25 (Batch C) + 16 + 17 + 11 + 8 + 18 + 11 + 9 = 115 pytest tests, all passing. New collections introduced this batch: tenant_quotas, tenant_ip_policies, tenant_password_policies. Feature flags PLATFORM_QUOTA_ENFORCEMENT_ENABLED & PLATFORM_IP_POLICY_ENFORCEMENT_ENABLED both default OFF — IP evaluator returns reason='deny_match' but allowed=true while disabled (logged-only mode), which is what tests assert. To exercise enforcement-on path in future, monkeypatch os.environ before calling evaluate / enforce_quota — the enforce_quota service-level revert-on-overshoot is already covered (test_increment_overshoot_reverts).",
+  "rca_of_the_issue": "N/A — no production bug found. The only spec-vs-impl discrepancy is the password-policy PUT returning 422 for out-of-range fields where the spec said 'clamp'; the service-side clamp logic still runs for in-range values (max_age_days=0 → None, etc.) and is asserted in test_put_persists_and_clamps."
+}

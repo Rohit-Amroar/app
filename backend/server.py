@@ -1190,6 +1190,13 @@ async def startup_event():
             r1 = await seed_app_registry(db)
             r2 = await seed_permission_catalog(db)
             r3 = await seed_system_permission_groups(db)
+            # Round 2 / Batch C — quota catalog seed (idempotent, additive).
+            try:
+                from modules.platform.services.seed_quota_catalog import seed_quota_catalog
+                r4 = await seed_quota_catalog()
+                logger.info(f"✅ Quota catalog seeded: {r4}")
+            except Exception as qe:
+                logger.warning(f"Quota catalog seed failed (non-fatal): {str(qe)}")
             logger.info(
                 f"✅ Phase 1 platform seed complete: "
                 f"app_registry={r1}, permission_catalog={r2}, "
@@ -1217,6 +1224,9 @@ async def startup_event():
         # Round 2 / Batch B — per-user app preferences (default app, pin, label/icon overrides).
         from modules.platform.api.user_preferences_routes import router as platform_user_prefs_router
         app.include_router(platform_user_prefs_router, prefix="/api", tags=["User App Preferences"])
+        # Round 2 / Batch C — quotas + IP policies + password policy (additive).
+        from modules.platform.api.quota_security_routes import router as platform_quota_security_router
+        app.include_router(platform_quota_security_router, prefix="/api", tags=["Platform Quotas & Security"])
         enforcement = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true"
         dual_write = os.environ.get("PLATFORM_DUAL_WRITE_ENABLED", "true").lower() == "true"
         canary_csv = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_TENANTS", "").strip()

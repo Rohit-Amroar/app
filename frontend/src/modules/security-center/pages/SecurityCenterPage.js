@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Shield, FileText, Lock, Users, ArrowLeft, Key } from 'lucide-react';
+import { Shield, FileText, Lock, Users, ArrowLeft, Key, Globe, KeyRound } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
 import AuditLogsView from '../components/AuditLogsView';
 import PermissionsOverview from '../components/PermissionsOverview';
@@ -9,6 +9,9 @@ import PermissionSetDetail from './PermissionSetDetail';
 import PermissionSetEditor from './PermissionSetEditor';
 import AssignPermissionSet from './AssignPermissionSet';
 import EffectiveAccessView from '../../../pages/Setup/security-center/EffectiveAccessView';
+// Round 2 / Batch C — IP policy + password policy.
+import IpPolicyView from '../components/IpPolicyView';
+import PasswordPolicyView from '../components/PasswordPolicyView';
 
 const SecurityCenterPage = () => {
   const navigate = useNavigate();
@@ -39,6 +42,10 @@ const SecurityCenterPage = () => {
         return <PermissionSetsList />;
       case 'effective-access':
         return <EffectiveAccessView />;
+      case 'ip-policy':
+        return <IpPolicyView />;
+      case 'password-policy':
+        return <PasswordPolicyView />;
       default:
         return <AuditLogsView />;
     }
@@ -117,6 +124,34 @@ const SecurityCenterPage = () => {
             >
               <Key className="h-4 w-4 mr-2" />
               Effective Access
+            </Button>
+
+            <Button
+              variant={selectedSection === 'ip-policy' ? 'secondary' : 'ghost'}
+              className={`w-full justify-start h-9 text-sm ${
+                selectedSection === 'ip-policy'
+                  ? 'bg-indigo-50 text-indigo-700 border-l-2 border-indigo-600'
+                  : 'text-slate-700 hover:bg-slate-50'
+              }`}
+              onClick={() => navigate('/setup/security-center/ip-policy')}
+              data-testid="ip-policy-link"
+            >
+              <Globe className="h-4 w-4 mr-2" />
+              IP Policy
+            </Button>
+
+            <Button
+              variant={selectedSection === 'password-policy' ? 'secondary' : 'ghost'}
+              className={`w-full justify-start h-9 text-sm ${
+                selectedSection === 'password-policy'
+                  ? 'bg-indigo-50 text-indigo-700 border-l-2 border-indigo-600'
+                  : 'text-slate-700 hover:bg-slate-50'
+              }`}
+              onClick={() => navigate('/setup/security-center/password-policy')}
+              data-testid="password-policy-link"
+            >
+              <KeyRound className="h-4 w-4 mr-2" />
+              Password Policy
             </Button>
           </div>
         </div>

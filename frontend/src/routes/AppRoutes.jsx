@@ -115,6 +115,8 @@ import UserManagementPage from '../platform/pages/UserManagementPage';
 import PermissionManagerPage from '../platform/pages/PermissionManagerPage';
 // Round 2 / Batch B — App Manager redesign.
 import AppManagerPage from '../platform/pages/AppManagerPage';
+// Round 2 / Batch C — Quotas page.
+import QuotasPage from '../platform/pages/QuotasPage';
 // Round 2 / Batch B — Global Header (mounted inside Router so it can use useNavigate/useLocation).
 import GlobalHeader from '../platform/components/GlobalHeader';
 import UserDetailPage from '../pages/UserDetailPage';
@@ -231,6 +233,12 @@ const AppRoutes = () => {
       <Route path="/setup/app-manager" element={
         <ProtectedRoute>
           <AppManagerPage />
+        </ProtectedRoute>
+      } />
+      {/* Round 2 / Batch C — Quotas & Usage. */}
+      <Route path="/setup/quotas" element={
+        <ProtectedRoute>
+          <QuotasPage />
         </ProtectedRoute>
       } />
       <Route path="/users/:userId" element={
