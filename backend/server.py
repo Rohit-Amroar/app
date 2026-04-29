@@ -1214,6 +1214,9 @@ async def startup_event():
         # Round 2 / Batch A — read-only catalog + group assignment endpoints.
         from modules.platform.api.permissions_routes import router as platform_permissions_router
         app.include_router(platform_permissions_router, prefix="/api", tags=["Platform Permissions"])
+        # Round 2 / Batch B — per-user app preferences (default app, pin, label/icon overrides).
+        from modules.platform.api.user_preferences_routes import router as platform_user_prefs_router
+        app.include_router(platform_user_prefs_router, prefix="/api", tags=["User App Preferences"])
         enforcement = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true"
         dual_write = os.environ.get("PLATFORM_DUAL_WRITE_ENABLED", "true").lower() == "true"
         canary_csv = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_TENANTS", "").strip()

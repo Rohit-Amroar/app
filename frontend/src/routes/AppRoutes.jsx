@@ -113,6 +113,10 @@ import UsersPage from '../setup/pages/UsersPage';
 // Round 2 / Batch A — new platform pages.
 import UserManagementPage from '../platform/pages/UserManagementPage';
 import PermissionManagerPage from '../platform/pages/PermissionManagerPage';
+// Round 2 / Batch B — App Manager redesign.
+import AppManagerPage from '../platform/pages/AppManagerPage';
+// Round 2 / Batch B — Global Header (mounted inside Router so it can use useNavigate/useLocation).
+import GlobalHeader from '../platform/components/GlobalHeader';
 import UserDetailPage from '../pages/UserDetailPage';
 
 // Step 5: Security Center Module
@@ -182,6 +186,7 @@ import SearchResultsPage from '../pages/SearchResultsPage';
 const AppRoutes = () => {
   return (
     <>
+    <GlobalHeader />
     <Routes>
       {/* Super Admin Portal Routes - Completely isolated */}
       <Route path="/admin/*" element={<AdminRoutes />} />
@@ -220,6 +225,12 @@ const AppRoutes = () => {
       <Route path="/setup/permission-manager" element={
         <ProtectedRoute>
           <PermissionManagerPage />
+        </ProtectedRoute>
+      } />
+      {/* Round 2 / Batch B — App Manager (per-user app customisation). */}
+      <Route path="/setup/app-manager" element={
+        <ProtectedRoute>
+          <AppManagerPage />
         </ProtectedRoute>
       } />
       <Route path="/users/:userId" element={

@@ -1,9 +1,10 @@
 /**
  * AuthenticatedShell — wraps the authenticated portion of the app with
- * ShellProvider and handles the global "access pending" redirect.
+ * ShellProvider. Mounted ABOVE BrowserRouter, so it cannot use Router-
+ * dependent components directly.
  *
- * This is a thin layout component that runs beneath ProtectedRoute. It never
- * blocks rendering on shell load (keeps legacy ModuleContext flow intact).
+ * The Round 2 / Batch B GlobalHeader is mounted inside AppRoutes (which
+ * IS inside the Router) so it can use useLocation / useNavigate.
  */
 import React from 'react';
 import { ShellProvider } from '../contexts/ShellContext';

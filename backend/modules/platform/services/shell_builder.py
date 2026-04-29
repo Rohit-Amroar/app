@@ -40,6 +40,62 @@ async def build_shell_payload(db: AsyncIOMotorDatabase, user_doc: dict) -> dict:
         a.to_dict() for a in apps if a.visible_in_launcher and a.enabled
     ]
 
+    # ── Round 2 / Batch B — layer per-user app preferences ────────────
+    user_default_app_code: str | None = None
+    prefs: dict = {}
+    # Note: get_current_user_dict returns {"user_id": ..., "tenant_id": ...}
+    # but other call sites may pass a richer User dict that uses `id`.
+    # Tolerate both shapes.
+    pref_user_id = user_doc.get("user_id") or user_doc.get("id")
+    pref_tenant_id = user_doc.get("tenant_id")
+    if pref_user_id and pref_tenant_id:
+        try:
+            from modules.platform.api.user_preferences_routes import (
+                get_user_app_preferences_map,
+            )
+            prefs = await get_user_app_preferences_map(
+                tenant_id=pref_tenant_id, user_id=pref_user_id
+            )
+            logger.info(
+                "[shell] prefs_loaded user=%s tenant=%s count=%s codes=%s",
+                pref_user_id, pref_tenant_id,
+                len(prefs), list(prefs.keys()),
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.warning("[shell] user_app_preferences load failed: %s", e)
+            prefs = {}
+
+        if prefs:
+            for entry in launcher_items:
+                p = prefs.get(entry.get("app_code"))
+                if not p:
+                    entry["is_pinned"] = False
+                    continue
+                if p.get("label_override"):
+                    entry["label"] = p["label_override"]
+                    entry["label_overridden"] = True
+                if p.get("icon_override"):
+                    entry["icon"] = p["icon_override"]
+                    entry["icon_overridden"] = True
+                entry["is_pinned"] = bool(p.get("is_pinned", False))
+                if p.get("sort_order") is not None:
+                    entry["user_sort_order"] = p["sort_order"]
+                if p.get("is_default") is True:
+                    user_default_app_code = entry.get("app_code")
+
+            # Stable ordering: pinned first, then by user_sort_order if
+            # present (None sorts to the end), then by canonical sort_order.
+            launcher_items.sort(
+                key=lambda e: (
+                    0 if e.get("is_pinned") else 1,
+                    e.get("user_sort_order")
+                    if e.get("user_sort_order") is not None
+                    else float("inf"),
+                    e.get("sort_order", 9999),
+                    e.get("label", ""),
+                )
+            )
+
     # Permission summary
     group_keys = []
     direct_permissions = []
@@ -96,13 +152,34 @@ async def build_shell_payload(db: AsyncIOMotorDatabase, user_doc: dict) -> dict:
         "effectiveAppAccessList": [a.to_dict() for a in apps],
         "launcherItems": launcher_items,
         "defaultLandingApp": (
-            {
-                "app_code": default_app.app_code,
-                "route": default_app.route,
-                "legacy_route": default_app.legacy_route,
-            }
-            if default_app
-            else None
+            # Round 2 / Batch B — user override wins over tenant default.
+            (
+                {
+                    "app_code": user_default_app_code,
+                    "route": next(
+                        (a.route for a in apps if a.app_code == user_default_app_code),
+                        None,
+                    ),
+                    "legacy_route": next(
+                        (a.legacy_route for a in apps if a.app_code == user_default_app_code),
+                        None,
+                    ),
+                    "source": "user_preference",
+                }
+                if user_default_app_code
+                and any(a.app_code == user_default_app_code and a.enabled for a in apps)
+                else None
+            )
+            or (
+                {
+                    "app_code": default_app.app_code,
+                    "route": default_app.route,
+                    "legacy_route": default_app.legacy_route,
+                    "source": "tenant_default",
+                }
+                if default_app
+                else None
+            )
         ),
         "accessPending": not any(a.enabled for a in apps),
         "setupVisibility": setup,
