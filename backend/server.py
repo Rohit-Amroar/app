@@ -935,6 +935,9 @@ try:
     from shared.services.authz_decorators import require_app_access_dep as _gate_am
     # Stage 5: gate. No public endpoints.
     app.include_router(app_manager_router, prefix="/api", tags=["App Manager"], dependencies=[_Depends_am(_gate_am("app_manager"))])
+    # Round 2 / Batch D — Sales Console page version history (additive).
+    from modules.app_manager import page_versions_router
+    app.include_router(page_versions_router, prefix="/api", tags=["App Manager — Page Versions"], dependencies=[_Depends_am(_gate_am("app_manager"))])
     logger.info("App Manager module loaded successfully")
 except Exception as e:
     logger.warning(f"App Manager module not loaded: {str(e)}")

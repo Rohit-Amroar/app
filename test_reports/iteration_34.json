@@ -1,0 +1,39 @@
+{
+  "summary": "Round 2 / Batch D verification: 5 new page-versions endpoints + frontend Versions panel, NavigationManager, Data Operations hub. Wrote 15 new pytest cases (test_round2_batchD_page_versions.py) covering snapshot lifecycle, list-projection (snapshot/components/layout excluded), full-snapshot get, restore + auto-snapshot, delete + 404, all 5 endpoints 404 on unknown page_id, GET/restore/DELETE 404 on unknown version_id, and tenant isolation. All 15 passed. Full regression suite (130 tests across Round1/Round2 A/B/C/D + tenant_scope + tenant_id_body_guard + phase6 + permission_enforcement) → 129 passed, 1 pre-existing failure in Batch C (TestPasswordPolicy.test_put_persists_and_clamps expecting 422 on min_length=3 but API returns 200 — service-level clamping rather than Pydantic ge=6 guard). Frontend: Data Operations hub renders title + 3 action cards + 4 summary cards + Recent Jobs empty-state; Import/Export/Jobs CTAs route correctly. App Manager → Versions tab snapshot v1+v2 created (toast 'Version 2 saved'), delete cleared list (toast 'Version deleted'). Navigation tab renders 6 items with Add form + reorder/visibility/delete controls.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PUT /api/platform/security/password-policy", "issue": "Pre-existing (Batch C): payload {min_length:3} returns 200 instead of 422. Pydantic ge=6 API-guard appears to be missing or routed through service-level clamp. Not introduced by Batch D."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_round2_batchD_page_versions.py",
+    "/app/test_reports/pytest/batchD_results.xml",
+    "/app/test_reports/pytest/regression_full.xml"
+  ],
+  "action_items": [
+    "(Optional, pre-existing Batch C minor) Investigate password-policy PUT validation — Pydantic min_length ge=6 not enforced on input payload {min_length:3}. Existing assertion in test_round2_batchC_quotas_security.py:423 fails. Not a Batch D regression."
+  ],
+  "critical_code_review_comments": [
+    "page_versions_routes.py DELETE endpoint does NOT first call _load_page() — relies on the 3-tuple key (id+page_id+tenant_id) which still gives correct 404 isolation. Fine, but slightly inconsistent with other endpoints; consider _load_page() call for symmetry/audit.",
+    "create_version & restore_version use find_one(...sort=version_number desc) + insert — not atomic. Two concurrent snapshots could collide on version_number. Add a unique compound index on (tenant_id,page_id,version_number) or use $inc counter doc to prevent duplicates under load.",
+    "_ensure_indexes() is called inside POST/restore handlers on every request — moves index creation into hot path. Move to startup hook.",
+    "snapshot field stores entire page doc in addition to flattened name/description/page_type/layout/components — duplicated storage roughly doubles size. Consider storing snapshot only and projecting from it.",
+    "restore_version returns refreshed page including its potentially large components array — fine for now but watch payload size as pages grow."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_round2_batchD_page_versions.py (new)"
+  ],
+  "success_rate": {"backend": "99.2% (129/130 — single pre-existing Batch C minor)", "frontend": "100% (Data Ops hub, Versions panel snapshot/list/restore/delete, Navigation manager render all verified)"},
+  "test_credentials": "testuser@emergent.com / Test123! (super-admin tenant 69f7f663…), admin@democorp.com / DemoPass123! (tenant 29f1108a…), employee@democorp.com / Employee123!",
+  "seed_data_creation": "Test snapshots created during Batch D run were tagged with TEST_ prefix and tracked in module-scope fixture; teardown deletes via DELETE endpoint. Restore test inserts an auto-snapshot which is also tracked. Live page restored_from_version_* fields are set on the Sales Console Home page (9b245714…) — these are additive metadata only and don't change layout/components.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Batch D closed. Backend now at 130 regression tests across Round1+Round2(A/B/C/D)+phase6+tenant_scope+tenant_id_body_guard+permission_enforcement. The single remaining failure is in Batch C TestPasswordPolicy.test_put_persists_and_clamps (asserts 422 but gets 200 — pre-existing, NOT related to Batch D). External preview URL (docflow-access-1.preview.emergentagent.com) is slow (login can take ~20s); pytest fixture uses 60s timeout with retries.",
+  "rca of the issue": "N/A — all Batch D endpoints behave per spec. The single regression failure (password-policy PUT) is a pre-existing Batch C assertion that was not introduced or affected by Batch D code."
+}

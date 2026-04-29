@@ -49,6 +49,9 @@ import {
   getApp, listAppPages, getAppNavigation, 
   createPage, deletePage, updateAppNavigation 
 } from '../services/appManagerService';
+// Round 2 / Batch D — page versions + navigation manager (additive).
+import PageVersionsPanel from '../components/PageVersionsPanel';
+import NavigationManager from '../components/NavigationManager';
 
 const AppDetailPage = () => {
   const { appId } = useParams();
@@ -86,6 +89,12 @@ const AppDetailPage = () => {
   
   // Set default page
   const [settingDefault, setSettingDefault] = useState(null);
+
+  // Round 2 / Batch D — track selected page for the Versions tab.
+  const [selectedVersionPageId, setSelectedVersionPageId] = useState('');
+
+  // Lightweight alias used by PageVersionsPanel onPageRestored callback.
+  const loadAppData = () => fetchData();
   
   // Fetch all data
   const fetchData = async () => {
@@ -371,6 +380,10 @@ const AppDetailPage = () => {
                 <Menu className="h-4 w-4" />
                 Navigation
               </TabsTrigger>
+              <TabsTrigger value="versions" className="gap-2 px-5 data-[state=active]:bg-violet-50 data-[state=active]:text-violet-700" data-testid="versions-tab-trigger">
+                <Layout className="h-4 w-4" />
+                Versions
+              </TabsTrigger>
             </TabsList>
             
             {activeTab === 'pages' && (
@@ -591,89 +604,48 @@ const AppDetailPage = () => {
           
           {/* Navigation Tab */}
           <TabsContent value="navigation" className="space-y-6 mt-0">
-            <div className="flex items-center justify-between mb-4">
+            <NavigationManager appId={appId} embedded />
+          </TabsContent>
+
+          <TabsContent value="versions" className="space-y-6 mt-0" data-testid="versions-tab-content">
+            <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <div className="p-1.5 bg-purple-100 rounded-lg">
-                  <Menu className="h-4 w-4 text-purple-600" />
+                <div className="p-1.5 bg-violet-100 rounded-lg">
+                  <Layout className="h-4 w-4 text-violet-600" />
                 </div>
                 <h3 className="text-sm font-semibold text-slate-700 uppercase tracking-wide">
-                  Navigation Items
+                  Page Version History
                 </h3>
               </div>
-              <p className="text-sm text-slate-500">
-                Drag items to reorder
-              </p>
+              <Select
+                value={selectedVersionPageId || (pages?.[0]?.id || '')}
+                onValueChange={setSelectedVersionPageId}
+              >
+                <SelectTrigger className="w-72" data-testid="versions-page-select">
+                  <SelectValue placeholder="Select a page" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(pages || []).map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}{p.is_home ? '  (Home)' : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            
-            {!navigation?.items?.length ? (
+            {(selectedVersionPageId || pages?.[0]?.id) ? (
+              <PageVersionsPanel
+                pageId={selectedVersionPageId || pages[0].id}
+                onPageRestored={() => loadAppData()}
+              />
+            ) : (
               <Card className="bg-slate-50/50 border-dashed border-2 border-slate-200">
                 <CardContent className="p-10 text-center">
-                  <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                    <Menu className="h-8 w-8 text-slate-400" />
-                  </div>
-                  <h4 className="font-semibold text-slate-900 mb-2">No Navigation Items</h4>
-                  <p className="text-slate-500">
-                    Navigation items will appear here when configured
-                  </p>
+                  <Layout className="h-8 w-8 mx-auto mb-3 text-slate-400" />
+                  <p className="text-slate-600">Create a page first to start tracking versions.</p>
                 </CardContent>
               </Card>
-            ) : (
-              <div className="space-y-2">
-                {navigation.items
-                  .sort((a, b) => a.order - b.order)
-                  .map((item, index) => (
-                    <Card 
-                      key={item.id}
-                      className="bg-white shadow-sm border-slate-200 cursor-grab active:cursor-grabbing hover:border-slate-300 transition-all"
-                      data-testid={`nav-item-${item.id}`}
-                    >
-                      <CardContent className="p-4">
-                        <div className="flex items-center gap-4">
-                          <GripVertical className="h-4 w-4 text-slate-300 flex-shrink-0" />
-                          <div className={`p-2.5 rounded-xl ${
-                            item.type === 'home' 
-                              ? 'bg-gradient-to-br from-blue-500 to-blue-600' 
-                              : 'bg-slate-100'
-                          }`}>
-                            {item.type === 'home' ? (
-                              <Home className="h-4 w-4 text-white" />
-                            ) : item.type === 'object' ? (
-                              <FileText className="h-4 w-4 text-slate-600" />
-                            ) : (
-                              <Layout className="h-4 w-4 text-slate-600" />
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="font-medium text-slate-900">{item.label}</p>
-                            <p className="text-xs text-slate-500 capitalize">
-                              {item.type === 'object' ? `Object: ${item.reference_id}` : item.type}
-                            </p>
-                          </div>
-                          <Badge variant="outline" className="text-xs font-medium bg-slate-50">
-                            #{index + 1}
-                          </Badge>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-              </div>
             )}
-            
-            {/* Navigation Info */}
-            <div className="p-5 bg-gradient-to-r from-purple-50 to-indigo-50 rounded-xl border border-purple-100">
-              <div className="flex items-start gap-4">
-                <div className="p-2.5 bg-purple-100 rounded-lg">
-                  <Sparkles className="h-5 w-5 text-purple-600" />
-                </div>
-                <div>
-                  <h4 className="font-semibold text-slate-900 mb-1">Navigation Tips</h4>
-                  <p className="text-sm text-slate-600">
-                    Navigation items are automatically created when you add pages to your app. 
-                    Use drag and drop to reorder items as they appear in the app's sidebar.
-                  </p>
-                </div>
-              </div>
-            </div>
           </TabsContent>
         </Tabs>
       </div>

@@ -16,5 +16,6 @@ Architecture:
 - JSON-based component configuration
 """
 from .api.app_routes import router as app_manager_router
+from .api.page_versions_routes import router as page_versions_router
 
-__all__ = ["app_manager_router"]
+__all__ = ["app_manager_router", "page_versions_router"]

@@ -117,6 +117,8 @@ import PermissionManagerPage from '../platform/pages/PermissionManagerPage';
 import AppManagerPage from '../platform/pages/AppManagerPage';
 // Round 2 / Batch C — Quotas page.
 import QuotasPage from '../platform/pages/QuotasPage';
+// Round 2 / Batch D — Data Operations Hub.
+import DataOpsHubPage from '../pages/Setup/DataOps/DataOpsHubPage';
 // Round 2 / Batch B — Global Header (mounted inside Router so it can use useNavigate/useLocation).
 import GlobalHeader from '../platform/components/GlobalHeader';
 import UserDetailPage from '../pages/UserDetailPage';
@@ -349,6 +351,11 @@ const AppRoutes = () => {
       } />
       
       {/* Data Operations - Import/Export Builder */}
+      <Route path="/setup/data-operations" element={
+        <ProtectedRoute>
+          <DataOpsHubPage />
+        </ProtectedRoute>
+      } />
       <Route path="/setup/import-builder" element={
         <ProtectedRoute>
           <ImportWizard />
