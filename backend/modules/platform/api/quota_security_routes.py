@@ -199,13 +199,17 @@ async def evaluate_ip_rule(
 # ---------------------------------------------------------------------------
 
 class PasswordPolicyUpdate(BaseModel):
-    min_length: Optional[int] = Field(None, ge=6, le=128)
+    # Note: numeric ranges are validated/clamped at the service layer
+    # (`password_policy_service.upsert_policy`) so out-of-range values are
+    # silently clamped rather than rejected with 422 — keeps the API
+    # forgiving for tenant-admin form submissions.
+    min_length: Optional[int] = None
     require_uppercase: Optional[bool] = None
     require_lowercase: Optional[bool] = None
     require_digit: Optional[bool] = None
     require_special: Optional[bool] = None
-    max_age_days: Optional[int] = Field(None, ge=0, le=3650)
-    history_count: Optional[int] = Field(None, ge=0, le=24)
+    max_age_days: Optional[int] = None
+    history_count: Optional[int] = None
 
 
 class PasswordValidate(BaseModel):

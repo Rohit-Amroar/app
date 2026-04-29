@@ -33,6 +33,17 @@
 - `GET /api/runtime/modules/states` marked deprecated: emits `Deprecation: true`, `Sunset`, and `Link: …rel="successor-version"` headers (RFC 8594) + per-call WARN log; body shape unchanged for compatibility.
 - Tests: **232/232 pass** (221 prior + 11 new `test_phase6_deprecation.py`) + 3/3 frontend e2e flows (iteration 29).
 
+### Round 2 — Batch C (Apr 30, 2026) ✅
+**Quotas + Quota Enforcement + IP Policy + Password Policy + Security Center expansion**
+- **Quota system**: New `quota_catalog` (7 canonical keys across `usage`, `api`, `storage`, `identity`) + `tenant_quotas` (per-tenant overrides + usage). Service `quota_service.py` provides `get_quota` (with status ∈ ok/warning/exceeded/unknown), `list_tenant_quotas`, `set_tenant_limit`, `reset_usage`, `increment_usage` (atomic `$inc` + revert-on-overshoot, period-aware rollover for monthly/daily).
+- **Enforcement decorator** (`shared/services/quota_enforcement.py`): `enforce_quota(key)` FastAPI dependency. Pre-flight peek + 429 with `X-Quota-Key/Limit/Usage/Period` headers when over limit AND `PLATFORM_QUOTA_ENFORCEMENT_ENABLED=true` (default false → log/observe mode). Super-admin bypass.
+- **IP Policy**: `tenant_ip_policies` collection. Allow/deny CIDR rules. Evaluator returns deterministic decision tree: `no_policy` / `allow_match` / `no_allow_match` (default-deny when allow rules exist) / `deny_match` (deny always wins). Feature flag `PLATFORM_IP_POLICY_ENFORCEMENT_ENABLED` gates whether DENY decisions actually block (default false → logged-only).
+- **Password Policy**: `tenant_password_policies` (one row per tenant). Service-side clamping (`min_length` 6..128, `history_count` 0..24, `max_age_days` ≥0 with `0 → None`). Pure validator `validate_password()` for use across registration/reset flows. API endpoint `POST /security/password-policy/validate` returns `{valid, errors[], policy}`.
+- **Routes** (`/app/backend/modules/platform/api/quota_security_routes.py`, prefix `/api/platform`): GET/PUT/POST quotas, GET/POST/PATCH/DELETE/POST evaluate ip-policies, GET/PUT password-policy + validate. All mutations gated by `Depends(require_permission('system.assign_permissions'))`.
+- **UI**: New `/setup/quotas` (`platform/pages/QuotasPage.jsx`) — grouped quota dashboard with edit/reset modals + progress bars. Security Center extended with **IP Policy** (`security-center/components/IpPolicyView.jsx`) and **Password Policy** (`PasswordPolicyView.jsx`) sections, accessible at `/setup/security-center/{ip-policy,password-policy}`. Existing audit-logs / permissions / permission-sets / effective-access tabs untouched.
+- **Tests**: `test_round2_batchC_quotas_security.py` 25/25 PASS + 90/90 baseline regression = **115/115 PASS**. Iteration 33 verified.
+- **Spec-clamp fix**: After iteration 33 review, relaxed Pydantic constraints on `PasswordPolicyUpdate` so service-side clamping is the authoritative source (was returning 422; now silently clamps). Verified: `min_length=3 → 6`, `history_count=999 → 24`.
+
 ### Round 2 — Batch B (Apr 29, 2026) ✅
 **App Manager redesign + Global Header AppLauncher + per-user app preferences**
 - **Backend** (`/app/backend/modules/platform/api/user_preferences_routes.py`, prefix `/api/platform/me`): `GET /app-preferences`, `PUT /app-preferences/default` (with `app_code: null` to clear), `PUT /app-preferences/{app_code}` (label/icon/pin/sort partial upsert), `DELETE /app-preferences/{app_code}`. Self-only, JWT-tenant-scoped, whitelist-validated payload, unique compound index `(tenant_id, user_id, app_code)`.
