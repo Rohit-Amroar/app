@@ -750,12 +750,12 @@ const AppRoutes = () => {
         </ProtectedRoute>
       } />
 
-      {/* App Manager - Admin Pages */}
-      <Route path="/setup/app-manager" element={
-        <ProtectedRoute>
-          <AppManagerListPage />
-        </ProtectedRoute>
-      } />
+      {/* Round 2 / Batch B — App Manager single entry point.
+          The list page at L235 (<AppManagerPage />) is the user-facing
+          customization grid; each card exposes a "Manage Pages" action that
+          routes to <AppDetailPage /> below. The legacy /setup/app-manager
+          bare route that pointed at AppManagerListPage was removed (route
+          collision) — AppManagerPage is now the single entry point. */}
       <Route path="/setup/app-manager/:appId" element={
         <ProtectedRoute>
           <AppDetailPage />

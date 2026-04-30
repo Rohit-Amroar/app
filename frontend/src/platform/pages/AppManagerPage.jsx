@@ -19,12 +19,12 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Loader2, Pin, Star, Sparkles, RotateCcw, Save, X, ShieldCheck,
   LayoutGrid, FileText, CheckSquare, Link2, Bot, Calendar, ListChecks,
   FormInput, Workflow, FolderOpen, Database, Settings, PieChart,
-  ClipboardList, Download, Upload, Mail, Zap, BookOpen, Cog,
+  ClipboardList, Download, Upload, Mail, Zap, BookOpen, Cog, FolderCog,
 } from 'lucide-react';
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
@@ -238,8 +238,47 @@ const CustomizeDrawer = ({ app, onClose, onSaved }) => {
 
 const AppManagerPage = () => {
   const { launcherItems = [], defaultLandingApp, refresh, loading } = useShell();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(null);
   const [drawerApp, setDrawerApp] = useState(null);
+
+  // Round 2 / Batch B follow-up — map canonical `app_code` → editable `crm_apps.id`
+  // so each card can navigate to the AppDetailPage (Pages / Navigation / Versions).
+  // Apps without a matching `crm_apps` row show a disabled "Manage Pages" state.
+  const [editableAppMap, setEditableAppMap] = useState({});
+  const [editableAppsLoaded, setEditableAppsLoaded] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiFetch('/api/app-manager/apps');
+        if (cancelled) return;
+        const rows = res?.apps || res || [];
+        const map = {};
+        for (const a of rows) {
+          if (a.api_name) map[a.api_name] = a.id;
+        }
+        setEditableAppMap(map);
+      } catch {
+        // Non-fatal: if the fetch fails we just render cards without the "Manage Pages" link.
+      } finally {
+        if (!cancelled) setEditableAppsLoaded(true);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const openBuilder = (app) => {
+    const appId = editableAppMap[app.app_code];
+    if (appId) {
+      navigate(`/setup/app-manager/${appId}`);
+      return;
+    }
+    toast.error(
+      `${app.label} has no editable builder rows yet. Seed a default app for this tenant first.`
+    );
+  };
 
   const togglePin = async (app) => {
     setBusy(`pin:${app.app_code}`);
@@ -395,7 +434,7 @@ const AppManagerPage = () => {
                     </div>
                   </div>
                 </div>
-                <div className="mt-3 flex items-center gap-2">
+                <div className="mt-3 flex items-center gap-2 flex-wrap">
                   <Button
                     size="sm"
                     variant={app.is_pinned ? 'default' : 'outline'}
@@ -419,6 +458,26 @@ const AppManagerPage = () => {
                     {busy === `default:${app.app_code}`
                       ? <Loader2 className="w-3 h-3 animate-spin" />
                       : <><Star className="w-3 h-3 mr-1" /> {isUserDefault ? 'Default' : 'Set Default'}</>}
+                  </Button>
+                  {/* Round 2 / Batch B follow-up — Manage Pages opens the
+                      AppDetailPage (Pages / Navigation / Versions tabs).
+                      Disabled when the app has no editable crm_apps row. */}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openBuilder(app)}
+                    disabled={!editableAppsLoaded || !editableAppMap[app.app_code]}
+                    title={
+                      !editableAppsLoaded
+                        ? 'Loading…'
+                        : editableAppMap[app.app_code]
+                          ? 'Edit pages, navigation and versions'
+                          : 'No editable builder rows for this app yet'
+                    }
+                    data-testid={`app-manager-manage-${app.app_code}`}
+                    className="text-xs"
+                  >
+                    <FolderCog className="w-3 h-3 mr-1" /> Manage Pages
                   </Button>
                   <Button
                     size="sm"
