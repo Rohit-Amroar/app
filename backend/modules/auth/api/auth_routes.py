@@ -265,29 +265,39 @@ async def login_user(login_data: UserLogin):
     user = User(**parse_from_mongo({k: v for k, v in user_doc.items() if k != 'password'}))
     tenant = Tenant(**parse_from_mongo(tenant_doc))
     
-    # Determine the default landing page from tenant settings
-    default_landing_page = '/crm-platform'
+    # Determine the default landing page.
+    #
+    # Priority (highest wins):
+    #   1. Phase 3 canonical: the user's `get_default_app()` result — this is
+    #      guaranteed to be an app the user/tenant can access, so it cannot
+    #      land on a gated 403 page.
+    #   2. Legacy `tenant_settings.default_landing_page` (if tenant admin
+    #      explicitly chose one).
+    #   3. DocFlow-only auto-detect (no "crm" in module_entitlements).
+    #   4. `/setup` catch-all (previously `/crm-platform` — that default
+    #      caused 403s for tenants without sales_console access).
+    default_landing_page = '/setup'
     try:
         tenant_settings = await db.tenant_settings.find_one(
             {"tenant_id": user_doc['tenant_id']}, {"_id": 0}
         )
         if tenant_settings and tenant_settings.get("default_landing_page"):
             default_landing_page = tenant_settings["default_landing_page"]
-        
+
         # Auto-detect DocFlow-only: if CRM is not in module_entitlements, use /setup
         module_entitlements = tenant_doc.get("module_entitlements", [])
         if module_entitlements and "crm" not in module_entitlements:
             default_landing_page = "/setup"
     except Exception:
         pass
-    
+
     # Create access token
     access_token = create_access_token({
         "user_id": user.id,
         "tenant_id": tenant.id
     })
 
-    # Phase 3: additionally compute canonical default_app_code (optional field)
+    # Phase 3: additionally compute canonical default_app_code (optional field).
     default_app_code = None
     try:
         from shared.services.runtime_access_service import get_runtime_access_service
@@ -295,6 +305,13 @@ async def login_user(login_data: UserLogin):
         da = await ras.get_default_app(user_doc)
         if da:
             default_app_code = da.app_code
+            # If the tenant admin didn't pin a specific landing page, prefer
+            # the canonical route of the user's actual default app. This
+            # prevents landing on /crm-platform when the user has no
+            # sales_console access (root cause of the "Error initializing
+            # CRM Platform — HTTP 403" loop).
+            if not (tenant_settings and tenant_settings.get("default_landing_page")):
+                default_landing_page = da.legacy_route or da.route or default_landing_page
     except Exception:
         pass
 

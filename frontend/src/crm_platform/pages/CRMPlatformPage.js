@@ -43,6 +43,39 @@ const CRMPlatformPage = () => {
         setInitialized(true);
       } catch (error) {
         console.error('Failed to initialize platform:', error);
+        // Round 2 follow-up: when CRM Platform initialization 403s (typically
+        // because the user/tenant has no `sales_console` app access), bounce
+        // to a safe destination instead of rendering a dead error screen.
+        const status = error?.response?.status;
+        if (status === 403) {
+          // Prefer the user's actual default app from /api/runtime/shell.
+          // Falls back to /access-pending if no apps are entitled.
+          try {
+            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+            const apiUrl = process.env.REACT_APP_BACKEND_URL || '';
+            const r = await fetch(`${apiUrl}/api/runtime/shell`, {
+              headers: { Authorization: token ? `Bearer ${token}` : '' },
+            });
+            if (r.ok) {
+              const shell = await r.json();
+              const def = shell?.defaultLandingApp;
+              if (def?.legacy_route && def.legacy_route !== '/crm-platform') {
+                navigate(def.legacy_route, { replace: true });
+                return;
+              }
+              if (def?.route && def.route !== '/sales-console') {
+                navigate(def.route, { replace: true });
+                return;
+              }
+              if (Array.isArray(shell?.launcherItems) && shell.launcherItems.length === 0) {
+                navigate('/access-pending', { replace: true });
+                return;
+              }
+            }
+          } catch { /* fall through to error UI */ }
+          navigate('/access-pending', { replace: true });
+          return;
+        }
         setError(error.message || 'Failed to initialize CRM Platform');
         // Set initialized to true anyway to show the UI
         setInitialized(true);
