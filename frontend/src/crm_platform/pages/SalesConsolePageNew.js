@@ -7,6 +7,8 @@ import DynamicRecordView from '../components/DynamicRecordView';
 import ObjectManagerListPage from './ObjectManagerListPage';
 import ObjectManagerDetailPage from './ObjectManagerDetailPage';
 import CRMDashboardHome from '../components/CRMDashboardHome';
+// Phase 1 cleanup (May 4 2026) — shared launcher deny-list.
+import { filterLauncherItems } from '../../platform/constants/launcherFilter';
 import { EnhancedObjectListView } from '../../App';
 import { Button } from '../../components/ui/button';
 import { CluBotButton } from '../../components/clu_bot';
@@ -1233,8 +1235,13 @@ const SalesConsolePageNew = () => {
     }))
   ];
 
-  // Available apps for the app launcher
-  const availableApps = [
+  // Available apps for the app launcher.
+  // Phase 1 cleanup (May 4 2026): the launcher now shows real apps only.
+  // Setup utilities (Schema/Import/Export/Email Templates) and builders
+  // (Form/Survey/Flow Builder, File Manager) are still fully accessible
+  // through Setup but are hidden from this app-launcher surface.
+  // Filter source: /app/frontend/src/platform/constants/launcherFilter.js
+  const availableAppsAll = [
     { id: 'sales-console', label: 'Sales Console', description: 'Manage leads, accounts, and opportunities', icon: Grid, route: null },
     { id: 'schema-builder', label: 'Schema Builder', description: 'Define and manage data structure', icon: Database, route: '/setup/schema-builder/preview' },
     { id: 'form-builder', label: 'Form Builder', description: 'Design custom input forms', icon: FileText, route: '/form-builder' },
@@ -1250,6 +1257,7 @@ const SalesConsolePageNew = () => {
     { id: 'email-templates', label: 'Email Templates', description: 'Create reusable email templates', icon: Mail, route: '/setup/email-templates' },
     { id: 'booking', label: 'Booking', description: 'Scheduling and appointments', icon: CalendarRange, route: '/booking' },
   ];
+  const availableApps = filterLauncherItems(availableAppsAll);
 
   // Sales Console dropdown options
   const salesConsoleOptions = [

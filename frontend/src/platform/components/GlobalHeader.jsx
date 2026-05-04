@@ -23,6 +23,7 @@ import {
   Zap, BookOpen, Cog, Users as UsersIcon,
 } from 'lucide-react';
 import { useShell } from '../contexts/ShellContext';
+import { filterLauncherItems } from '../constants/launcherFilter';
 
 const ICON_MAP = {
   LayoutGrid, FileText, CheckSquare, Link2, Bot, Calendar, ListChecks,
@@ -75,7 +76,11 @@ const PopoverAppTile = ({ app, onSelect, isCurrent }) => {
 const GlobalHeader = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { launcherItems = [], loading, currentUser, defaultLandingApp } = useShell();
+  const { launcherItems: rawLauncherItems = [], loading, currentUser, defaultLandingApp } = useShell();
+  // Phase 1 cleanup (May 4 2026): hide setup utilities + builders from the
+  // app launcher. Source: platform/constants/launcherFilter.js — frontend
+  // cosmetic only; access control and routes are unchanged.
+  const launcherItems = useMemo(() => filterLauncherItems(rawLauncherItems), [rawLauncherItems]);
   const [open, setOpen] = useState(false);
   const popRef = useRef(null);
 
@@ -128,16 +133,20 @@ const GlobalHeader = () => {
       data-testid="global-header"
       className="sticky top-0 z-40 h-12 bg-white/85 backdrop-blur-md border-b border-slate-200 flex items-center px-4 gap-3"
     >
-      {/* App launcher trigger */}
+      {/* App launcher trigger — Phase 1 cleanup: collapsed to grid-icon-only.
+          The "Apps ▼" dropdown text was removed because the CRM Sales Console
+          (and other apps) already expose their own current-app label, making
+          the global "Apps" dropdown a duplicate header. The launcher itself
+          is preserved — clicking the grid icon still opens the popover. */}
       <div className="relative" ref={popRef}>
         <button
           data-testid="global-header-launcher-trigger"
           onClick={() => setOpen(o => !o)}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md hover:bg-slate-100 text-slate-700 hover:text-slate-900 transition"
+          title="App Launcher"
+          aria-label="App Launcher"
+          className="flex items-center justify-center w-8 h-8 rounded-md hover:bg-slate-100 text-slate-700 hover:text-slate-900 transition"
         >
           <Grid3x3 className="w-4 h-4" />
-          <span className="text-sm font-medium hidden sm:inline">Apps</span>
-          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
 
         {open && (
