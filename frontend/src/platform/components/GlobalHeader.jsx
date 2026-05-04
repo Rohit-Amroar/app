@@ -118,12 +118,17 @@ const GlobalHeader = () => {
     navigate(app.route || app.legacy_route || '/setup');
   };
 
-  // Hide on the public signing pages and login screen.
+  // Hide on the public signing pages, login screen, and CRM Sales Console
+  // (which has its own ConsoleHeader + waffle launcher — Phase 1 cleanup
+  // May 4 2026: removes the duplicate top-strip).
+  // Returning `null` removes the element entirely so no gap is left.
   if (
     location.pathname === '/'
     || location.pathname.startsWith('/sign/')
     || location.pathname.startsWith('/p/')
     || location.pathname.startsWith('/access-pending')
+    || location.pathname === '/crm-platform'
+    || location.pathname.startsWith('/crm-platform/')
   ) {
     return null;
   }
