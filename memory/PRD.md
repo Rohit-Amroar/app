@@ -1595,3 +1595,39 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 - Detail refresh: `counters.voided=1`, recipient status=`voided` with void stamps.
 - Unvoid → `{success, unvoided_at, status: 'sent'}`.
 - Per user request, UI/E2E testing to be done manually.
+
+### Chatbot Manager — Phase 5 Productization Layer (May 4, 2026) ✅
+**Scope**: Frontend Management UI (Skills, Actions, Forms, Handoff Rules, Deployment, Governance) + Analytics Dashboard upgrade. Backend runtime/semantic-retrieval architecture **unchanged** per user constraint.
+
+**Backend wiring**:
+- Registered `governance_router` in `/app/backend/server.py` alongside existing chatbot routers (gated by canonical `chatbot` app-access dependency).
+- New endpoints exposed (already implemented in `governance_api.py`):
+  - `POST /api/chatbot-manager/bots/{id}/review/request` — draft|rejected → pending_review (state-machine guarded with 409).
+  - `POST /api/chatbot-manager/bots/{id}/review/approve` — pending_review → published (also flips runtime `status` to PUBLISHED via `BOT_STATUS_TRANSITIONS`).
+  - `POST /api/chatbot-manager/bots/{id}/review/reject` — pending_review → rejected.
+  - `GET  /api/chatbot-manager/bots/{id}/audit-logs?limit=` — recent audit trail.
+  - `GET  /api/chatbot-manager/bots/{id}/analytics/summary` — aggregated rollup: conversations total, top intents (last 1k), fallback topics (low-confidence), action success/fail by-action + rate, handoff by-status + resolution rate, leads/tickets created via chatbot.
+
+**Frontend additions**:
+- New file `/app/frontend/src/chatbot-manager/components/Phase5Sections.js` — six self-contained section components: `SkillsSection`, `ActionsSection`, `FormsSection`, `HandoffSection`, `DeploymentSection`, `GovernanceSection`.
+- Extended `/app/frontend/src/chatbot-manager/pages/BotWizardNew.js` — wizard step list grew from 4 → 10 steps. New steps 5-10 mount the Phase5Sections components inline. **No new top-level routes**; existing `/setup/chatbot-manager/edit/{botId}` flow unchanged. Preview button now visible on every step in edit mode.
+- Extended `/app/frontend/src/chatbot-manager/services/chatbotService.js` — added: `listSkills/createSkill/updateSkill/deleteSkill`, `listActions/createAction/updateAction/deleteAction/testAction/listActionLogs`, `listHandoffEvents/resolveHandoffEvent`, `requestReview/approveReview/rejectReview/listAuditLogs`, `getAnalyticsSummary`.
+- Rewrote `/app/frontend/src/chatbot-manager/pages/AnalyticsDashboard.js` — now consumes `/analytics/summary` and renders 8 KPI cards (Conversations, Resolved %, Handoff Rate, Avg CSAT, Action Success, Action Failures, Leads Created, Tickets Created) + dedicated rate panels (Action Success Rate, Handoff Resolution Rate) + Top Intents bar chart + Fallback Topics list + Per-Action breakdown. Falls back gracefully when `summary` returns `null`.
+
+**Data-testids attached** to every interactive element (40+ unique IDs) — see Phase5Sections.js for the full list.
+
+**Tests** (`/app/test_reports/iteration_37.json`):
+- Backend: 7/7 PASS in `/app/backend/tests/test_chatbot_phase5.py` covering full CRUD on skills/actions/handoff, governance state-machine (with 409 invalid-transition guard), audit log presence, tenant isolation (404 for cross-tenant access), analytics summary shape.
+- Frontend: ~95% — all 10 wizard steps render with documented data-testids, governance state machine works end-to-end (draft → pending_review → published), Skills/Actions create-test-delete flow works, Forms/Handoff/Deployment save flows work. No frontend compile errors after eslint fix.
+
+**Files modified**:
+- `/app/backend/server.py` (register governance_router)
+- `/app/frontend/src/chatbot-manager/components/Phase5Sections.js` (NEW)
+- `/app/frontend/src/chatbot-manager/pages/BotWizardNew.js` (extended steps array + section renders)
+- `/app/frontend/src/chatbot-manager/pages/AnalyticsDashboard.js` (full rewrite to use summary endpoint)
+- `/app/frontend/src/chatbot-manager/services/chatbotService.js` (Phase 5 API helpers)
+
+**Known minor (non-blocking)**:
+- Handoff resolve response wraps event under `event` key (frontend doesn't read response payload — irrelevant).
+- AnalyticsDashboard surfaces a generic toast when bot id is invalid (cosmetic UX — could add inline panel).
+- Pre-existing: `chatbotService.js` uses a hardcoded API URL constant — left untouched per "do not touch backend runtime / no redesign" constraint.
