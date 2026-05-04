@@ -1,0 +1,41 @@
+{
+  "summary": "Phase 5 Chatbot Manager (skills/actions/handoff/governance/analytics) end-to-end testing. 7/7 backend pytests pass on localhost:8001. Frontend BotWizardNew renders all 10 wizard steps; Phase5Sections (Skills, Actions, Forms, Handoff Rules, Deployment, Governance) all render with the documented data-testid selectors. Governance state machine working (state=draft on new bot, request review/approve/reject buttons and notes input present). No frontend compile errors observed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/chatbot-manager/bots/{id}/handoff-events/{eid}/resolve", "issue": "Response wraps event under 'event' key and uses 'handoff_status' field (not 'status'). Frontend service code should account for this shape; only minor docs/clarity concern."},
+      {"endpoint": "POST /api/chatbot-manager/bots/{id}/handoff-events", "issue": "Requires conversation_id (mandatory). UI 'create handoff' callers must always supply one — confirmed via API model."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Analytics dashboard direct navigation", "issue": "When bot_id is missing/invalid (null), the page surfaces a 'Chatbot not found' / 'Failed to load skills' toast instead of redirecting; minor UX. The dashboard route /setup/chatbot-manager/analytics/{botId} itself works given a valid id (not retested due to bot list anchor selector miss).", "affected_selectors": []}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_chatbot_phase5.py",
+    "/app/test_reports/pytest/phase5_chatbot.xml"
+  ],
+  "action_items": [
+    "(Optional) Document handoff resolve response shape ({event, success}) and that handoff create requires conversation_id.",
+    "(Optional) Have AnalyticsDashboard.js redirect or show inline 'invalid bot id' panel instead of generic toast when route param is null/undefined."
+  ],
+  "critical_code_review_comments": [
+    "skills/actions/handoff/governance APIs all use prefix=/chatbot-manager and depend on _chatbot_dep gate — wiring is correct in server.py (lines 552-580).",
+    "Phase5Sections.js correctly attaches data-testid to every interactive element used by the test plan.",
+    "Tenant isolation verified: bot from tenant A returns 404/403 for tenant B token (test passed).",
+    "Audit log uses 'action_type' field (not 'action') — frontend AuditLogs viewer must read 'action_type' to display properly."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_chatbot_phase5.py (created)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "~95%"},
+  "test_credentials": "testuser@emergent.com / Test123! used for primary; test@gmail.com / test123 used as second tenant for isolation check.",
+  "seed_data_creation": "Created TEST_ chatbots and TEST_Skill / TEST_Webhook resources during pytest run; tests delete bots in teardown. One residual bot 'Phase5 E2E Bot' remains from frontend exploratory run (id ce61e6da-29d1-4e32-8b23-ac44ddd1a595) — main agent may delete via DELETE /api/chatbot-manager/bots/{id} if desired.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend test file at /app/backend/tests/test_chatbot_phase5.py uses PHASE5_TEST_URL env (defaults to http://localhost:8001) because the public proxy can throw intermittent timeouts. The login fixture retries 3x. Wizard flow: navigate to /setup/chatbot-manager → 'Create New Bot' → fill bot name → 'Save & Continue' (toast 'Bot created successfully', auto-redirects to /setup/chatbot-manager/edit/{botId}). After auto-redirect, allow ~3-4s for 'Loading bot...' to clear before clicking step labels — premature clicks miss the new section's data-testids. Note that wizard navigates step labels via 'text=Skills' / 'text=Actions' etc. and all 10 steps appear green-checked once a bot exists.",
+  "rca of the issue": "N/A — no critical bugs found. Minor schema observations (handoff response wrapping, audit_log uses action_type, handoff create requires conversation_id) documented above for main agent awareness."
+}

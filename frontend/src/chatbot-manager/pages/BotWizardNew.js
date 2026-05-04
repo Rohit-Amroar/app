@@ -5,6 +5,10 @@ import { ArrowLeft, ArrowRight, Save, Upload, Code, Eye } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import KnowledgeSourceManager from '../components/KnowledgeSourceManager';
 import IntentBuilder from '../components/IntentBuilder';
+import {
+  SkillsSection, ActionsSection, FormsSection,
+  HandoffSection, DeploymentSection, GovernanceSection,
+} from '../components/Phase5Sections';
 
 const BotWizardNew = () => {
   const navigate = useNavigate();
@@ -139,7 +143,13 @@ const BotWizardNew = () => {
     { number: 1, title: 'Basic Details', description: 'Name and messaging' },
     { number: 2, title: 'Knowledge Sources', description: 'Training data' },
     { number: 3, title: 'Intent Builder', description: 'Conversation flows' },
-    { number: 4, title: 'Model Settings', description: 'AI configuration' }
+    { number: 4, title: 'Model Settings', description: 'AI configuration' },
+    { number: 5, title: 'Skills', description: 'Reusable execution bindings' },
+    { number: 6, title: 'Actions', description: 'Webhook & CRM actions' },
+    { number: 7, title: 'Forms', description: 'Pre-chat form fields' },
+    { number: 8, title: 'Handoff Rules', description: 'Live / ticket escalation' },
+    { number: 9, title: 'Deployment', description: 'Embed, domains, rate limits' },
+    { number: 10, title: 'Governance', description: 'Publish review & topics' },
   ];
 
   const renderStep1 = () => (
@@ -397,7 +407,7 @@ const BotWizardNew = () => {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {isEditMode && currentStep === 4 && (
+            {isEditMode && (
               <button
                 onClick={() => setShowPreview(true)}
                 className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50"
@@ -464,6 +474,20 @@ const BotWizardNew = () => {
             {currentStep === 2 && renderStep2()}
             {currentStep === 3 && renderStep3()}
             {currentStep === 4 && renderStep4()}
+            {currentStep === 5 && <SkillsSection botId={botId} />}
+            {currentStep === 6 && <ActionsSection botId={botId} />}
+            {currentStep === 7 && (
+              <FormsSection botId={botId} bot={botData} onUpdate={loadBot} />
+            )}
+            {currentStep === 8 && (
+              <HandoffSection botId={botId} bot={botData} onUpdate={loadBot} />
+            )}
+            {currentStep === 9 && (
+              <DeploymentSection botId={botId} bot={botData} embedCode={embedCode} onUpdate={loadBot} />
+            )}
+            {currentStep === 10 && (
+              <GovernanceSection botId={botId} bot={botData} onUpdate={loadBot} />
+            )}
 
             {/* Navigation Buttons */}
             <div className="flex justify-between mt-8 pt-6 border-t border-gray-200">

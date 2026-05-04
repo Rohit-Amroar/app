@@ -125,7 +125,118 @@ export const chatbotService = {
       `${API}/api/chatbot-manager/bots/${botId}/knowledge-sources/${sourceId}`
     );
     return response.data;
-  }
+  },
+
+  // ─────────────────────────────────────────────
+  // Phase 5 — Skills
+  // ─────────────────────────────────────────────
+  listSkills: async (botId) => {
+    const r = await axios.get(`${API}/api/chatbot-manager/bots/${botId}/skills`);
+    return r.data;
+  },
+  createSkill: async (botId, data) => {
+    const r = await axios.post(`${API}/api/chatbot-manager/bots/${botId}/skills`, data);
+    return r.data;
+  },
+  updateSkill: async (botId, skillId, data) => {
+    const r = await axios.put(`${API}/api/chatbot-manager/bots/${botId}/skills/${skillId}`, data);
+    return r.data;
+  },
+  deleteSkill: async (botId, skillId) => {
+    const r = await axios.delete(`${API}/api/chatbot-manager/bots/${botId}/skills/${skillId}`);
+    return r.data;
+  },
+
+  // ─────────────────────────────────────────────
+  // Phase 5 — Actions
+  // ─────────────────────────────────────────────
+  listActions: async (botId) => {
+    const r = await axios.get(`${API}/api/chatbot-manager/bots/${botId}/actions`);
+    return r.data;
+  },
+  createAction: async (botId, data) => {
+    const r = await axios.post(`${API}/api/chatbot-manager/bots/${botId}/actions`, data);
+    return r.data;
+  },
+  updateAction: async (botId, actionId, data) => {
+    const r = await axios.put(`${API}/api/chatbot-manager/bots/${botId}/actions/${actionId}`, data);
+    return r.data;
+  },
+  deleteAction: async (botId, actionId) => {
+    const r = await axios.delete(`${API}/api/chatbot-manager/bots/${botId}/actions/${actionId}`);
+    return r.data;
+  },
+  testAction: async (botId, actionId, payload = {}) => {
+    const r = await axios.post(
+      `${API}/api/chatbot-manager/bots/${botId}/actions/${actionId}/test`,
+      { payload }
+    );
+    return r.data;
+  },
+  listActionLogs: async (botId, limit = 50) => {
+    const r = await axios.get(
+      `${API}/api/chatbot-manager/bots/${botId}/action-logs?limit=${limit}`
+    );
+    return r.data;
+  },
+
+  // ─────────────────────────────────────────────
+  // Phase 5 — Handoff
+  // ─────────────────────────────────────────────
+  listHandoffEvents: async (botId, status = null, limit = 50) => {
+    let url = `${API}/api/chatbot-manager/bots/${botId}/handoff-events?limit=${limit}`;
+    if (status) url += `&handoff_status=${status}`;
+    const r = await axios.get(url);
+    return r.data;
+  },
+  resolveHandoffEvent: async (botId, eventId, resolutionStatus = 'resolved') => {
+    const r = await axios.post(
+      `${API}/api/chatbot-manager/bots/${botId}/handoff-events/${eventId}/resolve`,
+      { resolution_status: resolutionStatus }
+    );
+    return r.data;
+  },
+
+  // ─────────────────────────────────────────────
+  // Phase 5 — Governance
+  // ─────────────────────────────────────────────
+  requestReview: async (botId, notes = '') => {
+    const r = await axios.post(
+      `${API}/api/chatbot-manager/bots/${botId}/review/request`,
+      { notes }
+    );
+    return r.data;
+  },
+  approveReview: async (botId, notes = '') => {
+    const r = await axios.post(
+      `${API}/api/chatbot-manager/bots/${botId}/review/approve`,
+      { notes }
+    );
+    return r.data;
+  },
+  rejectReview: async (botId, notes = '') => {
+    const r = await axios.post(
+      `${API}/api/chatbot-manager/bots/${botId}/review/reject`,
+      { notes }
+    );
+    return r.data;
+  },
+  listAuditLogs: async (botId, limit = 100) => {
+    const r = await axios.get(
+      `${API}/api/chatbot-manager/bots/${botId}/audit-logs?limit=${limit}`
+    );
+    return r.data;
+  },
+
+  // ─────────────────────────────────────────────
+  // Phase 5 — Analytics summary
+  // ─────────────────────────────────────────────
+  getAnalyticsSummary: async (botId) => {
+    const r = await axios.get(
+      `${API}/api/chatbot-manager/bots/${botId}/analytics/summary`
+    );
+    return r.data;
+  },
 };
 
 export default chatbotService;
