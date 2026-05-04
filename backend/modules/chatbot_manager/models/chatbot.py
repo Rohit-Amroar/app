@@ -71,8 +71,11 @@ class KnowledgeSource(BaseModel):
     name: str
     config: Dict[str, Any] = {}
     indexed_at: Optional[datetime] = None
+    last_reindexed_at: Optional[datetime] = None
     index_status: str = "pending"  # pending, indexing, indexed, failed
     document_count: int = 0
+    chunk_count: int = 0
+    last_error: Optional[str] = None
 
 
 class KnowledgeSourceCreate(BaseModel):

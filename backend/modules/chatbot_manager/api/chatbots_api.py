@@ -509,12 +509,28 @@ async def chat_with_bot(
         conversation = await db.chatbot_conversations.find_one({"id": conversation_id})
         messages = conversation.get("messages", [])
         
-        # **RETRIEVE RELEVANT KNOWLEDGE FROM KNOWLEDGE SOURCES**
-        relevant_knowledge = await knowledge_service.retrieve_relevant_knowledge(
-            bot_id=bot_id,
-            user_query=message.content,
-            max_sources=3
-        )
+        # **RETRIEVE RELEVANT KNOWLEDGE — semantic-first, keyword fallback**
+        from ..services.semantic_retrieval_service import semantic_retrieve
+
+        relevant_knowledge = None
+        try:
+            relevant_knowledge = await semantic_retrieve(
+                db,
+                tenant_id=bot["tenant_id"],
+                bot_id=bot_id,
+                query=message.content,
+                top_k=4,
+            )
+        except Exception as _e:
+            relevant_knowledge = None  # fallback below
+
+        if not relevant_knowledge:
+            # Fallback: legacy keyword/Gemini-FAQ retrieval (kept intact)
+            relevant_knowledge = await knowledge_service.retrieve_relevant_knowledge(
+                bot_id=bot_id,
+                user_query=message.content,
+                max_sources=3,
+            )
         
         # Create context from bot knowledge and recent messages
         context_parts = [

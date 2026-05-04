@@ -1,7 +1,7 @@
 """
 Knowledge Sources API
 """
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Body
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Body, BackgroundTasks
 from typing import List
 import uuid
 import os
@@ -16,6 +16,7 @@ from server import db, User
 from shared.auth import get_current_user
 from ..models.chatbot import KnowledgeSource, KnowledgeSourceType, KnowledgeSourceCreate
 from ..services.website_scraper_service import WebsiteScraperService
+from ..services.source_indexer_service import index_source, delete_source_chunks
 
 router = APIRouter(prefix="/chatbot-manager", tags=["Knowledge Sources"])
 
@@ -27,6 +28,7 @@ scraper_service = WebsiteScraperService()
 async def add_knowledge_source(
     bot_id: str,
     request: KnowledgeSourceCreate,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user)
 ):
     """Add a knowledge source to bot"""
@@ -91,13 +93,23 @@ async def add_knowledge_source(
         {"id": bot_id, "tenant_id": tenant_id},
         {"$push": {"knowledge_sources": source.dict()}}
     )
-    
+
+    # Phase 2 — schedule chunking + embedding generation in the background
+    if index_status != "failed":
+        background_tasks.add_task(
+            index_source,
+            db,
+            tenant_id=tenant_id, bot_id=bot_id, source_id=source.id,
+            is_reindex=False,
+        )
+
     return source
 
 
 @router.post("/bots/{bot_id}/knowledge-sources/upload")
 async def upload_knowledge_file(
     bot_id: str,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user)
 ):
@@ -173,7 +185,16 @@ async def upload_knowledge_file(
         {"id": bot_id, "tenant_id": tenant_id},
         {"$push": {"knowledge_sources": source.dict()}}
     )
-    
+
+    # Phase 2 — schedule chunking + embedding for the uploaded file
+    if index_status == "indexed":
+        background_tasks.add_task(
+            index_source,
+            db,
+            tenant_id=tenant_id, bot_id=bot_id, source_id=source.id,
+            is_reindex=False,
+        )
+
     return source
 
 
@@ -181,81 +202,87 @@ async def upload_knowledge_file(
 async def reindex_knowledge_source(
     bot_id: str,
     source_id: str,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user)
 ):
-    """Trigger reindexing of a knowledge source"""
+    """Trigger reindexing of a knowledge source.
+
+    Phase 2 behavior:
+      1. Re-fetch underlying content (rescrape website if applicable)
+      2. Schedule chunking + embedding regeneration in the background
+      3. Source is marked `indexing` immediately, becomes `indexed` (or
+         `failed`) when the background task completes.
+    """
     tenant_id = current_user.tenant_id
-    
+
     bot = await db.chatbots.find_one({"id": bot_id, "tenant_id": tenant_id})
     if not bot:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chatbot not found"
         )
-    
-    # Find the knowledge source
-    knowledge_sources = bot.get("knowledge_sources", [])
-    source_to_reindex = None
-    source_index = None
-    
-    for idx, source in enumerate(knowledge_sources):
-        if source.get("id") == source_id:
-            source_to_reindex = source
-            source_index = idx
-            break
-    
+
+    source_to_reindex = next(
+        (s for s in (bot.get("knowledge_sources") or [])
+         if s.get("id") == source_id),
+        None,
+    )
     if not source_to_reindex:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Knowledge source not found"
         )
-    
-    # Rescrape if website
+
+    # 1. Re-fetch content if it lives outside our DB (websites)
     if source_to_reindex.get("type") == "website":
-        url = source_to_reindex.get("config", {}).get("url", "")
+        url = (source_to_reindex.get("config") or {}).get("url", "")
         if url:
-            print(f"Re-scraping website: {url}")
             scrape_result = await scraper_service.scrape_website(url)
-            
-            update_data = {}
-            
             if scrape_result.get("success"):
-                scraped_content = scrape_result.get("content", "")
-                update_data = {
-                    "knowledge_sources.$.config.scraped_content": scraped_content,
-                    "knowledge_sources.$.config.title": scrape_result.get("title", ""),
-                    "knowledge_sources.$.config.meta_description": scrape_result.get("meta_description", ""),
-                    "knowledge_sources.$.config.char_count": scrape_result.get("char_count", 0),
-                    "knowledge_sources.$.config.scraped_at": datetime.now(timezone.utc).isoformat(),
-                    "knowledge_sources.$.index_status": "indexed",
-                    "knowledge_sources.$.indexed_at": datetime.now(timezone.utc),
-                    "knowledge_sources.$.document_count": 1
-                }
-                print(f"Successfully re-scraped {len(scraped_content)} characters")
+                await db.chatbots.update_one(
+                    {"id": bot_id, "tenant_id": tenant_id, "knowledge_sources.id": source_id},
+                    {"$set": {
+                        "knowledge_sources.$.config.scraped_content": scrape_result.get("content", ""),
+                        "knowledge_sources.$.config.title": scrape_result.get("title", ""),
+                        "knowledge_sources.$.config.meta_description": scrape_result.get("meta_description", ""),
+                        "knowledge_sources.$.config.char_count": scrape_result.get("char_count", 0),
+                        "knowledge_sources.$.config.scraped_at": datetime.now(timezone.utc).isoformat(),
+                        "knowledge_sources.$.config.scrape_error": None,
+                    }},
+                )
             else:
-                error = scrape_result.get("error", "Unknown error")
-                print(f"Failed to re-scrape: {error}")
-                update_data = {
-                    "knowledge_sources.$.config.scrape_error": error,
-                    "knowledge_sources.$.index_status": "failed"
+                # Cannot reindex a website that won't scrape. Mark failed and exit.
+                await db.chatbots.update_one(
+                    {"id": bot_id, "tenant_id": tenant_id, "knowledge_sources.id": source_id},
+                    {"$set": {
+                        "knowledge_sources.$.index_status": "failed",
+                        "knowledge_sources.$.last_error": scrape_result.get("error", "scrape_failed")[:500],
+                        "knowledge_sources.$.last_reindexed_at": datetime.now(timezone.utc),
+                    }},
+                )
+                return {
+                    "success": False,
+                    "message": "Re-scrape failed; chunks not regenerated.",
+                    "error": scrape_result.get("error"),
                 }
-            
-            await db.chatbots.update_one(
-                {"id": bot_id, "tenant_id": tenant_id, "knowledge_sources.id": source_id},
-                {"$set": update_data}
-            )
-    else:
-        # For non-website sources, just mark as indexed
-        await db.chatbots.update_one(
-            {"id": bot_id, "tenant_id": tenant_id, "knowledge_sources.id": source_id},
-            {"$set": {
-                "knowledge_sources.$.index_status": "indexed",
-                "knowledge_sources.$.indexed_at": datetime.now(timezone.utc),
-                "knowledge_sources.$.document_count": 1
-            }}
-        )
-    
-    return {"success": True, "message": "Knowledge source reindexed successfully"}
+
+    # 2. Schedule chunk + embedding regeneration
+    await db.chatbots.update_one(
+        {"id": bot_id, "tenant_id": tenant_id, "knowledge_sources.id": source_id},
+        {"$set": {"knowledge_sources.$.index_status": "indexing"}},
+    )
+    background_tasks.add_task(
+        index_source,
+        db,
+        tenant_id=tenant_id, bot_id=bot_id, source_id=source_id,
+        is_reindex=True,
+    )
+
+    return {
+        "success": True,
+        "message": "Knowledge source reindexing scheduled.",
+        "status": "indexing",
+    }
 
 
 @router.delete("/bots/{bot_id}/knowledge-sources/{source_id}")
@@ -264,7 +291,7 @@ async def delete_knowledge_source(
     source_id: str,
     current_user: User = Depends(get_current_user)
 ):
-    """Delete a knowledge source"""
+    """Delete a knowledge source and all its embedded chunks."""
     tenant_id = current_user.tenant_id
     
     result = await db.chatbots.update_one(
@@ -277,5 +304,8 @@ async def delete_knowledge_source(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Chatbot or knowledge source not found"
         )
-    
-    return {"success": True}
+
+    deleted = await delete_source_chunks(
+        db, tenant_id=tenant_id, bot_id=bot_id, source_id=source_id,
+    )
+    return {"success": True, "deleted_chunks": deleted}
