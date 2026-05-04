@@ -468,7 +468,7 @@ const DocFlowDashboard = () => {
     <div className="min-h-screen bg-gray-50">
       {/* Top shell strip — Apps dropdown + current app label + Setup access */}
       <div className="bg-white border-b border-slate-200" data-testid="docflow-shell-strip">
-        <div className="max-w-7xl mx-auto px-6 h-12 flex items-center justify-between">
+        <div className="w-full px-6 h-12 flex items-center justify-between">
           <div className="flex items-center gap-2">
             {/* Apps dropdown */}
             <Popover>
