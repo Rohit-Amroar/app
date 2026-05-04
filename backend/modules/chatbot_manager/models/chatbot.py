@@ -9,9 +9,27 @@ from enum import Enum
 
 
 class BotStatus(str, Enum):
-    ACTIVE = "active"
-    PAUSED = "paused"
     DRAFT = "draft"
+    PUBLISHED = "published"
+    PAUSED = "paused"
+    ARCHIVED = "archived"
+    # Backward compat: pre-Phase-1 bots were stored as "active". Treat as published.
+    ACTIVE = "active"
+
+
+# Allowed status transitions (Phase 1 spec)
+BOT_STATUS_TRANSITIONS = {
+    BotStatus.DRAFT: {BotStatus.PUBLISHED, BotStatus.ARCHIVED},
+    BotStatus.PUBLISHED: {BotStatus.PAUSED, BotStatus.ARCHIVED},
+    BotStatus.PAUSED: {BotStatus.PUBLISHED, BotStatus.ARCHIVED},
+    BotStatus.ACTIVE: {BotStatus.PAUSED, BotStatus.ARCHIVED},  # legacy
+    BotStatus.ARCHIVED: set(),  # terminal
+}
+
+
+def can_serve_traffic(status_value: str) -> bool:
+    """Status values that are allowed to answer public chat requests."""
+    return status_value in (BotStatus.PUBLISHED.value, BotStatus.ACTIVE.value)
 
 
 class BotTone(str, Enum):
@@ -126,6 +144,11 @@ class Chatbot(BaseModel):
     handoff_config: Dict[str, Any] = {}
     escalation_enabled: bool = False
     daily_summary_email: Optional[str] = None
+
+    # Phase 1 — Public-endpoint security
+    allowed_domains: List[str] = []
+    rate_limit_per_minute_ip: int = 20
+    rate_limit_per_minute_bot: int = 200
     
     # Metrics
     total_conversations: int = 0
@@ -171,3 +194,6 @@ class ChatbotUpdate(BaseModel):
     handoff_config: Optional[Dict[str, Any]] = None
     escalation_enabled: Optional[bool] = None
     daily_summary_email: Optional[str] = None
+    allowed_domains: Optional[List[str]] = None
+    rate_limit_per_minute_ip: Optional[int] = None
+    rate_limit_per_minute_bot: Optional[int] = None

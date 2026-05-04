@@ -1,7 +1,7 @@
 """
 Chatbot CRUD API
 """
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Request
 from typing import List, Optional
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -17,10 +17,19 @@ from shared.auth import get_current_user
 from shared.services.license_enforcement import require_module_license, ModuleKey
 from ..models.chatbot import (
     Chatbot, ChatbotCreate, ChatbotUpdate, BotStatus,
-    KnowledgeSource, Intent, Channel
+    KnowledgeSource, Intent, Channel,
+    BOT_STATUS_TRANSITIONS, can_serve_traffic,
 )
 from ..models.conversation import ConversationMetrics, Conversation, Message
 from ..services.knowledge_retrieval_service import KnowledgeRetrievalService
+from ..services.audit_log_service import (
+    log_chatbot_action,
+    AUDIT_CREATE, AUDIT_UPDATE, AUDIT_DELETE,
+    AUDIT_PUBLISH, AUDIT_PAUSE, AUDIT_ARCHIVE, AUDIT_DUPLICATE,
+)
+from ..services.public_chat_security import (
+    assert_origin_allowed, enforce_rate_limit,
+)
 from pydantic import BaseModel
 import google.generativeai as genai
 
@@ -79,6 +88,10 @@ async def create_bot(
     )
     
     await db.chatbots.insert_one(bot.dict())
+    await log_chatbot_action(
+        db, tenant_id=tenant_id, bot_id=bot.id, action_type=AUDIT_CREATE,
+        actor_id=user_id, metadata={"name": bot.name},
+    )
     return bot
 
 
@@ -118,12 +131,19 @@ async def update_bot(
         )
     
     update_data = bot_update.dict(exclude_unset=True)
+    # Status transitions are exclusive responsibility of the dedicated
+    # /publish, /pause, /archive endpoints. Block silent overrides via PUT.
+    update_data.pop("status", None)
     update_data["updated_at"] = datetime.now(timezone.utc)
     update_data["updated_by"] = user_id
     
     await db.chatbots.update_one(
         {"id": bot_id, "tenant_id": tenant_id},
         {"$set": update_data}
+    )
+    await log_chatbot_action(
+        db, tenant_id=tenant_id, bot_id=bot_id, action_type=AUDIT_UPDATE,
+        actor_id=user_id, metadata={"fields": list(update_data.keys())},
     )
     
     updated_bot = await db.chatbots.find_one({"id": bot_id, "tenant_id": tenant_id})
@@ -148,6 +168,10 @@ async def delete_bot(
     # Also delete associated conversations
     await db.chatbot_conversations.delete_many({"bot_id": bot_id, "tenant_id": tenant_id})
     
+    await log_chatbot_action(
+        db, tenant_id=tenant_id, bot_id=bot_id, action_type=AUDIT_DELETE,
+        actor_id=current_user.id,
+    )
     return None
 
 
@@ -156,7 +180,9 @@ async def duplicate_bot(
     bot_id: str,
     current_user: User = Depends(get_current_user)
 ):
-    """Duplicate a chatbot"""
+    """Duplicate a chatbot — creates a new draft copy with all config, knowledge
+    sources, intents and channels carried over. Conversation history and
+    metrics are NOT carried over."""
     tenant_id = current_user.tenant_id
     user_id = current_user.id
     
@@ -167,23 +193,108 @@ async def duplicate_bot(
             detail="Chatbot not found"
         )
     
-    # Create duplicate
-    new_bot = Chatbot(**bot)
-    new_bot.id = str(uuid.uuid4())
-    new_bot.name = f"{bot['name']} (Copy)"
-    new_bot.status = BotStatus.DRAFT
-    new_bot.created_at = datetime.now(timezone.utc)
-    new_bot.updated_at = datetime.now(timezone.utc)
-    new_bot.created_by = user_id
-    new_bot.updated_by = user_id
-    new_bot.total_conversations = 0
-    new_bot.resolved_count = 0
-    new_bot.handoff_count = 0
-    new_bot.avg_csat = None
-    new_bot.last_activity = None
+    # Build new bot via Pydantic to drop _id and metric counters
+    source = Chatbot(**bot)
+    new_bot = source.copy(update={
+        "id": str(uuid.uuid4()),
+        "name": f"{source.name} Copy",
+        "status": BotStatus.DRAFT,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
+        "created_by": user_id,
+        "updated_by": user_id,
+        "total_conversations": 0,
+        "resolved_count": 0,
+        "handoff_count": 0,
+        "avg_csat": None,
+        "last_activity": None,
+    })
     
     await db.chatbots.insert_one(new_bot.dict())
+    await log_chatbot_action(
+        db, tenant_id=tenant_id, bot_id=new_bot.id, action_type=AUDIT_DUPLICATE,
+        actor_id=user_id, metadata={"source_bot_id": bot_id, "name": new_bot.name},
+    )
     return new_bot
+
+
+# ────────────────────────────────────────────────────────────────────────────
+# Phase 1 — Status transition routes
+# ────────────────────────────────────────────────────────────────────────────
+
+async def _transition_bot_status(
+    bot_id: str, tenant_id: str, user_id: str,
+    target: BotStatus, audit_action: str,
+) -> Chatbot:
+    """Apply a status transition with validation + audit logging."""
+    bot = await db.chatbots.find_one({"id": bot_id, "tenant_id": tenant_id})
+    if not bot:
+        raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    current_raw = bot.get("status") or BotStatus.DRAFT.value
+    try:
+        current = BotStatus(current_raw)
+    except ValueError:
+        current = BotStatus.DRAFT
+
+    allowed = BOT_STATUS_TRANSITIONS.get(current, set())
+    if target not in allowed:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Invalid status transition: {current.value} → {target.value}",
+        )
+
+    await db.chatbots.update_one(
+        {"id": bot_id, "tenant_id": tenant_id},
+        {"$set": {
+            "status": target.value,
+            "updated_at": datetime.now(timezone.utc),
+            "updated_by": user_id,
+        }},
+    )
+    await log_chatbot_action(
+        db, tenant_id=tenant_id, bot_id=bot_id, action_type=audit_action,
+        actor_id=user_id,
+        metadata={"from": current.value, "to": target.value},
+    )
+    updated = await db.chatbots.find_one({"id": bot_id, "tenant_id": tenant_id})
+    return Chatbot(**updated)
+
+
+@router.post("/bots/{bot_id}/publish", response_model=Chatbot)
+async def publish_bot(
+    bot_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Publish bot. Allowed transitions: draft→published, paused→published."""
+    return await _transition_bot_status(
+        bot_id, current_user.tenant_id, current_user.id,
+        BotStatus.PUBLISHED, AUDIT_PUBLISH,
+    )
+
+
+@router.post("/bots/{bot_id}/pause", response_model=Chatbot)
+async def pause_bot(
+    bot_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Pause bot. Allowed transitions: published→paused, active→paused."""
+    return await _transition_bot_status(
+        bot_id, current_user.tenant_id, current_user.id,
+        BotStatus.PAUSED, AUDIT_PAUSE,
+    )
+
+
+@router.post("/bots/{bot_id}/archive", response_model=Chatbot)
+async def archive_bot(
+    bot_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Archive bot (terminal). Allowed transitions: any non-archived → archived."""
+    return await _transition_bot_status(
+        bot_id, current_user.tenant_id, current_user.id,
+        BotStatus.ARCHIVED, AUDIT_ARCHIVE,
+    )
 
 
 @router.patch("/bots/{bot_id}/toggle-status", response_model=Chatbot)
@@ -191,26 +302,31 @@ async def toggle_bot_status(
     bot_id: str,
     current_user: User = Depends(get_current_user)
 ):
-    """Toggle bot between active and paused"""
+    """[Legacy] Toggle bot between published/active and paused.
+
+    Kept for backward compatibility with existing UI. New code should use
+    the explicit /publish, /pause, /archive routes.
+    """
     tenant_id = current_user.tenant_id
-    
     bot = await db.chatbots.find_one({"id": bot_id, "tenant_id": tenant_id})
     if not bot:
+        raise HTTPException(status_code=404, detail="Chatbot not found")
+
+    current = bot.get("status")
+    if current == BotStatus.PAUSED.value:
+        target, audit_action = BotStatus.PUBLISHED, AUDIT_PUBLISH
+    elif current in (BotStatus.PUBLISHED.value, BotStatus.ACTIVE.value):
+        target, audit_action = BotStatus.PAUSED, AUDIT_PAUSE
+    else:
+        # draft / archived — caller should use explicit routes
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Chatbot not found"
+            status_code=409,
+            detail=f"Cannot toggle from status '{current}'. Use /publish, /pause, /archive.",
         )
-    
-    current_status = bot["status"]
-    new_status = BotStatus.PAUSED if current_status == BotStatus.ACTIVE else BotStatus.ACTIVE
-    
-    await db.chatbots.update_one(
-        {"id": bot_id, "tenant_id": tenant_id},
-        {"$set": {"status": new_status, "updated_at": datetime.now(timezone.utc)}}
+
+    return await _transition_bot_status(
+        bot_id, tenant_id, current_user.id, target, audit_action,
     )
-    
-    updated_bot = await db.chatbots.find_one({"id": bot_id, "tenant_id": tenant_id})
-    return Chatbot(**updated_bot)
 
 
 @router.get("/bots/{bot_id}/metrics", response_model=ConversationMetrics)
@@ -293,16 +409,34 @@ async def get_bot_public(bot_id: str):
 async def chat_with_bot(
     bot_id: str,
     message: ChatMessage,
-    conversation_id: Optional[str] = None
+    request: Request,
+    conversation_id: Optional[str] = None,
 ):
-    """Public chat endpoint (no auth required for embedded widget)"""
+    """Public chat endpoint (no auth — used by embedded widget).
+
+    Phase 1 protections:
+      • Bot must be in `published` (legacy `active`) status
+      • Origin / Referer must be on `bot.allowed_domains` (if configured)
+      • Sliding-window rate limit per IP and per bot
+    """
     # Get bot
     bot = await db.chatbots.find_one({"id": bot_id})
-    if not bot or bot.get("status") != "active":
+    if not bot or not can_serve_traffic(bot.get("status", "")):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Chatbot not found or inactive"
+            detail="Chatbot not found or not published"
         )
+
+    # Domain allowlist (browser embeds only — no-op for empty list)
+    assert_origin_allowed(request, bot.get("allowed_domains") or [])
+
+    # Rate limit: per-IP and per-bot
+    enforce_rate_limit(
+        request,
+        bot_id=bot_id,
+        per_ip_limit=int(bot.get("rate_limit_per_minute_ip") or 0),
+        per_bot_limit=int(bot.get("rate_limit_per_minute_bot") or 0),
+    )
     
     # Get or create conversation
     if conversation_id:
