@@ -1689,7 +1689,58 @@ class AdminService:
         
         if result.matched_count == 0:
             return None
-        
+
+        # === Phase 3 canonical sync — REPLACE semantics, not union ===
+        # Reconcile both legacy (tenant_modules) and canonical
+        # (tenant_app_assignments) collections so that ONLY the requested
+        # modules are enabled. Without this, reducing entitlements would
+        # leak previously-enabled apps as enabled=true (BUG#1 from
+        # iteration_35).
+        try:
+            from modules.admin.services.tenant_modules_service import get_tenant_modules_service
+            from shared.services.platform_sync import sync_app_assignment_for_module
+
+            tms = get_tenant_modules_service(self.db)
+            desired = set(enabled_modules)
+
+            # Walk every legacy module in the available registry and
+            # enable/disable to match the desired set. This guarantees
+            # tenant_app_assignments mirrors the desired entitlements
+            # exactly (replace, not union).
+            for module_meta in self.get_available_modules():
+                api_name = module_meta["api_name"]
+                should_enable = api_name in desired
+                try:
+                    if should_enable:
+                        await tms.enable_module(
+                            tenant_id, api_name, enabled_source="MANUAL_OVERRIDE"
+                        )
+                    else:
+                        await tms.disable_module(tenant_id, api_name)
+                except Exception as inner:
+                    logger.warning(
+                        f"[update_tenant_modules] tenant_modules sync failed "
+                        f"tenant={tenant_id} module={api_name}: {inner}"
+                    )
+                # Mirror to canonical tenant_app_assignments
+                try:
+                    await sync_app_assignment_for_module(
+                        self.db,
+                        tenant_id=tenant_id,
+                        module_code=api_name,
+                        enabled=should_enable,
+                        updated_by="admin:update_tenant_modules",
+                    )
+                except Exception as inner:
+                    logger.warning(
+                        f"[update_tenant_modules] canonical sync failed "
+                        f"tenant={tenant_id} module={api_name}: {inner}"
+                    )
+        except Exception as e:
+            logger.error(
+                f"[update_tenant_modules] reconciliation FAILED tenant={tenant_id}: {e}"
+            )
+
         await self._log_audit_event(tenant_id, "modules_updated", {"enabled_modules": enabled_modules})
         
         return await self.get_tenant_modules(tenant_id)

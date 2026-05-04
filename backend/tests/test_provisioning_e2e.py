@@ -237,7 +237,8 @@ def test_07_runtime_shell_only_4_apps(s):
     body = r.json()
     state["shell"] = body
     eff = body.get("effectiveAppAccessList") or body.get("effective_app_access_list") or []
-    active = {e.get("app_code") for e in eff if (e.get("status") or "").upper() == "ACTIVE"}
+    # canonical schema uses `state` (state="ACTIVE"|"ADMIN_DISABLED"); legacy used `status`
+    active = {e.get("app_code") for e in eff if (e.get("state") or e.get("status") or "").upper() == "ACTIVE"}
     state["active_apps"] = active
     missing = EXPECTED_APP_CODES - active
     extra = active - EXPECTED_APP_CODES

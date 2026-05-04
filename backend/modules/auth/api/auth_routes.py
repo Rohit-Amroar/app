@@ -265,71 +265,104 @@ async def login_user(login_data: UserLogin):
     user = User(**parse_from_mongo({k: v for k, v in user_doc.items() if k != 'password'}))
     tenant = Tenant(**parse_from_mongo(tenant_doc))
     
-    # Determine the default landing page.
-    #
-    # Priority (highest wins):
-    #   1. Phase 3 canonical: the user's `get_default_app()` result — this is
-    #      guaranteed to be an app the user/tenant can access, so it cannot
-    #      land on a gated 403 page.
-    #   2. Legacy `tenant_settings.default_landing_page` (if tenant admin
-    #      explicitly chose one).
-    #   3. DocFlow-only auto-detect (no "crm" in module_entitlements).
-    #   4. `/setup` catch-all (previously `/crm-platform` — that default
-    #      caused 403s for tenants without sales_console access).
-    default_landing_page = '/setup'
-    try:
-        tenant_settings = await db.tenant_settings.find_one(
-            {"tenant_id": user_doc['tenant_id']}, {"_id": 0}
-        )
-        if tenant_settings and tenant_settings.get("default_landing_page"):
-            default_landing_page = tenant_settings["default_landing_page"]
-
-        # Auto-detect DocFlow-only: if CRM is not in module_entitlements, use /setup
-        module_entitlements = tenant_doc.get("module_entitlements", [])
-        if module_entitlements and "crm" not in module_entitlements:
-            default_landing_page = "/setup"
-    except Exception:
-        pass
-
     # Create access token
     access_token = create_access_token({
         "user_id": user.id,
         "tenant_id": tenant.id
     })
 
-    # Phase 3: additionally compute canonical default_app_code (optional field).
+    # Determine the default landing page using a clean priority chain.
+    # (Reworked May 2026 to fix BUG#3 — login was returning '/setup' even
+    # when the tenant had `default_app_code='chatbot'` configured.)
+    #
+    # Priority (highest wins):
+    #   1. tenant_settings.default_landing_page (explicit admin pin)
+    #   2. Canonical default app via get_default_app() (Tier 1/2/3/4 in
+    #      runtime_access_service — handles `tenants.default_app_code`).
+    #   3. Hard fallback: if `tenants.default_app_code` is set but the
+    #      canonical lookup returned None for any reason, resolve the
+    #      route directly from app_registry.
+    #   4. DocFlow-only auto-detect (no "crm" entitlement) → /setup
+    #   5. Non-sales-console workspace fallback → /apps
+    #   6. Final catch-all → /setup
+    default_landing_page = None
     default_app_code = None
+    tenant_settings = None
+    try:
+        tenant_settings = await db.tenant_settings.find_one(
+            {"tenant_id": user_doc['tenant_id']}, {"_id": 0}
+        )
+    except Exception:
+        tenant_settings = None
+
+    has_explicit_pin = bool(
+        tenant_settings and tenant_settings.get("default_landing_page")
+    )
+
+    # Step 1: explicit pin wins
+    if has_explicit_pin:
+        default_landing_page = tenant_settings["default_landing_page"]
+
+    # Step 2 + 3: canonical default app (always compute — also feeds
+    # default_app_code for the response)
     try:
         from shared.services.runtime_access_service import get_runtime_access_service
         ras = get_runtime_access_service(db)
         da = await ras.get_default_app(user_doc)
         if da:
             default_app_code = da.app_code
-            # If the tenant admin didn't pin a specific landing page, prefer
-            # the canonical route of the user's actual default app. This
-            # prevents landing on /crm-platform when the user has no
-            # sales_console access (root cause of the "Error initializing
-            # CRM Platform — HTTP 403" loop).
-            if not (tenant_settings and tenant_settings.get("default_landing_page")):
-                default_landing_page = da.legacy_route or da.route or default_landing_page
-
-        # Phase 1 cleanup (May 4 2026): when the user's accessible app set
-        # does NOT contain `sales_console`, we route them to the new
-        # `/apps` workspace shell instead of the CRM landing. Tenant
-        # explicit overrides still win above.
-        if not (tenant_settings and tenant_settings.get("default_landing_page")):
-            try:
-                accessible = await ras.get_accessible_apps(user_doc) or []
-                accessible_codes = {
-                    (a.app_code if hasattr(a, "app_code") else a.get("app_code"))
-                    for a in accessible
-                }
-                if "sales_console" not in accessible_codes:
-                    default_landing_page = "/apps"
-            except Exception:
-                pass
+            if not has_explicit_pin:
+                default_landing_page = (
+                    da.legacy_route or da.route or default_landing_page
+                )
+        elif not has_explicit_pin:
+            # Step 3 hard fallback: tenants.default_app_code → app_registry
+            # route. This guarantees the chosen default app is honoured
+            # even if get_default_app() couldn't match it (e.g. when the
+            # canonical row exists but a Tier check fails).
+            tenant_doc_dac = (tenant_doc or {}).get("default_app_code")
+            if tenant_doc_dac:
+                meta = await db.app_registry.find_one(
+                    {"app_code": tenant_doc_dac},
+                    {"_id": 0, "default_route": 1, "legacy_route": 1, "app_code": 1},
+                )
+                if meta:
+                    default_app_code = meta["app_code"]
+                    default_landing_page = (
+                        meta.get("legacy_route") or meta.get("default_route")
+                        or default_landing_page
+                    )
     except Exception:
         pass
+
+    # Step 4: DocFlow-only auto-detect — only if no explicit pin and no
+    # canonical landing page resolved yet.
+    if not has_explicit_pin and not default_landing_page:
+        try:
+            module_entitlements = (tenant_doc or {}).get("module_entitlements", [])
+            if module_entitlements and "crm" not in module_entitlements:
+                default_landing_page = "/setup"
+        except Exception:
+            pass
+
+    # Step 5: non-sales-console workspace fallback — only if still nothing
+    if not has_explicit_pin and not default_landing_page:
+        try:
+            from shared.services.runtime_access_service import get_runtime_access_service
+            ras = get_runtime_access_service(db)
+            accessible = await ras.get_accessible_apps(user_doc) or []
+            accessible_codes = {
+                (a.app_code if hasattr(a, "app_code") else a.get("app_code"))
+                for a in accessible
+            }
+            if "sales_console" not in accessible_codes:
+                default_landing_page = "/apps"
+        except Exception:
+            pass
+
+    # Step 6: final catch-all
+    if not default_landing_page:
+        default_landing_page = "/setup"
 
     return Token(
         access_token=access_token,

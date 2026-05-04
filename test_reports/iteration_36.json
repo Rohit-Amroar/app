@@ -1,0 +1,63 @@
+{
+  "summary": "Re-run of iteration_35 provisioning E2E + 4-app entitlement test after main agent's BUG#1/#2/#3 fixes. 11/12 pytest cases now pass (vs 8/12 in iter_35). All 3 originally-flagged backend bugs are VERIFIED FIXED. BUG#4 (browser login 401) also RESOLVED — /auth login succeeds and redirects to /chatbot. ONE NEW BUG surfaced (BUG#5): tenant_app_assignments rows for newly enabled modules retain visible_in_launcher=False from the original disabled-by-default seed, so ai_features and connections never appear in the launcher popup even though they are enabled and accessible.",
+  "verdict_per_bug": {
+    "BUG#1_FIXED_check": "✅ PUT /api/admin/tenants/{id}/modules now REPLACES tenant_app_assignments. Dump for fresh tenant: enabled=true ONLY for [ai_features, chatbot, connections, form_builder]; all 15 other rows enabled=false. Test_03 PASS.",
+    "BUG#2_FIXED_check": "✅ PUT /api/admin/tenants/{id}/settings with default_landing_page='/chatbot' returns 200 (was 400). Response: {success:true, default_landing_page:'/chatbot'}. Test_04 PASS.",
+    "BUG#3_FIXED_check": "✅ POST /api/auth/login returns default_app_code='chatbot' AND default_landing_page='/chatbot' (was '/setup'). Hard fallback chain works. Test_06 PASS.",
+    "BUG#4_RESOLVED_check": "✅ Browser login at /auth now returns 200 and redirects to /chatbot (was 401 in iter_35). Verified end-to-end with Playwright + provverify+1777920709@example.com / TestRun123!. Console shows 'AppAccessGate falling back to ModuleGate {reason: shell_not_loaded}' but the chatbot page renders. Likely fix piggy-backed on BUG#3 priority-chain restructure.",
+    "BUG#5_NEW_HIGH": "❌ NEW: tenant_app_assignments for ai_features and connections have visible_in_launcher=False even after enabling — launcher popup only shows chatbot + form_builder (2 of 3 expected; form_builder is also frontend-denied). Backend launcher_items filter in shell_builder.py:39 strips them. Root cause: admin_service.update_tenant_modules() flips `enabled` but does NOT also reset `visible_in_launcher=True` on enabled rows. The rows were originally seeded with visible_in_launcher=False (likely by the initial provisioning that disables all non-default apps). Test_08 FAIL."
+  },
+  "deliverables": {
+    "tenant_id_cleaned_after_test": "39f1d813-01d6-4776-9e55-db17f9769554 (Provisioning Verify 1777920709)",
+    "admin_email": "provverify+1777920709@example.com",
+    "admin_password": "TestRun123!",
+    "tenant_app_assignments_dump_enabled": ["ai_features", "chatbot", "connections", "form_builder"],
+    "tenant_app_assignments_disabled_count": 15,
+    "login_response": {"default_app_code": "chatbot", "default_landing_page": "/chatbot", "user_id": "9c32812a-ddf4-46c3-8e00-7767f2b54a20"},
+    "runtime_shell": {"effectiveAppAccessList_count": 19, "active_apps": ["chatbot","form_builder","ai_features","connections"], "launcherItems": ["chatbot","form_builder"], "defaultLandingApp": {"app_code":"chatbot","route":"/chatbot","legacy_route":"/setup/chatbot-manager","source":"tenant_default"}},
+    "direct_url_block_check": {"/docflow":"App Disabled (admin_disabled)","/crm-platform":"App Disabled","/booking":"App Disabled","/tasks":"redirected to /crm-platform → App Disabled"},
+    "screenshots": ["/tmp/iter36_auth1.png","/tmp/iter36_post_login.png","/tmp/iter36_chatbot_landing.png","/tmp/iter36_blocked_docflow.png"]
+  },
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "PUT /api/admin/tenants/{id}/modules", "issue": "BUG#5 — newly enabled apps in tenant_app_assignments retain visible_in_launcher=false from initial seed; launcher popup shows only chatbot+form_builder instead of chatbot+ai_features+connections", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/connections (no trailing slash)", "issue": "Returns 403 'Not authenticated' while /api/connections/ (with trailing slash) returns 200. FastAPI redirect_slashes seems to be running the auth middleware on the redirect target without auth context — minor routing inconsistency", "priority": "LOW"},
+      {"endpoint": "GET /api/docflow/templates / /api/files", "issue": "Returns 200 with empty list for tenants without docflow/file_manager entitlement (audit-only, not strict). Frontend AppAccessGate blocks the page so end-user impact is mitigated, but backend route should also 403 for true defence-in-depth", "priority": "MEDIUM"},
+      {"endpoint": "POST /api/admin/tenants", "issue": "Still synchronous ~80s seeding causing gateway 502s — same as iter_35, requires DB-fallback in tests"}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Launcher popup", "issue": "Once BUG#5 is fixed in backend, ai_features + connections will appear. Currently the launcher only renders 2 items for a 4-app tenant — confusing UX.", "affected_selectors": ["[data-testid*=launcher]"]}
+    ],
+    "design_issues": [],
+    "console_warnings": ["[AppAccessGate] falling back to ModuleGate for appCode='chatbot' {reason: shell_not_loaded} — repeatedly logged after login; suggests a race where AppAccessGate evaluates before /api/runtime/shell resolves. Functional impact: minimal (legacy ModuleGate also allows access). Should be tracked but not blocking."]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_provisioning_e2e.py",
+    "/app/test_reports/pytest/iter36_provisioning.xml"
+  ],
+  "action_items": [
+    "Fix BUG#5: in admin_service.update_tenant_modules, when enabling a row, also $set visible_in_launcher=True (and visible_in_app_manager=True) on the tenant_app_assignments row. OR change shell_builder launcher filter to default to True if column missing — but DB-fix is cleaner.",
+    "Make POST /api/admin/tenants async (return 202+job id) — avoids 502 + orphans (carry-over from iter_35 minor).",
+    "Decide whether /api/docflow/templates, /api/files etc. should 403 in strict mode (currently audit-only). Document expected behaviour in PLATFORM_ACCESS_ENFORCEMENT_ENABLED.",
+    "Investigate '[AppAccessGate] shell_not_loaded' race in frontend after login — possibly AppAccessGate fires before /api/runtime/shell promise resolves."
+  ],
+  "critical_code_review_comments": [
+    "shell_builder.py:39 — launcher_items filter combines `visible_in_launcher AND enabled`; seeding tenant_app_assignments with visible_in_launcher=False but later flipping `enabled=True` produces an inconsistent state. The reconciliation in admin_service.update_tenant_modules should treat visible_in_launcher as part of the enable-set.",
+    "auth_routes.py login response now correctly resolves default_landing_page via the priority chain — but the legacy_route '/setup/chatbot-manager' is also returned alongside; frontend uses default_landing_page='/chatbot'. Document which field clients should consume."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_provisioning_e2e.py (test_07: changed `e.get('status')` to `e.get('state')` to match canonical AppAccessEntry schema; cosmetic test fix only)"
+  ],
+  "success_rate": {"backend": "92% (11/12)", "frontend": "100% (login + redirect + AppAccessGate block all verified)"},
+  "test_credentials": "Super admin: superadmin@example.com / admin123. Test tenant created and torn down by fixture each run (suffix = unix timestamp).",
+  "seed_data_creation": "test_provisioning_e2e.py creates fresh tenant 'Provisioning Test Org [ts]' + admin user, fixture teardown deletes tenants/users/tenant_settings/tenant_app_assignments/tenant_modules/licenses on session-end. Manual cleanup of one orphan 'Provisioning Verify 1777920709' completed.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Only BUG#5 remains. After fix, all 12 tests should pass. Re-run: pytest /app/backend/tests/test_provisioning_e2e.py -v -s. Expected criterion: launcherItems contains {chatbot, ai_features, connections} (form_builder may be filtered by frontend launcherFilter.js — verify against browser, not backend). Backend launcherItems should contain all 4 enabled apps once visible_in_launcher is correctly set.",
+  "rca_of_bug_5": "Initial tenant provisioning seeds tenant_app_assignments with one row per app_registry entry. For non-default apps the seed sets enabled=False, visible_in_launcher=False. When admin_service.update_tenant_modules() enables an app it correctly flips enabled=True but does not touch visible_in_launcher. Result: enabled but invisible-in-launcher rows. Reproduction: see /app/backend/tests/_iter36_inspect.py (now removed) → dumped 19 rows showing ai_features/connections enabled=True visible_in_launcher=False vs chatbot/form_builder enabled=True visible_in_launcher=True. Fix: include visible_in_launcher (and visible_in_app_manager) in the $set payload of the enabled branch."
+}

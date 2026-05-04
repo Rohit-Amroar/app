@@ -813,7 +813,33 @@ VALID_LANDING_PAGES = [
     "/task-manager",
     "/booking",
     "/files",
+    "/apps",
 ]
+
+
+async def _build_dynamic_landing_pages() -> set[str]:
+    """
+    Returns the set of allowed landing pages derived from app_registry.
+
+    Combines the static legacy whitelist (above) with every canonical
+    `default_route` and `legacy_route` registered in `app_registry`. This
+    way, adding a new app automatically allows it as a default landing
+    page without touching this file (BUG#2 fix from iteration_35).
+    """
+    allowed: set[str] = set(VALID_LANDING_PAGES)
+    try:
+        async for doc in db.app_registry.find(
+            {}, {"_id": 0, "default_route": 1, "legacy_route": 1}
+        ):
+            for key in ("default_route", "legacy_route"):
+                v = doc.get(key)
+                if v and isinstance(v, str) and v.startswith("/"):
+                    allowed.add(v)
+    except Exception:
+        # If app_registry is unavailable, fall back to the static list
+        # so admins are never fully locked out.
+        pass
+    return allowed
 
 
 @router.get("/tenants/{tenant_id}/settings")
@@ -839,13 +865,26 @@ async def update_tenant_settings(
 ):
     """Update tenant UI settings."""
     update = {}
+    matched_app_code: Optional[str] = None
     if "default_landing_page" in body:
         lp = body["default_landing_page"]
-        if lp and lp not in VALID_LANDING_PAGES:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Invalid landing page. Allowed: {VALID_LANDING_PAGES}"
-            )
+        if lp:
+            allowed = await _build_dynamic_landing_pages()
+            if lp not in allowed:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid landing page '{lp}'. Allowed: {sorted(allowed)}"
+                )
+            # Find which app this URL maps to (if any) for canonical sync
+            try:
+                meta = await db.app_registry.find_one(
+                    {"$or": [{"default_route": lp}, {"legacy_route": lp}]},
+                    {"_id": 0, "app_code": 1},
+                )
+                if meta:
+                    matched_app_code = meta["app_code"]
+            except Exception:
+                matched_app_code = None
         update["default_landing_page"] = lp
 
     if not update:
@@ -859,6 +898,32 @@ async def update_tenant_settings(
         {"$set": update},
         upsert=True,
     )
+
+    # Canonical sync: when the new landing page maps to a known app,
+    # also pin tenants.default_app_code and mark the corresponding
+    # tenant_app_assignments row as is_default_app=true (clearing the
+    # flag on any other row). This keeps Tier 1 of get_default_app()
+    # consistent with the admin's intent.
+    if matched_app_code:
+        try:
+            await db.tenants.update_one(
+                {"id": tenant_id},
+                {"$set": {"default_app_code": matched_app_code, "updated_at": update["updated_at"]}},
+            )
+            await db.tenant_app_assignments.update_many(
+                {"tenant_id": tenant_id, "app_code": {"$ne": matched_app_code}},
+                {"$set": {"is_default_app": False}},
+            )
+            await db.tenant_app_assignments.update_one(
+                {"tenant_id": tenant_id, "app_code": matched_app_code},
+                {"$set": {"is_default_app": True, "updated_at": update["updated_at"]}},
+            )
+        except Exception as e:
+            logger.warning(
+                f"[update_tenant_settings] canonical default_app sync failed "
+                f"tenant={tenant_id} app={matched_app_code}: {e}"
+            )
+
     return {"success": True, "tenant_id": tenant_id, **update}
 
 @router.get("/audit-logs")
