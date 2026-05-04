@@ -193,8 +193,25 @@ async def duplicate_bot(
             detail="Chatbot not found"
         )
     
-    # Build new bot via Pydantic to drop _id and metric counters
+    # Build new bot via Pydantic to drop _id and metric counters.
+    # IMPORTANT: Pydantic v1 .copy() is shallow — nested KnowledgeSource /
+    # Intent / Channel objects share references with the original. We use
+    # an explicit deep clone here AND regenerate per-source / per-intent
+    # IDs so subsequent edits on the duplicate cannot mutate the original
+    # in memory or collide on ID-based lookups.
+    import copy as _copy
     source = Chatbot(**bot)
+    cloned_sources = _copy.deepcopy(source.knowledge_sources or [])
+    for ks in cloned_sources:
+        ks.id = str(uuid.uuid4())
+    cloned_intents = _copy.deepcopy(source.intents or [])
+    for it in cloned_intents:
+        it.id = str(uuid.uuid4())
+    cloned_channels = _copy.deepcopy(source.channels or [])
+    cloned_persona = _copy.deepcopy(source.persona)
+    cloned_handoff = _copy.deepcopy(source.handoff_config or {})
+    cloned_allowed_domains = list(source.allowed_domains or [])
+
     new_bot = source.copy(update={
         "id": str(uuid.uuid4()),
         "name": f"{source.name} Copy",
@@ -208,6 +225,12 @@ async def duplicate_bot(
         "handoff_count": 0,
         "avg_csat": None,
         "last_activity": None,
+        "knowledge_sources": cloned_sources,
+        "intents": cloned_intents,
+        "channels": cloned_channels,
+        "persona": cloned_persona,
+        "handoff_config": cloned_handoff,
+        "allowed_domains": cloned_allowed_domains,
     })
     
     await db.chatbots.insert_one(new_bot.dict())
@@ -427,11 +450,13 @@ async def chat_with_bot(
             detail="Chatbot not found or not published"
         )
 
-    # Domain allowlist (browser embeds only — no-op for empty list)
+    # Domain allowlist (browser embeds only — no-op for empty list,
+    # blocks missing-Origin requests when allowlist IS configured)
     assert_origin_allowed(request, bot.get("allowed_domains") or [])
 
-    # Rate limit: per-IP and per-bot
-    enforce_rate_limit(
+    # Rate limit: per-IP and per-bot (Mongo-backed, multi-pod safe)
+    await enforce_rate_limit(
+        db,
         request,
         bot_id=bot_id,
         per_ip_limit=int(bot.get("rate_limit_per_minute_ip") or 0),
