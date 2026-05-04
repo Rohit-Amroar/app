@@ -118,10 +118,14 @@ const GlobalHeader = () => {
     navigate(app.route || app.legacy_route || '/setup');
   };
 
-  // Hide on the public signing pages, login screen, and CRM Sales Console
-  // (which has its own ConsoleHeader + waffle launcher — Phase 1 cleanup
-  // May 4 2026: removes the duplicate top-strip).
-  // Returning `null` removes the element entirely so no gap is left.
+  // Phase 1 cleanup (May 4 2026) — top thin header strip is now hidden
+  // platform-wide. The CRM ConsoleHeader and the Setup page each have
+  // their own brand row + navigation, so this strip was a duplicate.
+  // Returning `null` removes the element entirely (no gap left).
+  // To re-enable it on a specific route in the future, replace the
+  // `return null;` below with a path-based `if (...) return null;`.
+  return null;
+  // eslint-disable-next-line no-unreachable
   if (
     location.pathname === '/'
     || location.pathname.startsWith('/sign/')
