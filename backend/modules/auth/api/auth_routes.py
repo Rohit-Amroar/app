@@ -312,6 +312,22 @@ async def login_user(login_data: UserLogin):
             # CRM Platform — HTTP 403" loop).
             if not (tenant_settings and tenant_settings.get("default_landing_page")):
                 default_landing_page = da.legacy_route or da.route or default_landing_page
+
+        # Phase 1 cleanup (May 4 2026): when the user's accessible app set
+        # does NOT contain `sales_console`, we route them to the new
+        # `/apps` workspace shell instead of the CRM landing. Tenant
+        # explicit overrides still win above.
+        if not (tenant_settings and tenant_settings.get("default_landing_page")):
+            try:
+                accessible = await ras.get_accessible_apps(user_doc) or []
+                accessible_codes = {
+                    (a.app_code if hasattr(a, "app_code") else a.get("app_code"))
+                    for a in accessible
+                }
+                if "sales_console" not in accessible_codes:
+                    default_landing_page = "/apps"
+            except Exception:
+                pass
     except Exception:
         pass
 
