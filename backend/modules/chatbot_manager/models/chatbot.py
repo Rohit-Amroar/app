@@ -187,6 +187,16 @@ class Chatbot(BaseModel):
     allowed_domains: List[str] = []
     rate_limit_per_minute_ip: int = 20
     rate_limit_per_minute_bot: int = 200
+
+    # Phase 5 — Governance
+    restricted_topics: List[str] = []
+    publish_state: str = "draft"  # draft | pending_review | published
+    last_review_requested_at: Optional[datetime] = None
+    last_review_decided_at: Optional[datetime] = None
+    last_review_decided_by: Optional[str] = None
+    last_review_notes: Optional[str] = None
+    pre_chat_form_enabled: bool = False
+    pre_chat_form_fields: List[Dict[str, Any]] = []
     
     # Metrics
     total_conversations: int = 0
@@ -235,3 +245,6 @@ class ChatbotUpdate(BaseModel):
     allowed_domains: Optional[List[str]] = None
     rate_limit_per_minute_ip: Optional[int] = None
     rate_limit_per_minute_bot: Optional[int] = None
+    restricted_topics: Optional[List[str]] = None
+    pre_chat_form_enabled: Optional[bool] = None
+    pre_chat_form_fields: Optional[List[Dict[str, Any]]] = None
