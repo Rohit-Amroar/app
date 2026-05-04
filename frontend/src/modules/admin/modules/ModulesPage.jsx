@@ -379,7 +379,12 @@ const ModulesPage = () => {
                       <SelectContent>
                         <SelectItem value="/crm-platform">CRM Dashboard</SelectItem>
                         <SelectItem value="/setup/docflow">DocFlow</SelectItem>
+                        <SelectItem value="/setup/chatbot-manager">Chatbot Manager</SelectItem>
+                        <SelectItem value="/setup/ai-features">AI Features</SelectItem>
+                        <SelectItem value="/setup/connections">Connections</SelectItem>
+                        <SelectItem value="/setup/form-builder">Form Builder</SelectItem>
                         <SelectItem value="/setup">Setup Home</SelectItem>
+                        <SelectItem value="/apps">Apps Workspace</SelectItem>
                         <SelectItem value="/flows">Flow Builder</SelectItem>
                         <SelectItem value="/task-manager">Task Manager</SelectItem>
                         <SelectItem value="/booking">Booking</SelectItem>
