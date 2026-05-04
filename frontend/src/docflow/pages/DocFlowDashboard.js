@@ -4,7 +4,8 @@ import {
   Plus, Search, FileText, Edit, Trash2, Send, Clock, CheckCircle, LayoutGrid, List, Filter,
   ArrowUpDown, ChevronDown, Sparkles, Eye, Mail, MoreVertical, Download, GitBranch, History,
   Layers, Package, XCircle, AlertTriangle, Ban, Users, Loader2, Code, MessageSquare,
-  Link as LinkIcon
+  Link as LinkIcon, Grid3x3, Settings, Bot, Calendar, ListChecks, FormInput, Workflow,
+  FolderOpen, Database, PieChart, ClipboardList, Upload, CheckSquare, Link2
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { docflowService } from '../services/docflowService';
@@ -12,6 +13,15 @@ import TemplateAnalytics from '../components/TemplateAnalytics';
 import EmailHistoryTable from '../components/EmailHistoryTable';
 import DeveloperSettingsPage from './DeveloperSettingsPage';
 import EmailTemplatesPage from './EmailTemplatesPage';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
+import { useShell } from '../../platform/contexts/ShellContext';
+import { filterLauncherItems } from '../../platform/constants/launcherFilter';
+
+// Icon map for launcher items (matches platform/components/AppLauncher.jsx convention)
+const LAUNCHER_ICON_MAP = {
+  LayoutGrid, FileText, CheckSquare, Link2, Bot, Calendar, ListChecks, FormInput,
+  Workflow, FolderOpen, Database, Settings, PieChart, ClipboardList, Download, Upload, Mail,
+};
 
 const TEMPLATE_TYPE_COLORS = {
   quotation: { bg: 'bg-blue-100', text: 'text-blue-700', border: 'border-blue-200', dot: 'bg-blue-500' },
@@ -25,6 +35,13 @@ const TEMPLATE_TYPE_COLORS = {
 const DocFlowDashboard = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { launcherItems: rawLauncherItems } = useShell();
+
+  // Filter launcher items: only tenant-allowed apps, exclude setup utilities
+  const tenantApps = useMemo(
+    () => filterLauncherItems(rawLauncherItems || []),
+    [rawLauncherItems]
+  );
 
   const [templates, setTemplates] = useState([]);
   const [documents, setDocuments] = useState([]);
@@ -461,13 +478,69 @@ const DocFlowDashboard = () => {
               <p className="text-indigo-200 mt-1 text-sm">AI-Powered Document Operating System</p>
             </div>
             <div className="flex items-center gap-3">
+              {/* Apps Launcher — permission-based, shows only tenant-allowed apps */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    className="flex items-center gap-2 px-4 py-2.5 bg-white/10 text-white border border-white/25 rounded-lg hover:bg-white/15 font-semibold transition-all"
+                    data-testid="header-apps-launcher-btn"
+                    aria-label="Open Apps launcher"
+                  >
+                    <Grid3x3 className="h-4 w-4" />
+                    Apps
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="end"
+                  sideOffset={8}
+                  className="w-[360px] p-3 bg-white shadow-xl border border-slate-200 rounded-xl"
+                  data-testid="header-apps-launcher-popover"
+                >
+                  <div className="px-2 pb-2 mb-2 border-b border-slate-100">
+                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Your Apps</p>
+                  </div>
+                  {tenantApps.length === 0 ? (
+                    <div className="p-4 text-center text-sm text-slate-500" data-testid="apps-launcher-empty">
+                      No apps available for your account.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2" data-testid="apps-launcher-grid">
+                      {tenantApps.map((app) => {
+                        const Icon = LAUNCHER_ICON_MAP[app.icon] || LayoutGrid;
+                        const target = app.route || app.legacy_route || '/setup';
+                        return (
+                          <button
+                            key={app.app_code}
+                            data-testid={`apps-launcher-item-${app.app_code}`}
+                            onClick={() => navigate(target)}
+                            className="flex flex-col items-start gap-2 p-3 rounded-lg border border-slate-200 hover:border-indigo-300 hover:shadow-sm hover:bg-indigo-50/40 transition-all text-left"
+                          >
+                            <div className="w-8 h-8 rounded-md bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white">
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0 w-full">
+                              <div className="font-semibold text-slate-900 text-sm truncate">{app.label}</div>
+                              {app.is_default_app && (
+                                <span className="inline-block mt-0.5 text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                                  Default
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </PopoverContent>
+              </Popover>
+
               <button
                 onClick={() => navigate('/setup')}
                 className="flex items-center gap-2 px-4 py-2.5 bg-white/10 text-white border border-white/25 rounded-lg hover:bg-white/15 font-semibold transition-all"
-                data-testid="header-back-setup-btn"
+                data-testid="header-setup-btn"
               >
-                {/* <ArrowLeft className="h-4 w-4" /> */}
-                Back to Main
+                <Settings className="h-4 w-4" />
+                Setup
               </button>
               {activeTab === 'packages' ? (
                 <button
