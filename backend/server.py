@@ -555,6 +555,8 @@ try:
     from modules.chatbot_manager.api.conversations_api import router as conversations_router
     from modules.chatbot_manager.api.knowledge_api import router as knowledge_router
     from modules.chatbot_manager.api.knowledge_api_enhanced import router as knowledge_enhanced_router
+    from modules.chatbot_manager.api.skills_api import router as skills_router
+    from modules.chatbot_manager.api.actions_api import router as actions_router
     from fastapi import Depends
     from shared.services.authz_decorators import require_app_access_dep
 
@@ -568,6 +570,8 @@ try:
     app.include_router(conversations_router, prefix="/api", tags=["Chatbot Conversations"], dependencies=[Depends(_chatbot_dep)])
     app.include_router(knowledge_router, prefix="/api", tags=["Knowledge Sources"], dependencies=[Depends(_chatbot_dep)])
     app.include_router(knowledge_enhanced_router, prefix="/api", tags=["Knowledge Sources"], dependencies=[Depends(_chatbot_dep)])
+    app.include_router(skills_router, prefix="/api", tags=["Chatbot Skills"], dependencies=[Depends(_chatbot_dep)])
+    app.include_router(actions_router, prefix="/api", tags=["Chatbot Actions"], dependencies=[Depends(_chatbot_dep)])
     logger.info("Chatbot Manager routes loaded successfully")
 except Exception as e:
     logger.warning(f"Chatbot Manager routes not loaded: {str(e)}")

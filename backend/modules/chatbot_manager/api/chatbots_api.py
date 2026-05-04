@@ -95,6 +95,31 @@ async def create_bot(
     return bot
 
 
+async def _refresh_intent_embeddings(bot_id: str, tenant_id: str) -> None:
+    """Re-embed every intent's training phrases. Called whenever an update
+    payload includes `intents`. Phase 3."""
+    from ..services.intent_classifier_service import index_intent_phrases
+    bot = await db.chatbots.find_one(
+        {"id": bot_id, "tenant_id": tenant_id},
+        {"_id": 0, "intents": 1},
+    )
+    if not bot:
+        return
+    intents = bot.get("intents") or []
+    if not intents:
+        return
+    refreshed = []
+    for intent in intents:
+        if isinstance(intent, dict):
+            refreshed.append(await index_intent_phrases(intent))
+        else:
+            refreshed.append(intent)
+    await db.chatbots.update_one(
+        {"id": bot_id, "tenant_id": tenant_id},
+        {"$set": {"intents": refreshed}},
+    )
+
+
 @router.get("/bots/{bot_id}", response_model=Chatbot)
 async def get_bot(
     bot_id: str,
@@ -134,6 +159,7 @@ async def update_bot(
     # Status transitions are exclusive responsibility of the dedicated
     # /publish, /pause, /archive endpoints. Block silent overrides via PUT.
     update_data.pop("status", None)
+    intents_changed = "intents" in update_data
     update_data["updated_at"] = datetime.now(timezone.utc)
     update_data["updated_by"] = user_id
     
@@ -145,6 +171,13 @@ async def update_bot(
         db, tenant_id=tenant_id, bot_id=bot_id, action_type=AUDIT_UPDATE,
         actor_id=user_id, metadata={"fields": list(update_data.keys())},
     )
+
+    # Phase 3 — when intents are touched, regenerate phrase embeddings
+    if intents_changed:
+        try:
+            await _refresh_intent_embeddings(bot_id, tenant_id)
+        except Exception as _e:  # noqa: BLE001
+            pass
     
     updated_bot = await db.chatbots.find_one({"id": bot_id, "tenant_id": tenant_id})
     return Chatbot(**updated_bot)
@@ -548,25 +581,88 @@ async def chat_with_bot(
             context_parts.append("\n=== END KNOWLEDGE BASE ===")
             context_parts.append("\nIMPORTANT: Base your answer primarily on the knowledge base above. Be specific and cite information from these sources.")
         
-        # Check for matching intents
-        intents = bot.get("intents", [])
-        matched_intent = None
-        if intents:
-            for intent in intents:
-                training_phrases = intent.get("example_phrases", [])
-                user_query_lower = message.content.lower()
-                # Simple keyword matching
-                if any(phrase.lower() in user_query_lower for phrase in training_phrases if phrase):
-                    matched_intent = intent
-                    break
-        
+        # Phase 3 — Embedding-based intent classifier + skill/action dispatch
+        from ..services.intent_classifier_service import classify_intent
+        from ..services.action_executor_service import execute_action
+
+        intents = bot.get("intents", []) or []
+        matched_intent, intent_confidence = await classify_intent(
+            message.content, intents,
+        )
+
+        # Track classification on the conversation for analytics
         if matched_intent:
-            context_parts.append(f"\nDetected Intent: {matched_intent.get('name')}")
-            if matched_intent.get("response_strategy") == "scripted":
-                # Use scripted response
-                scripted_response = matched_intent.get("scripted_response", "")
-                if scripted_response:
-                    context_parts.append(f"Use this response: {scripted_response}")
+            await db.chatbot_conversations.update_one(
+                {"id": conversation_id},
+                {"$set": {
+                    "intent_detected": matched_intent.get("name"),
+                    "confidence_score": intent_confidence,
+                }},
+            )
+
+        # Resolve route. Default = knowledge_answer (no override).
+        route_type = (matched_intent or {}).get("route_type") or "knowledge_answer"
+        action_outcome = None
+
+        # ── ESCALATE: Phase 3 placeholder. Mark conversation, return scripted reply.
+        if matched_intent and route_type == "escalate":
+            await db.chatbot_conversations.update_one(
+                {"id": conversation_id},
+                {"$set": {"handoff_requested": True, "status": "pending_handoff"}},
+            )
+            scripted = (
+                (matched_intent.get("response_config") or {}).get("scripted_response")
+                or "I'll connect you with a human agent. Please hold."
+            )
+            context_parts.append(
+                f"\nDetected Intent: {matched_intent.get('name')} (escalate)"
+            )
+            context_parts.append(f"Use this response: {scripted}")
+
+        # ── RUN_ACTION: dispatch a configured action by id from intent.response_config.action_id
+        elif matched_intent and route_type == "run_action":
+            action_id = (matched_intent.get("response_config") or {}).get("action_id")
+            if action_id:
+                action_doc = await db.chatbot_actions.find_one({
+                    "id": action_id,
+                    "tenant_id": bot["tenant_id"],
+                    "bot_id": bot_id,
+                }, {"_id": 0})
+                if action_doc:
+                    action_outcome = await execute_action(
+                        db,
+                        action=action_doc,
+                        tenant_id=bot["tenant_id"],
+                        bot_id=bot_id,
+                        conversation_id=conversation_id,
+                        extra_payload={"user_message": message.content},
+                    )
+                    context_parts.append(
+                        f"\nDetected Intent: {matched_intent.get('name')} (run_action)"
+                    )
+                    context_parts.append(
+                        f"Action result: {action_outcome.get('response_summary')} "
+                        f"(success={action_outcome.get('success')})"
+                    )
+                    context_parts.append(
+                        "Briefly confirm to the user that the requested action was "
+                        "performed (or apologise if it failed) and answer naturally."
+                    )
+
+        # ── ASK_FOLLOWUP / COLLECT_DATA — Phase 3 placeholders that surface intent
+        elif matched_intent and route_type in ("ask_followup", "collect_data"):
+            scripted = (matched_intent.get("response_config") or {}).get("scripted_response")
+            context_parts.append(
+                f"\nDetected Intent: {matched_intent.get('name')} ({route_type})"
+            )
+            if scripted:
+                context_parts.append(f"Use this response: {scripted}")
+
+        # ── KNOWLEDGE_ANSWER (default) — already wired above via semantic retrieval
+        elif matched_intent:
+            context_parts.append(
+                f"\nDetected Intent: {matched_intent.get('name')} (knowledge_answer)"
+            )
         
         context_parts.append("\nRecent conversation:")
         

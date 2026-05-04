@@ -59,6 +59,29 @@ class ResponseStrategy(str, Enum):
     COLLECT_DETAILS = "collect_details"
 
 
+class IntentRouteType(str, Enum):
+    """Phase 3 — Where an intent dispatches to."""
+    KNOWLEDGE_ANSWER = "knowledge_answer"
+    ASK_FOLLOWUP = "ask_followup"
+    COLLECT_DATA = "collect_data"
+    RUN_ACTION = "run_action"
+    ESCALATE = "escalate"
+
+
+class SkillType(str, Enum):
+    KNOWLEDGE = "knowledge"
+    CRM_LOOKUP = "crm_lookup"
+    FORM_COLLECTION = "form_collection"
+    ACTION = "action"
+    ESCALATION = "escalation"
+
+
+class ActionType(str, Enum):
+    WEBHOOK = "webhook"
+    CREATE_LEAD = "create_lead"        # Phase 3 placeholder
+    CREATE_TICKET = "create_ticket"    # Phase 3 placeholder
+
+
 class IdentitySource(str, Enum):
     LEAD = "lead"
     CONTACT = "contact"
@@ -87,11 +110,20 @@ class KnowledgeSourceCreate(BaseModel):
 class Intent(BaseModel):
     id: str
     name: str
+    description: Optional[str] = ""
     example_phrases: List[str] = []
-    response_strategy: ResponseStrategy
+    response_strategy: ResponseStrategy = ResponseStrategy.KNOWLEDGE
     response_config: Dict[str, Any] = {}
-    confidence_threshold: float = 0.7
+    confidence_threshold: float = 0.62
     enabled: bool = True
+    # Phase 3 — explicit dispatch target
+    route_type: IntentRouteType = IntentRouteType.KNOWLEDGE_ANSWER
+    # Optional skill mapping (resolved at runtime). Either an inline skill_id
+    # referencing chatbot_skills, or empty to fall back to route_type defaults.
+    skill_id: Optional[str] = None
+    # Cached embeddings of training phrases (regenerated on save)
+    phrase_embeddings: Optional[List[List[float]]] = None
+    embeddings_indexed_at: Optional[datetime] = None
 
 
 class Channel(BaseModel):
