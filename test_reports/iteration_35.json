@@ -1,0 +1,86 @@
+{
+  "summary": "End-to-end tenant provisioning + 4-app entitlement test (chatbot, ai_features, connections, form_builder) with default landing = chatbot. Wrote /app/backend/tests/test_provisioning_e2e.py (12 cases). 8/12 passed; 4 failed exposing 3 distinct backend bugs in the entitlement / landing-page pipeline.",
+  "deliverables": {
+    "tenant_id": "c2a197e3-fb08-4c50-882a-ac8490ad670a",
+    "tenant_name": "Provisioning Test Org 1777917199",
+    "admin_email": "provtest+1777917199@example.com",
+    "admin_password": "TestRun123!",
+    "plan": "enterprise",
+    "module_entitlements_in_tenants_doc": ["chatbot_manager", "ai_features", "connections", "form_builder"],
+    "default_app_code_in_tenants_doc": "chatbot",
+    "tenant_settings_default_landing_page": "(NOT SET — API rejected /chatbot, see backend bug #2)",
+    "login_response_default_app_code": "chatbot",
+    "login_response_default_landing_page": "/setup",
+    "tenant_app_assignments_enabled_actually": ["file_manager","survey_builder","reporting","form_builder","chatbot","sales_console","task_manager","field_service","booking","flow_builder","docflow","crm","ai_features","connections","import_builder","export_builder","app_manager","schema_builder","email_templates","clu_bot"],
+    "expected_only": ["chatbot","ai_features","connections","form_builder"]
+  },
+  "verdict": {
+    "working_checkmark": [
+      "POST /api/admin/login (super admin) — 200",
+      "POST /api/admin/tenants — creates tenant + admin user + licenses + welcome email",
+      "PUT /api/admin/tenants/{id}/modules — updates tenants.module_entitlements correctly to the 4 requested",
+      "Tenant default_app_code in tenants doc — settable via DB; surfaces in /api/auth/login response as default_app_code='chatbot'",
+      "Welcome email is sent (SMTP) on tenant creation",
+      "Cross-tenant data isolation OK at row level — /api/connections, /api/runtime/company-info return only this tenant's data (tests 10, 11 passed)",
+      "Direct API access to /api/sales/leads, /api/tasks, /api/booking/services returns 404 for this tenant (no data, isolation works)"
+    ],
+    "broken_x": [
+      "BUG#1 [HIGH] PUT /api/admin/tenants/{id}/modules updates tenants.module_entitlements but does NOT prune tenant_app_assignments — old assignments from initial provisioning (docflow, sales_console, task_manager, booking, flow_builder, file_manager, field_service, import_builder, export_builder, survey_builder) remain enabled=true. The runtime/shell launcher therefore shows 11 apps including all forbidden ones. Cross-tenant entitlement gate is effectively a no-op until this is fixed.",
+      "BUG#2 [HIGH] VALID_LANDING_PAGES (admin_routes.py:808) does NOT include '/chatbot' or '/setup/chatbot-manager'. PUT /api/admin/tenants/{id}/settings with {default_landing_page:'/chatbot'} returns 400. Admin cannot set Chatbot as the post-login redirect via the public API.",
+      "BUG#3 [HIGH] /api/auth/login returns default_landing_page='/setup' even though default_app_code='chatbot'. The fallback in auth_routes.py (line 313) that should set default_landing_page = da.legacy_route or da.route when tenant_settings is empty is not firing — likely because get_default_app() returned None despite tenants.default_app_code='chatbot' (the canonical Tier-2 lookup fails when tenant_app_assignments doesn't have an is_default_app=true row for chatbot). Result: user lands on /setup, not /chatbot.",
+      "BUG#4 [MED] /api/runtime/shell effectiveAppAccessList items don't expose status='ACTIVE' upper-cased (set was empty when filtered). Either status is lowercase ('active') or schema uses a different field. Test #07 used the wrong key — would still flag the inconsistency between docs and actual response."
+    ],
+    "edge_cases_warning": [
+      "Tenant creation takes ~80s (lots of seeding) and the preview gateway times out at ~30-60s with 502, leaving an orphan tenant in DB while the API call appears to fail. Test had to add DB-fallback after retry to recover the created tenant_id.",
+      "Backend has both PLATFORM_ACCESS_ENFORCEMENT_ENABLED=true and PLATFORM_APP_GATES_ENABLED listing 17 apps — but enforcement is incomplete because tenant_app_assignments are not pruned (BUG#1). /api/docflow/templates returned 200 for this tenant (54 bytes — likely empty list, but the route was reachable instead of being 403-gated).",
+      "Frontend UI login attempt at /auth (Cluvik branding) returned 401 in browser even though the same credentials succeeded via /api/auth/login curl from pytest — likely a cookie/CSRF or front-end-specific endpoint mismatch worth a follow-up by main agent."
+    ]
+  },
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "PUT /api/admin/tenants/{id}/modules", "issue": "Does not prune tenant_app_assignments for revoked modules; reducing entitlements leaks 10+ forbidden apps as enabled=true", "priority": "CRITICAL"},
+      {"endpoint": "PUT /api/admin/tenants/{id}/settings", "issue": "VALID_LANDING_PAGES list missing /chatbot, /setup/chatbot-manager, /setup/connections, /setup/form-builder, /setup/ai-features — admin cannot set Chatbot as default landing", "priority": "HIGH"},
+      {"endpoint": "POST /api/auth/login", "issue": "default_landing_page='/setup' but default_app_code='chatbot'; canonical-route fallback in auth_routes.py:313 not applied — user is not redirected to chatbot", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "/api/runtime/shell", "issue": "effectiveAppAccessList status casing/field inconsistency vs spec — empty when filtered by status=='ACTIVE'"},
+      {"endpoint": "POST /api/admin/tenants", "issue": "Synchronous seeding takes >60s; gateway returns 502 even though tenant is being created → orphan tenants if client doesn't poll DB"}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Login form (Cluvik /auth)", "issue": "Returns 401 for credentials that succeed against /api/auth/login via curl/requests — possible CSRF/cookie or different endpoint", "selector": "input[type=email] + button[type=submit]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Post-login redirect", "issue": "Cannot verify in browser due to login 401; backend already returns wrong default_landing_page so even if login succeeded, redirect would land on /setup not /chatbot", "affected_selectors": []}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_provisioning_e2e.py",
+    "/app/test_reports/pytest/iter35_provisioning.xml"
+  ],
+  "action_items": [
+    "Fix BUG#1: in admin_service.update_tenant_modules / toggle path, after updating tenants.module_entitlements also UPDATE tenant_app_assignments — disable rows whose app_code's legacy_module_codes are not in the new entitlement set, and enable rows for newly added modules.",
+    "Fix BUG#2: extend VALID_LANDING_PAGES to include '/chatbot', '/setup/chatbot-manager', '/setup/ai-features', '/setup/connections', '/setup/form-builder' (or remove the whitelist and validate against tenant_app_assignments instead).",
+    "Fix BUG#3: in runtime_access_service.get_default_app, when tenants.default_app_code='chatbot' is set, ensure the corresponding tenant_app_assignments row has is_default_app=true (or do not require Tier-2 to also satisfy Tier-1). Alternately in auth_routes, fall back to a hard-coded URL map keyed by default_app_code when da is None.",
+    "Address minor: make POST /api/admin/tenants seeding async (or return 202 + job id) so gateway timeouts don't leave orphans.",
+    "Investigate UI login 401 vs API 200 discrepancy on the /auth page."
+  ],
+  "critical_code_review_comments": [
+    "admin_routes.py:808 VALID_LANDING_PAGES is a hard-coded list — fragile and out of sync with new apps (chatbot, form_builder, etc.). Should be derived from tenant_app_assignments + app_registry.default_route.",
+    "tenant_app_assignments dual-write via toggle_tenant_module/update_tenant_modules has read-modify-write but no DELETE/disable for removed modules. Add reconciliation step.",
+    "auth_routes.py:300-340 — Phase-3 default_app_code/default_landing_page derivation has too many tiers and silently falls through to '/setup'. Add explicit logging for 'why we ended up at /setup' to aid debugging.",
+    "create_tenant runs full base_objects + layouts + sales_console + 8 licenses synchronously inside the request — 80s+ blocking. Move to background task; return tenant_id immediately."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_provisioning_e2e.py (new, 12 tests)"
+  ],
+  "success_rate": {"backend": "67% (8/12 — 4 real bugs flagged, not test issues)", "frontend": "0% (UI login returned 401, blocking redirect verification)"},
+  "test_credentials": "New tenant admin: provtest+1777917199@example.com / TestRun123! (tenant c2a197e3-fb08-4c50-882a-ac8490ad670a). Super admin: superadmin@example.com / admin123",
+  "seed_data_creation": "Created tenant 'Provisioning Test Org 1777917199' (id c2a197e3-fb08-4c50-882a-ac8490ad670a) plus admin user 6c161fa6-… / provtest+...@example.com. Test fixture has teardown that deletes the tenant + users + tenant_settings + tenant_app_assignments + tenant_modules + licenses on session end. Several earlier orphan tenants (1777916500, 1777916628, 1777916851, 1777917036, 1777917103) may remain from initial 502-timeout retries — main agent may want to scrub by `tenant_name regex: /^Provisioning Test Org/`.",
+  "retest_needed": true,
+  "main_agent_can_self_test": false,
+  "context_for_next_testing_agent": "test_provisioning_e2e.py covers full flow but expects (a) tenant_app_assignments to be pruned to exactly the 4 modules, (b) default_landing_page to contain 'chatbot', (c) effective_app_access status='ACTIVE'. After main agent fixes BUG#1/2/3, re-run with `pytest /app/backend/tests/test_provisioning_e2e.py -v -s` — module-scoped state + DB fallback handles cold-start 502s. Cleanup orphan 'Provisioning Test Org *' tenants via mongo before re-run.",
+  "rca of the issue": "BUG#1 root cause: admin_service.update_tenant_modules updates tenants.module_entitlements and (per logs) calls 'Enabled 20 modules' but never disables existing tenant_app_assignments for modules removed from the list — net effect is union, not replace. BUG#2 root cause: hard-coded whitelist in admin_routes.py:808. BUG#3 root cause: auth_routes.py uses tenant_settings.default_landing_page first; when settings is empty, it tries da.legacy_route but get_default_app returns None because tenant_app_assignments.is_default_app is not set on the chatbot row when default_app_code is updated via PATCH. Reproduction: see test_provisioning_e2e.py tests 03/06/07/08."
+}

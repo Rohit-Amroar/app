@@ -191,7 +191,7 @@ const UsersPage = () => {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
-                <TableHead>Role</TableHead>
+                {/* <TableHead>Role</TableHead> */}
                 <TableHead>Status</TableHead>
                 <TableHead>Last Login</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -218,7 +218,7 @@ const UsersPage = () => {
                       </button>
                     </TableCell>
                     <TableCell>{user.email}</TableCell>
-                    <TableCell>
+                    {/* <TableCell>
                       {user.role_name ? (
                         <Badge variant="outline" className={
                           user.role_id === 'system_administrator' 
@@ -230,7 +230,7 @@ const UsersPage = () => {
                       ) : (
                         <span className="text-slate-400 text-sm">No role</span>
                       )}
-                    </TableCell>
+                    </TableCell> */}
                     <TableCell>
                       {user.is_active ? (
                         user.is_frozen ? (
