@@ -18,6 +18,7 @@ class ConversationStatus(str, Enum):
     RESOLVED = "resolved"
     ESCALATED = "escalated"
     ABANDONED = "abandoned"
+    PENDING_HANDOFF = "pending_handoff"
 
 
 class Message(BaseModel):
@@ -49,6 +50,11 @@ class Conversation(BaseModel):
     # Context
     user_context: Dict[str, Any] = {}  # Detected CRM record info
     collected_data: Dict[str, Any] = {}  # Data collected via conversational forms
+
+    # Phase 4 — runtime workflow state
+    current_form_state: Optional[Dict[str, Any]] = None
+    action_history: List[Dict[str, Any]] = []
+    handoff_state: Optional[Dict[str, Any]] = None
     
     # Metadata
     started_at: datetime = Field(default_factory=datetime.utcnow)

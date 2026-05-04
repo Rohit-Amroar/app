@@ -220,24 +220,41 @@ async def execute_action(
         }
 
     # Phase 3 placeholders: log a not_implemented event
-    if action_type in ("create_lead", "create_ticket"):
-        log_id = await _log_action_execution(
-            db,
-            tenant_id=tenant_id, bot_id=bot_id, action_id=action_id,
-            conversation_id=conversation_id,
-            request_payload=payload,
-            response_status=501, response_body="not_implemented",
-            success=False, attempts=0,
-            error=f"{action_type}_not_implemented",
-        )
-        return {
-            "success": False, "status": 501, "attempts": 0,
-            "error": f"{action_type}_not_implemented", "log_id": log_id,
-            "response_summary": (
-                f"{action_type} action is a Phase-3 placeholder — wiring deferred."
-            ),
-            "action_type": action_type,
-        }
+    if action_type in ("create_lead", "create_ticket", "create_contact",
+                       "update_lead", "append_transcript"):
+        from .crm_action_handlers import CRM_HANDLERS
+        handler = CRM_HANDLERS.get(action_type)
+        if handler:
+            try:
+                result = await handler(
+                    db, tenant_id=tenant_id,
+                    payload=payload, conversation_id=conversation_id,
+                )
+            except Exception as e:  # noqa: BLE001
+                result = {"success": False, "status": 500,
+                          "error": f"crm_handler_exception:{e}",
+                          "summary": f"CRM handler crashed: {e}"}
+            log_id = await _log_action_execution(
+                db,
+                tenant_id=tenant_id, bot_id=bot_id, action_id=action_id,
+                conversation_id=conversation_id,
+                request_payload=payload,
+                response_status=result.get("status"),
+                response_body=str(result.get("summary") or result.get("error") or "")[:2000],
+                success=bool(result.get("success")),
+                attempts=1,
+                error=(None if result.get("success") else result.get("error")),
+            )
+            return {
+                "success": bool(result.get("success")),
+                "status": result.get("status"),
+                "attempts": 1,
+                "error": result.get("error"),
+                "log_id": log_id,
+                "response_summary": result.get("summary") or "",
+                "action_type": action_type,
+                "record_id": result.get("record_id"),
+            }
 
     log_id = await _log_action_execution(
         db,

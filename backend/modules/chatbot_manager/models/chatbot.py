@@ -78,8 +78,11 @@ class SkillType(str, Enum):
 
 class ActionType(str, Enum):
     WEBHOOK = "webhook"
-    CREATE_LEAD = "create_lead"        # Phase 3 placeholder
-    CREATE_TICKET = "create_ticket"    # Phase 3 placeholder
+    CREATE_LEAD = "create_lead"
+    UPDATE_LEAD = "update_lead"
+    CREATE_CONTACT = "create_contact"
+    CREATE_TICKET = "create_ticket"
+    APPEND_TRANSCRIPT = "append_transcript"
 
 
 class IdentitySource(str, Enum):

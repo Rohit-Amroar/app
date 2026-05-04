@@ -532,14 +532,83 @@ async def chat_with_bot(
         {"id": conversation_id},
         {"$push": {"messages": user_msg}}
     )
-    
+
+    # Phase 4 — If a form is mid-collection, that path takes priority over
+    # the intent classifier. We slot-fill, persist, and short-circuit any
+    # AI generation for this turn.
+    conversation = await db.chatbot_conversations.find_one({"id": conversation_id})
+    cur_form_state = conversation.get("current_form_state")
+    if cur_form_state:
+        from ..services.form_collection_service import advance_form
+        from ..services.action_executor_service import execute_action
+
+        skill = await db.chatbot_skills.find_one({
+            "id": cur_form_state.get("skill_id"),
+            "tenant_id": bot["tenant_id"], "bot_id": bot_id,
+        }, {"_id": 0})
+        if skill:
+            outcome = await advance_form(
+                db,
+                conversation_id=conversation_id,
+                tenant_id=bot["tenant_id"],
+                user_input=message.content,
+                skill=skill,
+                current_state=cur_form_state,
+            )
+            bot_response = outcome["prompt"]
+
+            # On completion, optionally fire post_action
+            if outcome["mode"] == "completed":
+                post_action_id = outcome.get("post_action_id")
+                if post_action_id:
+                    action_doc = await db.chatbot_actions.find_one({
+                        "id": post_action_id,
+                        "tenant_id": bot["tenant_id"], "bot_id": bot_id,
+                    }, {"_id": 0})
+                    if action_doc:
+                        action_outcome = await execute_action(
+                            db, action=action_doc,
+                            tenant_id=bot["tenant_id"], bot_id=bot_id,
+                            conversation_id=conversation_id,
+                            extra_payload=outcome.get("collected") or {},
+                        )
+                        await db.chatbot_conversations.update_one(
+                            {"id": conversation_id},
+                            {"$push": {"action_history": {
+                                "action_id": post_action_id,
+                                "success": action_outcome.get("success"),
+                                "status": action_outcome.get("status"),
+                                "summary": action_outcome.get("response_summary"),
+                                "fired_at": datetime.now(timezone.utc),
+                            }}},
+                        )
+
+            bot_msg = {
+                "id": str(uuid.uuid4()),
+                "role": "bot",
+                "content": bot_response,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+            await db.chatbot_conversations.update_one(
+                {"id": conversation_id},
+                {"$push": {"messages": bot_msg},
+                 "$set": {"last_message_at": datetime.now(timezone.utc)}},
+            )
+            return ChatResponse(
+                conversation_id=conversation_id,
+                message=bot_response,
+                intent_detected=None,
+                confidence_score=None,
+                requires_handoff=False,
+                metadata={"form_mode": outcome["mode"]},
+            )
+
     # Generate AI response using Gemini with Knowledge Retrieval (RAG)
     try:
         if not GEMINI_API_KEY:
             raise Exception("Gemini API key not configured")
         
         # Build conversation context
-        conversation = await db.chatbot_conversations.find_one({"id": conversation_id})
         messages = conversation.get("messages", [])
         
         # **RETRIEVE RELEVANT KNOWLEDGE — semantic-first, keyword fallback**
@@ -604,18 +673,28 @@ async def chat_with_bot(
         route_type = (matched_intent or {}).get("route_type") or "knowledge_answer"
         action_outcome = None
 
-        # ── ESCALATE: Phase 3 placeholder. Mark conversation, return scripted reply.
+        # ── ESCALATE: real handoff workflow (Phase 4)
         if matched_intent and route_type == "escalate":
-            await db.chatbot_conversations.update_one(
-                {"id": conversation_id},
-                {"$set": {"handoff_requested": True, "status": "pending_handoff"}},
+            from ..services.handoff_service import create_handoff_event, LIVE
+            handoff_cfg = (matched_intent.get("response_config") or {})
+            handoff_type = handoff_cfg.get("handoff_type") or LIVE
+            event = await create_handoff_event(
+                db,
+                tenant_id=bot["tenant_id"],
+                bot_id=bot_id,
+                conversation_id=conversation_id,
+                handoff_type=handoff_type,
+                intent_detected=matched_intent.get("name"),
+                priority=handoff_cfg.get("priority") or "normal",
+                reason=handoff_cfg.get("reason"),
             )
             scripted = (
-                (matched_intent.get("response_config") or {}).get("scripted_response")
+                handoff_cfg.get("scripted_response")
                 or "I'll connect you with a human agent. Please hold."
             )
             context_parts.append(
-                f"\nDetected Intent: {matched_intent.get('name')} (escalate)"
+                f"\nDetected Intent: {matched_intent.get('name')} "
+                f"(escalate / {handoff_type} / event_id={event.get('id')[:8]})"
             )
             context_parts.append(f"Use this response: {scripted}")
 
@@ -629,13 +708,26 @@ async def chat_with_bot(
                     "bot_id": bot_id,
                 }, {"_id": 0})
                 if action_doc:
+                    # CRM actions need form-collected data — merge it in.
+                    extra_payload = {"user_message": message.content}
+                    extra_payload.update(conversation.get("collected_data") or {})
                     action_outcome = await execute_action(
                         db,
                         action=action_doc,
                         tenant_id=bot["tenant_id"],
                         bot_id=bot_id,
                         conversation_id=conversation_id,
-                        extra_payload={"user_message": message.content},
+                        extra_payload=extra_payload,
+                    )
+                    await db.chatbot_conversations.update_one(
+                        {"id": conversation_id},
+                        {"$push": {"action_history": {
+                            "action_id": action_id,
+                            "success": action_outcome.get("success"),
+                            "status": action_outcome.get("status"),
+                            "summary": action_outcome.get("response_summary"),
+                            "fired_at": datetime.now(timezone.utc),
+                        }}},
                     )
                     context_parts.append(
                         f"\nDetected Intent: {matched_intent.get('name')} (run_action)"
@@ -649,11 +741,53 @@ async def chat_with_bot(
                         "performed (or apologise if it failed) and answer naturally."
                     )
 
-        # ── ASK_FOLLOWUP / COLLECT_DATA — Phase 3 placeholders that surface intent
-        elif matched_intent and route_type in ("ask_followup", "collect_data"):
+        # ── COLLECT_DATA: kick off a form collection skill (Phase 4)
+        elif matched_intent and route_type == "collect_data":
+            from ..services.form_collection_service import start_form
+            skill_id = (
+                matched_intent.get("skill_id")
+                or (matched_intent.get("response_config") or {}).get("skill_id")
+            )
+            skill = None
+            if skill_id:
+                skill = await db.chatbot_skills.find_one({
+                    "id": skill_id, "tenant_id": bot["tenant_id"], "bot_id": bot_id,
+                }, {"_id": 0})
+            if skill and skill.get("skill_type") == "form_collection":
+                first_prompt = await start_form(
+                    db, conversation_id=conversation_id,
+                    tenant_id=bot["tenant_id"],
+                    intent=matched_intent, skill=skill,
+                )
+                bot_msg = {
+                    "id": str(uuid.uuid4()),
+                    "role": "bot",
+                    "content": first_prompt,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+                await db.chatbot_conversations.update_one(
+                    {"id": conversation_id},
+                    {"$push": {"messages": bot_msg},
+                     "$set": {"last_message_at": datetime.now(timezone.utc)}},
+                )
+                return ChatResponse(
+                    conversation_id=conversation_id,
+                    message=first_prompt,
+                    intent_detected=matched_intent.get("name"),
+                    confidence_score=intent_confidence,
+                    requires_handoff=False,
+                    metadata={"form_mode": "collecting"},
+                )
+            # No skill wired — fall through to LLM response, surface intent
+            context_parts.append(
+                f"\nDetected Intent: {matched_intent.get('name')} (collect_data — no skill wired)"
+            )
+
+        # ── ASK_FOLLOWUP — Phase 3 placeholder
+        elif matched_intent and route_type == "ask_followup":
             scripted = (matched_intent.get("response_config") or {}).get("scripted_response")
             context_parts.append(
-                f"\nDetected Intent: {matched_intent.get('name')} ({route_type})"
+                f"\nDetected Intent: {matched_intent.get('name')} (ask_followup)"
             )
             if scripted:
                 context_parts.append(f"Use this response: {scripted}")
