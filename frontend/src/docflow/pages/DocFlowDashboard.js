@@ -466,6 +466,91 @@ const DocFlowDashboard = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {/* Top shell strip — Apps dropdown + current app label + Setup access */}
+      <div className="bg-white border-b border-slate-200" data-testid="docflow-shell-strip">
+        <div className="max-w-7xl mx-auto px-6 h-12 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            {/* Apps dropdown */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-md text-slate-700 hover:bg-slate-100 font-medium text-sm transition-colors"
+                  data-testid="shell-apps-launcher-btn"
+                  aria-label="Open Apps launcher"
+                >
+                  <Grid3x3 className="h-4 w-4" />
+                  Apps
+                  <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                sideOffset={6}
+                className="w-[360px] p-3 bg-white shadow-xl border border-slate-200 rounded-xl"
+                data-testid="shell-apps-launcher-popover"
+              >
+                <div className="px-2 pb-2 mb-2 border-b border-slate-100">
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Your Apps</p>
+                </div>
+                {tenantApps.length === 0 ? (
+                  <div className="p-4 text-center text-sm text-slate-500" data-testid="apps-launcher-empty">
+                    No apps available for your account.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2" data-testid="apps-launcher-grid">
+                    {tenantApps.map((app) => {
+                      const Icon = LAUNCHER_ICON_MAP[app.icon] || LayoutGrid;
+                      const target = app.route || app.legacy_route || '/setup';
+                      return (
+                        <button
+                          key={app.app_code}
+                          data-testid={`apps-launcher-item-${app.app_code}`}
+                          onClick={() => navigate(target)}
+                          className="flex flex-col items-start gap-2 p-3 rounded-lg border border-slate-200 hover:border-indigo-300 hover:shadow-sm hover:bg-indigo-50/40 transition-all text-left"
+                        >
+                          <div className="w-8 h-8 rounded-md bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 w-full">
+                            <div className="font-semibold text-slate-900 text-sm truncate">{app.label}</div>
+                            {app.is_default_app && (
+                              <span className="inline-block mt-0.5 text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+                                Default
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
+
+            {/* Separator */}
+            <span className="h-5 w-px bg-slate-200 mx-1" />
+
+            {/* Current app label */}
+            <div className="flex items-center gap-2 px-2 py-1" data-testid="shell-current-app">
+              <FileText className="h-4 w-4 text-indigo-600" />
+              <span className="text-sm font-semibold text-slate-900">DocFlow</span>
+            </div>
+          </div>
+
+          {/* Right side — Setup access */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => navigate('/setup')}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-slate-700 hover:bg-slate-100 font-medium text-sm transition-colors"
+              data-testid="shell-setup-btn"
+            >
+              <Settings className="h-4 w-4" />
+              Setup
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Header */}
       <div className="bg-gradient-to-r from-indigo-600 via-indigo-700 to-purple-700 px-6 py-8">
         <div className="max-w-7xl mx-auto">
@@ -478,69 +563,13 @@ const DocFlowDashboard = () => {
               <p className="text-indigo-200 mt-1 text-sm">AI-Powered Document Operating System</p>
             </div>
             <div className="flex items-center gap-3">
-              {/* Apps Launcher — permission-based, shows only tenant-allowed apps */}
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    className="flex items-center gap-2 px-4 py-2.5 bg-white/10 text-white border border-white/25 rounded-lg hover:bg-white/15 font-semibold transition-all"
-                    data-testid="header-apps-launcher-btn"
-                    aria-label="Open Apps launcher"
-                  >
-                    <Grid3x3 className="h-4 w-4" />
-                    Apps
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align="end"
-                  sideOffset={8}
-                  className="w-[360px] p-3 bg-white shadow-xl border border-slate-200 rounded-xl"
-                  data-testid="header-apps-launcher-popover"
-                >
-                  <div className="px-2 pb-2 mb-2 border-b border-slate-100">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Your Apps</p>
-                  </div>
-                  {tenantApps.length === 0 ? (
-                    <div className="p-4 text-center text-sm text-slate-500" data-testid="apps-launcher-empty">
-                      No apps available for your account.
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2" data-testid="apps-launcher-grid">
-                      {tenantApps.map((app) => {
-                        const Icon = LAUNCHER_ICON_MAP[app.icon] || LayoutGrid;
-                        const target = app.route || app.legacy_route || '/setup';
-                        return (
-                          <button
-                            key={app.app_code}
-                            data-testid={`apps-launcher-item-${app.app_code}`}
-                            onClick={() => navigate(target)}
-                            className="flex flex-col items-start gap-2 p-3 rounded-lg border border-slate-200 hover:border-indigo-300 hover:shadow-sm hover:bg-indigo-50/40 transition-all text-left"
-                          >
-                            <div className="w-8 h-8 rounded-md bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white">
-                              <Icon className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0 w-full">
-                              <div className="font-semibold text-slate-900 text-sm truncate">{app.label}</div>
-                              {app.is_default_app && (
-                                <span className="inline-block mt-0.5 text-[10px] font-medium text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
-                                  Default
-                                </span>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </PopoverContent>
-              </Popover>
-
               <button
                 onClick={() => navigate('/setup')}
                 className="flex items-center gap-2 px-4 py-2.5 bg-white/10 text-white border border-white/25 rounded-lg hover:bg-white/15 font-semibold transition-all"
-                data-testid="header-setup-btn"
+                data-testid="header-back-setup-btn"
               >
-                <Settings className="h-4 w-4" />
-                Setup
+                {/* <ArrowLeft className="h-4 w-4" /> */}
+                Back to Main
               </button>
               {activeTab === 'packages' ? (
                 <button
