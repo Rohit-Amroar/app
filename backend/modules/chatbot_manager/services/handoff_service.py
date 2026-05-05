@@ -52,6 +52,7 @@ async def create_handoff_event(
     intent_detected: Optional[str] = None,
     priority: str = "normal",
     reason: Optional[str] = None,
+    conv_collection: str = "chatbot_conversations",
 ) -> Dict[str, Any]:
     """Snapshot the conversation and write a handoff event.
 
@@ -62,10 +63,13 @@ async def create_handoff_event(
 
     For type='ticket' we additionally create a CRM ticket in `object_records`
     and link `linked_ticket_id` on the handoff event + conversation.
+
+    `conv_collection` lets callers (e.g. Test Console) target the test
+    conversations collection instead of the production one.
     """
     now = datetime.now(timezone.utc)
 
-    conv = await db.chatbot_conversations.find_one(
+    conv = await db[conv_collection].find_one(
         {"id": conversation_id, "tenant_id": tenant_id},
         {"_id": 0, "messages": 1, "collected_data": 1, "user_identifier": 1},
     ) or {}
@@ -125,7 +129,7 @@ async def create_handoff_event(
     }
     await db[HANDOFF_COLLECTION].insert_one(event)
 
-    await db.chatbot_conversations.update_one(
+    await db[conv_collection].update_one(
         {"id": conversation_id, "tenant_id": tenant_id},
         {"$set": {
             "status": "pending_handoff",

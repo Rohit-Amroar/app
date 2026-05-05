@@ -1787,3 +1787,31 @@ Three production-blocking bugs found by manual QA. All fixed and end-to-end re-v
 - Frontend: `pages/BotStudioPage.js` (auto-enable toggle + warning banner + persistIntents helper), `components/IntentFlowsEditor.js` (`onBeforeSave` callback).
 
 **Routes added**: none.
+
+
+### Phase 90: Chatbot Manager — Flow 4 + Flow 5 E2E Certification (Feb 5, 2026) ✅
+**Goal**: Close out the user's request to certify all 5 core bot flows end-to-end. Flows 1-3 had passed earlier; Flow 4 (CRM Create Lead) was failing because chatbot variables (e.g. `customer_email`) never landed on the CRM record (allow-list dropped them silently). Flow 5 (Escalation) had stale-collected-data + `{{var}}` un-substituted in `reason` + missing `handoff_state` on test conversation.
+
+**Backend fixes** (all in `modules/chatbot_manager/services/`):
+1. `flow_executor_service.py`:
+   - New `_resolve_crm_payload(cfg, variables)` — explicit `field_mapping` (with `{{var}}` template rendering) on top of auto-passed variables.
+   - New `_validate_crm_required(payload, required)` — returns missing field codes for structured client-side errors.
+   - New `CRM_OBJECT_ACTION_MAP` (`lead`/`contact`/`ticket` → action_type) so `crm_create` node honours `cfg.object_type`.
+   - `crm_create` / `crm_update` now: resolve mapping → validate required fields → short-circuit to `on_failure` with `{success:false, error:"missing_required_fields", missing_fields:[...]}` outcome → otherwise dispatch normally; binds `record_id` into `variables[<node>.record_id]`.
+   - `route_escalate` now: renders `cfg.reason` template, persists `collected_data` BEFORE calling `create_handoff_event` (fixes stale snapshot), passes `conv_collection` through.
+2. `handoff_service.py`: `create_handoff_event(... conv_collection)` reads/writes the conversation through that collection. Test Console can now create handoff events that correctly snapshot the test conversation and update its `handoff_state`.
+3. `crm_action_handlers.py`: `crm_create_lead` validation error now returns `missing_fields: [...]` array so clients can show field-level diagnostics.
+
+**E2E test artifact** (`backend/tests/e2e_flow4_5_chatbot.py`): full automated multi-turn validation via `/api/chatbot-manager/bots/{id}/test-chat`. Three sub-cases — Flow 4 happy path, Flow 4-Negative (required-field validation), Flow 5 escalation. Asserts on:
+- Final bot message text (template rendered correctly)
+- `debug.actions[].success` + `record_id`
+- Mongo `object_records` row content for Flow 4
+- Mongo `chatbot_handoff_events` row (status, priority, reason, collected_data, transcript_snapshot)
+- Mongo `chatbot_test_conversations.handoff_state` mirror
+- `event_log` entries (`flow_resume`, `flow_executed`)
+
+**Verdict**: All 3 cases PASS. Final 5-flow certification (Flows 1-5) ✅.
+- Artifact JSON: `/app/test_reports/e2e_flow4_5.json`
+- Summary doc: `/app/test_reports/e2e_chatbot_certification.md`
+- Dashboard screenshot: `/app/test_reports/e2e_chatbot_dashboard.png`
+

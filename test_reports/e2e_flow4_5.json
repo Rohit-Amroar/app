@@ -1,0 +1,322 @@
+{
+  "flow4": {
+    "flow": "Flow 4 \u2014 CRM Create Lead",
+    "ok": true,
+    "bot_id": "35b87295-a78c-4914-ae1a-ce4d9489d462",
+    "conversation_id": "abaa5585-f0fe-4bc3-92df-783134ba64a5",
+    "intent_classified": "create_lead",
+    "transcript": [
+      {
+        "user": "I want to be contacted by sales",
+        "bot": "What's your first name?",
+        "intent": "create_lead",
+        "actions": []
+      },
+      {
+        "user": "Jane",
+        "bot": "And your last name?",
+        "actions": []
+      },
+      {
+        "user": "Doe",
+        "bot": "What's the best email to reach you?",
+        "actions": []
+      },
+      {
+        "user": "jane.doe-e2e@example.com",
+        "bot": "Which company are you with?",
+        "actions": []
+      },
+      {
+        "user": "Acme Inc",
+        "bot": "Thanks Jane! We've created your record and our team will reach out at jane.doe-e2e@example.com.",
+        "actions": [
+          {
+            "node": "n-create-lead",
+            "type": "crm_create",
+            "success": true,
+            "record_id": "aed692fb-4e0c-4ea9-a748-a360bfcb1837",
+            "error": null
+          }
+        ]
+      }
+    ],
+    "crm_action": {
+      "node": "n-create-lead",
+      "type": "crm_create",
+      "success": true,
+      "record_id": "aed692fb-4e0c-4ea9-a748-a360bfcb1837",
+      "error": null
+    },
+    "db_record": {
+      "id": "aed692fb-4e0c-4ea9-a748-a360bfcb1837",
+      "tenant_id": "69f7f663-a2ba-4dd6-8cc7-97b235781dc9",
+      "object_name": "lead",
+      "source": "chatbot",
+      "lead_source": "chatbot_e2e",
+      "status": "new",
+      "created_at": "2026-05-05 19:26:48.960000",
+      "updated_at": "2026-05-05 19:26:48.960000",
+      "owner_type": "system",
+      "created_from_chatbot_conversation": "abaa5585-f0fe-4bc3-92df-783134ba64a5",
+      "first_name": "Jane",
+      "last_name": "Doe",
+      "email": "jane.doe-e2e@example.com",
+      "company": "Acme Inc"
+    },
+    "last_api_response": {
+      "conversation_id": "abaa5585-f0fe-4bc3-92df-783134ba64a5",
+      "message": "Thanks Jane! We've created your record and our team will reach out at jane.doe-e2e@example.com.",
+      "intent_detected": "create_lead",
+      "confidence_score": null,
+      "requires_prechat": false,
+      "debug": {
+        "flow_trace": [
+          {
+            "id": "n-create-lead",
+            "type": "crm_create"
+          },
+          {
+            "id": "n-thanks",
+            "type": "send_message"
+          },
+          {
+            "id": "n-end",
+            "type": "end"
+          }
+        ],
+        "knowledge_hits": [],
+        "actions": [
+          {
+            "node": "n-create-lead",
+            "type": "crm_create",
+            "success": true,
+            "record_id": "aed692fb-4e0c-4ea9-a748-a360bfcb1837",
+            "error": null
+          }
+        ],
+        "handoff": null,
+        "event_log": [
+          {
+            "ts": "2026-05-05T19:26:48.569686+00:00",
+            "kind": "flow_resume",
+            "intent": "create_lead"
+          },
+          {
+            "ts": "2026-05-05T19:26:49.700315+00:00",
+            "kind": "flow_executed",
+            "nodes": 3
+          }
+        ],
+        "variables": {
+          "customer_first_name": "Jane",
+          "customer_last_name": "Doe",
+          "customer_email": "jane.doe-e2e@example.com",
+          "customer_company": "Acme Inc",
+          "n-create-lead.record_id": "aed692fb-4e0c-4ea9-a748-a360bfcb1837",
+          "n-create-lead.success": true
+        }
+      }
+    }
+  },
+  "flow4_neg": {
+    "flow": "Flow 4-Neg \u2014 Required validation",
+    "ok": true,
+    "transcript": [
+      {
+        "user": "register me as a lead",
+        "bot": "First name?"
+      },
+      {
+        "user": "Robin",
+        "bot": "Email?"
+      },
+      {
+        "user": "robin@example.com",
+        "bot": "Sorry \u2014 required fields missing.",
+        "actions": [
+          {
+            "node": "n-create-lead",
+            "type": "crm_create",
+            "success": false,
+            "error": "missing_required_fields",
+            "missing_fields": [
+              "last_name"
+            ]
+          }
+        ]
+      }
+    ],
+    "crm_action": {
+      "node": "n-create-lead",
+      "type": "crm_create",
+      "success": false,
+      "error": "missing_required_fields",
+      "missing_fields": [
+        "last_name"
+      ]
+    },
+    "last_api_response": {
+      "conversation_id": "b3a40a67-b9a8-4ed6-b5ac-49ef16883809",
+      "message": "Sorry \u2014 required fields missing.",
+      "intent_detected": "create_lead_strict",
+      "confidence_score": null,
+      "requires_prechat": false,
+      "debug": {
+        "flow_trace": [
+          {
+            "id": "n-create-lead",
+            "type": "crm_create"
+          },
+          {
+            "id": "n-bad",
+            "type": "send_message"
+          },
+          {
+            "id": "n-end",
+            "type": "end"
+          }
+        ],
+        "knowledge_hits": [],
+        "actions": [
+          {
+            "node": "n-create-lead",
+            "type": "crm_create",
+            "success": false,
+            "error": "missing_required_fields",
+            "missing_fields": [
+              "last_name"
+            ]
+          }
+        ],
+        "handoff": null,
+        "event_log": [
+          {
+            "ts": "2026-05-05T19:27:13.824503+00:00",
+            "kind": "flow_resume",
+            "intent": "create_lead_strict"
+          },
+          {
+            "ts": "2026-05-05T19:27:14.440116+00:00",
+            "kind": "flow_executed",
+            "nodes": 3
+          }
+        ],
+        "variables": {
+          "customer_first_name": "Robin",
+          "customer_email": "robin@example.com",
+          "n-create-lead.success": false,
+          "n-create-lead.error": "missing_required_fields",
+          "n-create-lead.missing_fields": [
+            "last_name"
+          ]
+        }
+      }
+    }
+  },
+  "flow5": {
+    "flow": "Flow 5 \u2014 Escalation",
+    "ok": true,
+    "bot_id": "814da5ba-ec11-488b-bc47-4e31bb1f683f",
+    "conversation_id": "2b8a3e65-a3ce-4c8a-aba2-9bfe3e15295f",
+    "intent_classified": "escalate_to_agent",
+    "transcript": [
+      {
+        "user": "I want to talk to a human",
+        "bot": "Sure \u2014 what's your name?",
+        "intent": "escalate_to_agent"
+      },
+      {
+        "user": "Alex Tester",
+        "bot": "What can the agent help you with?"
+      },
+      {
+        "user": "billing dispute on invoice 1234",
+        "bot": "Thanks Alex Tester \u2014 connecting you with an agent now. Reason: billing dispute on invoice 1234.",
+        "handoff": {
+          "type": "live",
+          "event_id": "b65e722a-e677-44fa-9d9d-45c6393bcea0",
+          "status": "triggered"
+        }
+      }
+    ],
+    "handoff_event": {
+      "id": "b65e722a-e677-44fa-9d9d-45c6393bcea0",
+      "tenant_id": "69f7f663-a2ba-4dd6-8cc7-97b235781dc9",
+      "bot_id": "814da5ba-ec11-488b-bc47-4e31bb1f683f",
+      "conversation_id": "2b8a3e65-a3ce-4c8a-aba2-9bfe3e15295f",
+      "handoff_type": "live",
+      "handoff_status": "waiting_agent",
+      "intent_detected": "escalate_to_agent",
+      "transcript_snapshot": "User: I want to talk to a human\nBot: Sure \u2014 what's your name?\nUser: Alex Tester\nBot: What can the agent help you with?\nUser: billing dispute on invoice 1234",
+      "collected_data": {
+        "customer_name": "Alex Tester",
+        "issue": "billing dispute on invoice 1234"
+      },
+      "priority": "high",
+      "reason": "billing dispute on invoice 1234",
+      "linked_ticket_id": null,
+      "assigned_agent_id": null,
+      "resolved_at": null,
+      "created_at": "2026-05-05 19:27:37.193000",
+      "updated_at": "2026-05-05 19:27:37.193000"
+    },
+    "conversation_handoff_state": {
+      "type": "live",
+      "status": "waiting_agent",
+      "event_id": "b65e722a-e677-44fa-9d9d-45c6393bcea0",
+      "linked_ticket_id": null,
+      "created_at": "2026-05-05 19:27:37.193000"
+    },
+    "event_log": [
+      {
+        "ts": "2026-05-05T19:27:36.593398+00:00",
+        "kind": "flow_resume",
+        "intent": "escalate_to_agent"
+      },
+      {
+        "ts": "2026-05-05T19:27:38.133042+00:00",
+        "kind": "flow_executed",
+        "nodes": 1
+      }
+    ],
+    "last_api_response": {
+      "conversation_id": "2b8a3e65-a3ce-4c8a-aba2-9bfe3e15295f",
+      "message": "Thanks Alex Tester \u2014 connecting you with an agent now. Reason: billing dispute on invoice 1234.",
+      "intent_detected": "escalate_to_agent",
+      "confidence_score": null,
+      "requires_prechat": false,
+      "debug": {
+        "flow_trace": [
+          {
+            "id": "n-handoff",
+            "type": "route_escalate"
+          }
+        ],
+        "knowledge_hits": [],
+        "actions": [],
+        "handoff": {
+          "type": "live",
+          "event_id": "b65e722a-e677-44fa-9d9d-45c6393bcea0",
+          "status": "triggered"
+        },
+        "event_log": [
+          {
+            "ts": "2026-05-05T19:27:36.593398+00:00",
+            "kind": "flow_resume",
+            "intent": "escalate_to_agent"
+          },
+          {
+            "ts": "2026-05-05T19:27:38.133042+00:00",
+            "kind": "flow_executed",
+            "nodes": 1
+          }
+        ],
+        "variables": {
+          "customer_name": "Alex Tester",
+          "issue": "billing dispute on invoice 1234"
+        }
+      }
+    }
+  }
+}

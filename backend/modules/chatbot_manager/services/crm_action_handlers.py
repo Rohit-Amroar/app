@@ -60,7 +60,12 @@ async def crm_create_lead(
         return {
             "success": False, "status": 400,
             "error": "missing_identity_fields",
-            "summary": "Lead must include at least an email or a name.",
+            "missing_fields": ["email", "first_name", "last_name"],
+            "summary": (
+                "Lead must include at least one identity field "
+                "(email, first_name, or last_name). None of these were "
+                "supplied or all were dropped by the field allow-list."
+            ),
         }
     now = datetime.now(timezone.utc)
     record = {

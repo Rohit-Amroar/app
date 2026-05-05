@@ -127,6 +127,81 @@ def _branch_target(node: Dict[str, Any], vars_: Dict[str, Any]) -> Optional[str]
 
 
 # ──────────────────────────────────────────────────────────────────────
+# CRM field mapping — translate chatbot-collected variables → CRM fields
+# ──────────────────────────────────────────────────────────────────────
+
+# Object → CRM action_type
+CRM_OBJECT_ACTION_MAP = {
+    "lead":    "create_lead",
+    "contact": "create_contact",
+    "ticket":  "create_ticket",
+}
+
+# Object → list of CRM field codes that can be marked required.
+# (Used purely to validate that `required_fields` configured on a node
+#  references real CRM fields — not to enforce hard-coded business rules.)
+CRM_OBJECT_FIELDS = {
+    "lead":    {"first_name", "last_name", "email", "phone", "company",
+                "job_title", "industry", "lead_source", "status", "city",
+                "country", "state", "postal_code", "website", "description",
+                "notes"},
+    "contact": {"first_name", "last_name", "email", "phone", "job_title",
+                "city", "country", "notes"},
+    "ticket":  {"subject", "description", "priority", "status", "category",
+                "requester_email", "requester_name"},
+}
+
+
+def _resolve_crm_payload(cfg: Dict[str, Any],
+                         variables: Dict[str, Any]) -> Dict[str, Any]:
+    """Resolve a CRM payload from a node's config.
+
+    Two modes — they merge, with explicit mapping winning over auto-pass:
+
+    1. **Configured field_mapping** (recommended).
+       cfg["field_mapping"] = {"first_name": "{{customer_first_name}}",
+                               "email":      "{{customer_email}}"}
+       Each value is a `{{var}}`-template rendered against the live
+       conversation variables.
+
+    2. **Auto-pass** (back-compat).
+       Any variable whose name *exactly* matches a CRM field (e.g.
+       a flow that asked for `first_name`/`last_name`/`email` directly)
+       is passed through unchanged.
+    """
+    out: Dict[str, Any] = {}
+
+    # Auto-pass: variable names that already match CRM field codes
+    for k, v in (variables or {}).items():
+        if v in (None, ""):
+            continue
+        out[k] = v
+
+    # Explicit mapping — overrides any auto-pass collision
+    mapping = cfg.get("field_mapping") or {}
+    for crm_field, source in mapping.items():
+        if isinstance(source, str):
+            value = _format_template(source, variables).strip()
+            if value:
+                out[crm_field] = value
+        elif source is not None:
+            out[crm_field] = source
+
+    return out
+
+
+def _validate_crm_required(payload: Dict[str, Any],
+                           required_fields: List[str]) -> List[str]:
+    """Return the list of required field codes that are missing/blank."""
+    missing: List[str] = []
+    for f in required_fields or []:
+        v = payload.get(f)
+        if v in (None, "") or (isinstance(v, str) and not v.strip()):
+            missing.append(f)
+    return missing
+
+
+# ──────────────────────────────────────────────────────────────────────
 # State helpers
 # ──────────────────────────────────────────────────────────────────────
 
@@ -303,22 +378,80 @@ async def _walk(
                     {"id": action_id, "tenant_id": tenant_id, "bot_id": bot_id},
                     {"_id": 0},
                 )
+
+            # Resolve CRM object_type → action_type for create nodes,
+            # honouring per-node configurable mapping (lead/contact/ticket).
             if not action_doc:
-                # Synthesise an action from node config
-                _action_type_map = {
-                    N_CRM_LOOKUP: "create_lead",     # placeholder — resolves
-                    N_CRM_CREATE: "create_lead",     # via CRM handlers
-                    N_CRM_UPDATE: "update_lead",
-                    N_WEBHOOK: "webhook",
-                }
+                if ntype == N_CRM_CREATE:
+                    object_type = (cfg.get("object_type") or "lead").lower()
+                    inline_action_type = (
+                        cfg.get("action_type")
+                        or CRM_OBJECT_ACTION_MAP.get(object_type, "create_lead")
+                    )
+                else:
+                    _action_type_map = {
+                        N_CRM_LOOKUP: "create_lead",   # placeholder — resolves
+                        N_CRM_UPDATE: "update_lead",
+                        N_WEBHOOK: "webhook",
+                    }
+                    inline_action_type = (
+                        cfg.get("action_type")
+                        or _action_type_map.get(ntype, "webhook")
+                    )
                 action_doc = {
                     "id": f"inline-{node.get('id')}",
                     "name": cfg.get("label") or ntype,
-                    "action_type": cfg.get("action_type") or _action_type_map.get(ntype, "webhook"),
+                    "action_type": inline_action_type,
                     "config": cfg.get("action_config") or cfg,
                     "enabled": True,
                 }
-            extra_payload = {**variables, "user_message": user_message}
+
+            # Build the runtime payload — for CRM create/update, resolve
+            # `field_mapping` against live variables and validate required
+            # fields BEFORE invoking the action.
+            if ntype in (N_CRM_CREATE, N_CRM_UPDATE):
+                resolved_payload = _resolve_crm_payload(cfg, variables)
+                # Lookups by id need the id passed through unchanged.
+                for id_key in ("lead_id", "record_id", "id"):
+                    if variables.get(id_key) and id_key not in resolved_payload:
+                        resolved_payload[id_key] = variables[id_key]
+                required_fields = list(cfg.get("required_fields") or [])
+                missing = _validate_crm_required(resolved_payload, required_fields)
+                if missing:
+                    outcome = {
+                        "success": False,
+                        "status": 400,
+                        "error": "missing_required_fields",
+                        "missing_fields": missing,
+                        "required_fields": required_fields,
+                        "summary": (
+                            f"Cannot {ntype.replace('crm_','')} "
+                            f"{cfg.get('object_type', 'record')}: "
+                            f"missing required field(s) {', '.join(missing)}."
+                        ),
+                        "response_summary": (
+                            "Validation failed: missing "
+                            + ", ".join(missing)
+                        ),
+                    }
+                    metadata.setdefault("actions", []).append({
+                        "node": node.get("id"), "type": ntype,
+                        "success": False,
+                        "error": "missing_required_fields",
+                        "missing_fields": missing,
+                    })
+                    variables[f"{node.get('id')}.success"] = False
+                    variables[f"{node.get('id')}.error"] = "missing_required_fields"
+                    variables[f"{node.get('id')}.missing_fields"] = missing
+                    if cfg.get("on_failure"):
+                        state["current_node_id"] = cfg["on_failure"]
+                    else:
+                        state["current_node_id"] = _next_node_id(node)
+                    continue
+                extra_payload = {**resolved_payload, "user_message": user_message}
+            else:
+                extra_payload = {**variables, "user_message": user_message}
+
             try:
                 outcome = await execute_action(
                     db, action=action_doc,
@@ -333,10 +466,14 @@ async def _walk(
             if isinstance(outcome.get("data"), dict):
                 for k, v in outcome["data"].items():
                     variables[f"{ntype}.{k}"] = v
+            if outcome.get("record_id"):
+                variables[f"{node.get('id')}.record_id"] = outcome["record_id"]
             variables[f"{node.get('id')}.success"] = bool(outcome.get("success"))
             metadata.setdefault("actions", []).append({
                 "node": node.get("id"), "type": ntype,
                 "success": outcome.get("success"),
+                "record_id": outcome.get("record_id"),
+                "error": outcome.get("error"),
             })
             # Branch on success/failure if the node defines those
             if cfg.get("on_success") and outcome.get("success"):
@@ -362,6 +499,14 @@ async def _walk(
 
         if ntype == N_ROUTE_ESCALATE:
             handoff_type = (cfg.get("handoff_type") or LIVE)
+            rendered_reason = _format_template(cfg.get("reason") or "", variables) or None
+            # Persist live variables BEFORE handoff_service reads the
+            # conversation — otherwise variables captured this turn (e.g.
+            # the most recent ask_field reply) are absent from the
+            # snapshot.
+            await _persist_state(db, conversation_id, {
+                "collected_data": variables,
+            }, conv_collection=conv_collection)
             try:
                 event = await create_handoff_event(
                     db, tenant_id=tenant_id, bot_id=bot_id,
@@ -369,7 +514,8 @@ async def _walk(
                     handoff_type=handoff_type,
                     intent_detected=intent.get("name"),
                     priority=cfg.get("priority") or "normal",
-                    reason=cfg.get("reason"),
+                    reason=rendered_reason,
+                    conv_collection=conv_collection,
                 )
             except Exception as exc:
                 logger.warning("flow:route_escalate failed: %s", exc)
