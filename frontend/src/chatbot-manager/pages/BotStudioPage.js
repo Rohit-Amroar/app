@@ -19,13 +19,15 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Save, Sparkles, BookOpen, Database, GitBranch, Beaker, Code2,
-  Plus, Trash2, ChevronRight, MoreHorizontal,
+  Plus, Trash2, ChevronRight, MoreHorizontal, SlidersHorizontal,
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { chatbotService } from '../services/chatbotService';
 import KnowledgeSourceManager from '../components/KnowledgeSourceManager';
 import IntentFlowsEditor from '../components/IntentFlowsEditor';
 import TestConsoleDrawer from '../components/TestConsoleDrawer';
+import EmbedModal from '../components/EmbedModal';
+import AdvancedSettingsDrawer from '../components/AdvancedSettingsDrawer';
 
 const SECTIONS = [
   { key: 'basic',     label: 'Basic Details',     icon: Sparkles,  desc: 'Name, greeting, branding' },
@@ -62,6 +64,8 @@ const BotStudioPage = () => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testConsoleOpen, setTestConsoleOpen] = useState(false);
+  const [embedOpen, setEmbedOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const loadBot = async () => {
     if (!botId) return;
@@ -169,11 +173,19 @@ const BotStudioPage = () => {
               <Beaker className="h-4 w-4" /> Test Console
             </button>
             <button
-              onClick={() => toast('Embed — coming next pass', { icon: '🔗' })}
+              onClick={() => isEditMode ? setEmbedOpen(true) : toast.error('Save the bot first')}
               className="hidden sm:inline-flex items-center gap-1 px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
               data-testid="studio-embed-btn"
             >
               <Code2 className="h-4 w-4" /> Embed
+            </button>
+            <button
+              onClick={() => isEditMode ? setAdvancedOpen(true) : toast.error('Save the bot first')}
+              className="hidden md:inline-flex items-center gap-1 px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
+              data-testid="studio-advanced-btn"
+              title="Advanced settings"
+            >
+              <SlidersHorizontal className="h-4 w-4" /> Advanced
             </button>
             {isEditMode && (
               <button
@@ -266,6 +278,22 @@ const BotStudioPage = () => {
       {/* Test Console drawer */}
       {testConsoleOpen && isEditMode && (
         <TestConsoleDrawer botId={botId} bot={bot} onClose={() => setTestConsoleOpen(false)} />
+      )}
+      {embedOpen && isEditMode && (
+        <EmbedModal
+          botId={botId}
+          bot={bot}
+          onClose={() => setEmbedOpen(false)}
+          onSaved={loadBot}
+        />
+      )}
+      {advancedOpen && isEditMode && (
+        <AdvancedSettingsDrawer
+          botId={botId}
+          bot={bot}
+          onClose={() => setAdvancedOpen(false)}
+          onSaved={loadBot}
+        />
       )}
     </div>
   );

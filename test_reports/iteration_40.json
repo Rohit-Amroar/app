@@ -1,0 +1,40 @@
+{
+  "summary": "Phase 6 G+H final wrap-up verification — Embed modal (4 tabs: code/domains/rate/theme), Advanced Settings drawer (6 sections), chatbotService.js env-var refactor, and flow_executor_service.py conv_collection parameter cleanup. Backend pytest 10/10 pass (121s) — widget_theme + advanced fields round-trip, multi-turn test-chat with clean conv_collection (turn1 asks email, turn2 with bare 'abc@example.com' resumes and renders 'Thanks, {{email}}!' template), production chatbot_conversations NOT polluted by test-chat, two concurrent test-chat sessions preserve separate flow_state with no cross-talk, and full regression on list/skills/actions/handoff/analytics/audit. Frontend verified live on preview URL: embed snippet contains botId+apiBase+theme, Copy button present, all 4 embed tabs editable, theme preview live-updates across positions + launcher label, embed-save-btn persists theme+domains+rate in one PUT (verified via GET). Advanced drawer opens from studio-advanced-btn, 6 sections all render, editing max-tokens/restricted-topics/session-timeout/fallback/fallback-message + Save → values persist and survive drawer close/reopen. Reset-defaults correctly resets UI-only (no auto-save). Overlays are independent (opening Embed does not show Advanced/TestConsole).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AdvancedSettingsDrawer", "issue": "adv-publish-state badge does not refresh after clicking adv-request-review / adv-approve. Backend endpoints /review/request and /review/approve return 200 with updated publish_state ('pending_review', 'published') — verified via direct curl — but the UI badge continues to show the pre-click value until drawer is closed+reopened (or page reload). Likely the click handler does not setState on the returned bot (or relies on stale local state). User-visible as 'the button did nothing' even though the state change is persisted.", "selector": "[data-testid=\"adv-publish-state\"] / [data-testid=\"adv-request-review\"] / [data-testid=\"adv-approve\"]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_chatbot_phase6_gh.py",
+    "/app/test_reports/pytest/phase6_gh.xml"
+  ],
+  "action_items": [
+    "Fix AdvancedSettingsDrawer governance buttons to re-read the bot response after /review/request + /review/approve (setState on publish_state so adv-publish-state badge updates immediately). Backend is correct; UI just needs to consume the returned document.",
+    "(Trivial) Color input normalizes the primary_color value to lowercase ('#FF5722' → '#ff5722'). Harmless — CSS hex is case-insensitive — but tests and the UI preview should treat it as case-insensitive. No action strictly required."
+  ],
+  "critical_code_review_comments": [
+    "flow_executor_service.py — clean refactor: start_or_resume_flow, _walk, _persist_state and _push_event all now accept conv_collection as a keyword argument, defaulting to 'chatbot_conversations'. No more module-global mutation. Thread-safe under concurrent test-chat traffic. Validated end-to-end by TestConcurrentTestChat (two parallel sessions, each with its own email, no cross-talk).",
+    "test_console_api.py — passes conv_collection='chatbot_test_conversations' directly into start_or_resume_flow. The monkey-patch block is gone. Verified no pollution of chatbot_conversations by test-chat (production collection count = 0 after 3+ test-chat turns).",
+    "chatbotService.js — now uses `const API = process.env.REACT_APP_BACKEND_URL` (line 3). No hardcoded preview URL. Frontend compiled cleanly and all existing flows (login, list bots, create bot, save bot, open studio, embed, advanced) hit the correct backend.",
+    "models/chatbot.py — Chatbot and ChatbotUpdate both gained widget_theme (Dict), session_timeout_seconds (int, default 3600), auto_close_enabled (bool, default True), fallback_behavior (str, default 'knowledge'). Round-trip via PUT/GET verified with concrete values (primary_color=#FF5722, position=bottom-left, session_timeout=1800, fallback_behavior=escalate).",
+    "EmbedModal.js — all spec'd data-testids present and functional: embed-modal, embed-close, 4 tab buttons, 4 tab bodies, embed-copy-btn, embed-domains-input, embed-rate-ip, embed-rate-bot, embed-theme-{color,position,launcher,avatar}, embed-theme-preview (live-updates), embed-save-btn. Single PUT persists all four tab payloads.",
+    "AdvancedSettingsDrawer.js — all 6 sections render; fields map cleanly to backend fields (max_tokens, session_timeout_seconds, fallback_behavior, restricted_topics, rate_limit_per_minute_{ip,bot}, publish_state). adv-reset-defaults only mutates local state (no auto-save) — correct per spec. ONE gap: governance buttons persist the backend state but don't re-render adv-publish-state badge (see ui_bugs)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_chatbot_phase6_gh.py (created — 10 tests, 121s)"
+  ],
+  "success_rate": {"backend": "100% (10/10 pytest)", "frontend": "~92% — all 4 Embed tabs + persistence + overlay isolation + Advanced save/persist/reopen/reset work. One minor: governance badge doesn't refresh in-place (backend state change IS persisted)."},
+  "test_credentials": "testuser@emergent.com / Test123! (DanSoft tenant).",
+  "seed_data_creation": "TEST_Phase6GH_* and TEST_UI_P6GH2_* bots created during pytest + frontend run; all auto-deleted via DELETE /api/chatbot-manager/bots/{id}.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Phase 6 G+H backend tests at /app/backend/tests/test_chatbot_phase6_gh.py — 10 tests, ~120s runtime. Concurrency test uses threading.Thread and may occasionally jitter if intent classification is slow; re-run once if flaky. Frontend token is stored in localStorage under key 'token' (not 'access_token'). When using page.evaluate, pass REACT_APP_BACKEND_URL as an argument because `process` is not defined in the browser context. HTML <input type=color> normalizes values to lowercase — compare case-insensitively. Outstanding UI bug: adv-publish-state badge stale after governance click (documented).",
+  "rca of the issue": "Governance badge stale-state bug: handlers for adv-request-review / adv-approve call POST /bots/{id}/review/* which returns the updated bot document (publish_state='pending_review' or 'published' — verified with direct curl). The React handler likely only toasts on success instead of merging the response into local state — so the local `bot.publish_state` (which feeds the adv-publish-state badge) stays at its pre-click value until the drawer is re-opened (which re-fetches the bot). Fix: after each governance POST, update local state from `response.data` (or re-fetch the bot) to keep the badge in sync. No backend change needed."
+}

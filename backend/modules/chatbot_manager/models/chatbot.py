@@ -213,6 +213,11 @@ class Chatbot(BaseModel):
     greeting_behavior: str = "click_to_open"  # auto_open | click_to_open
     idle_timeout_seconds: int = 600         # 10 min before idle warn
     auto_close_after_seconds: int = 1800    # 30 min before auto-close
+    # ── Phase 6 G + H (Embed + Advanced Settings) ────────────────────
+    widget_theme: Dict[str, Any] = {}        # {primary_color, position, launcher_label}
+    session_timeout_seconds: int = 3600      # widget session validity (1h)
+    auto_close_enabled: bool = True
+    fallback_behavior: str = "knowledge"     # knowledge | escalate | message
     
     # Metrics
     total_conversations: int = 0
@@ -268,3 +273,7 @@ class ChatbotUpdate(BaseModel):
     greeting_behavior: Optional[str] = None
     idle_timeout_seconds: Optional[int] = None
     auto_close_after_seconds: Optional[int] = None
+    widget_theme: Optional[Dict[str, Any]] = None
+    session_timeout_seconds: Optional[int] = None
+    auto_close_enabled: Optional[bool] = None
+    fallback_behavior: Optional[str] = None

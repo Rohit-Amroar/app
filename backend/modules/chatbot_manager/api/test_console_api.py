@@ -231,20 +231,11 @@ async def test_chat(
     flow_def = (matched_intent or {}).get("flow_definition") or {}
     if matched_intent and (flow_def.get("nodes") or []):
         from ..services import flow_executor_service as _fx
-        # Patch persistence so flow_executor writes to TEST_CONV_COLL
-        orig_persist = _fx._persist_state
-
-        async def _test_persist(_db, cid, patch):
-            await db[TEST_CONV_COLL].update_one({"id": cid}, {"$set": patch})
-
-        _fx._persist_state = _test_persist
-        try:
-            outcome = await _fx.start_or_resume_flow(
-                db, bot=bot, conversation=conversation,
-                intent=matched_intent, user_message=payload.content,
-            )
-        finally:
-            _fx._persist_state = orig_persist
+        outcome = await _fx.start_or_resume_flow(
+            db, bot=bot, conversation=conversation,
+            intent=matched_intent, user_message=payload.content,
+            conv_collection=TEST_CONV_COLL,
+        )
 
         bot_message = outcome.get("message")
         meta = outcome.get("metadata") or {}

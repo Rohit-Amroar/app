@@ -131,16 +131,18 @@ def _branch_target(node: Dict[str, Any], vars_: Dict[str, Any]) -> Optional[str]
 # ──────────────────────────────────────────────────────────────────────
 
 
-async def _persist_state(db, conversation_id: str, patch: Dict[str, Any]):
+async def _persist_state(db, conversation_id: str, patch: Dict[str, Any],
+                         conv_collection: str = "chatbot_conversations"):
     if not patch:
         return
-    await db.chatbot_conversations.update_one(
+    await db[conv_collection].update_one(
         {"id": conversation_id}, {"$set": patch},
     )
 
 
-async def _push_event(db, conversation_id: str, event: Dict[str, Any]):
-    await db.chatbot_conversations.update_one(
+async def _push_event(db, conversation_id: str, event: Dict[str, Any],
+                      conv_collection: str = "chatbot_conversations"):
+    await db[conv_collection].update_one(
         {"id": conversation_id},
         {"$push": {"flow_event_log": {**event, "at": datetime.now(timezone.utc).isoformat()}}},
     )
@@ -158,6 +160,7 @@ async def start_or_resume_flow(
     conversation: Dict[str, Any],
     intent: Dict[str, Any],
     user_message: str,
+    conv_collection: str = "chatbot_conversations",
 ) -> Dict[str, Any]:
     """Entry point. Decides whether this is a fresh start or a resume.
 
@@ -201,11 +204,13 @@ async def start_or_resume_flow(
     return await _walk(
         db, bot=bot, conversation=conversation, flow=flow, state=state,
         intent=intent, user_message=user_message,
+        conv_collection=conv_collection,
     )
 
 
 async def _walk(
     db, *, bot, conversation, flow, state, intent, user_message,
+    conv_collection: str = "chatbot_conversations",
 ) -> Dict[str, Any]:
     """Walk forward through the flow until we hit an output (ask/end/route)."""
     from .semantic_retrieval_service import semantic_retrieve
@@ -259,7 +264,7 @@ async def _walk(
             await _persist_state(db, conversation_id, {
                 "flow_state": state,
                 "collected_data": variables,
-            })
+            }, conv_collection=conv_collection)
             return {
                 "message": prompt,
                 "ended": False,
@@ -381,7 +386,7 @@ async def _walk(
                 "flow_state": None,
                 "collected_data": variables,
                 "handoff_requested": True,
-            })
+            }, conv_collection=conv_collection)
             return {
                 "message": scripted,
                 "ended": True,
@@ -397,7 +402,7 @@ async def _walk(
             await _persist_state(db, conversation_id, {
                 "flow_state": None,
                 "collected_data": variables,
-            })
+            }, conv_collection=conv_collection)
             return {
                 "message": closing or (out_messages[-1] if out_messages else None),
                 "ended": True,
@@ -413,7 +418,7 @@ async def _walk(
     await _persist_state(db, conversation_id, {
         "flow_state": state if state.get("current_node_id") else None,
         "collected_data": variables,
-    })
+    }, conv_collection=conv_collection)
     return {
         "message": out_messages[-1] if out_messages else None,
         "ended": not state.get("current_node_id"),

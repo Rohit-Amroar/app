@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API ="https://docflow-access-1.preview.emergentagent.com";
+const API = process.env.REACT_APP_BACKEND_URL;
 
 export const chatbotService = {
   // Chatbots
