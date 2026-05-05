@@ -35,12 +35,16 @@ async def semantic_retrieve(
     query: str,
     top_k: int = DEFAULT_TOP_K,
     min_score: float = MIN_SIMILARITY,
+    allowed_source_ids: Optional[List[str]] = None,
 ) -> Optional[List[Dict[str, Any]]]:
     """Return ranked chunks or None if semantic retrieval cannot run.
 
     Each returned dict shape (compatible with the existing
     knowledge_retrieval consumer):
       { source_name, source_type, content, score, source_id, chunk_index }
+
+    If `allowed_source_ids` is provided and non-empty, only chunks whose
+    source_id is in that list are scanned (per-intent filter, Phase 6).
     """
     if not embeddings_available():
         return None
@@ -51,12 +55,16 @@ async def semantic_retrieve(
     if not qvec:
         return None
 
+    mongo_filter = {
+        "tenant_id": tenant_id,
+        "bot_id": bot_id,
+        "embedding": {"$ne": None},
+    }
+    if allowed_source_ids:
+        mongo_filter["source_id"] = {"$in": list(allowed_source_ids)}
+
     cursor = db[CHUNKS_COLLECTION].find(
-        {
-            "tenant_id": tenant_id,
-            "bot_id": bot_id,
-            "embedding": {"$ne": None},
-        },
+        mongo_filter,
         {
             "_id": 0,
             "id": 1, "source_id": 1, "source_type": 1,

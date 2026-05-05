@@ -128,6 +128,16 @@ class Intent(BaseModel):
     phrase_embeddings: Optional[List[List[float]]] = None
     embeddings_indexed_at: Optional[datetime] = None
 
+    # ── Phase 6 (new builder direction) ──────────────────────────────
+    # Suggested chip label shown in widget (None = no chip).
+    quick_action_label: Optional[str] = None
+    # Optional per-intent knowledge source filter. Empty list → use all.
+    allowed_source_ids: List[str] = []
+    # Flow definition: {nodes: [{id,type,config,next?,branches?}], start_id}
+    # If absent or nodes empty, runtime falls back to legacy route_type
+    # dispatch (no breaking change).
+    flow_definition: Dict[str, Any] = {}
+
 
 class Channel(BaseModel):
     type: ChannelType
@@ -197,6 +207,12 @@ class Chatbot(BaseModel):
     last_review_notes: Optional[str] = None
     pre_chat_form_enabled: bool = False
     pre_chat_form_fields: List[Dict[str, Any]] = []
+
+    # ── Phase 6 (new builder direction) ──────────────────────────────
+    default_follow_up_message: Optional[str] = "What else can I help you with?"
+    greeting_behavior: str = "click_to_open"  # auto_open | click_to_open
+    idle_timeout_seconds: int = 600         # 10 min before idle warn
+    auto_close_after_seconds: int = 1800    # 30 min before auto-close
     
     # Metrics
     total_conversations: int = 0
@@ -248,3 +264,7 @@ class ChatbotUpdate(BaseModel):
     restricted_topics: Optional[List[str]] = None
     pre_chat_form_enabled: Optional[bool] = None
     pre_chat_form_fields: Optional[List[Dict[str, Any]]] = None
+    default_follow_up_message: Optional[str] = None
+    greeting_behavior: Optional[str] = None
+    idle_timeout_seconds: Optional[int] = None
+    auto_close_after_seconds: Optional[int] = None

@@ -237,6 +237,24 @@ export const chatbotService = {
     );
     return r.data;
   },
+
+  // ─────────────────────────────────────────────
+  // Phase 6 — Intent Flows (new builder)
+  // ─────────────────────────────────────────────
+  saveIntentFlow: async (botId, intentId, flowDefinition) => {
+    const r = await axios.put(
+      `${API}/api/chatbot-manager/bots/${botId}/intents/${intentId}/flow`,
+      { flow_definition: flowDefinition }
+    );
+    return r.data;
+  },
+  aiGenerateFlow: async (botId, intentId, prompt) => {
+    const r = await axios.post(
+      `${API}/api/chatbot-manager/bots/${botId}/intents/${intentId}/ai-generate-flow`,
+      { prompt }
+    );
+    return r.data;
+  },
 };
 
 export default chatbotService;

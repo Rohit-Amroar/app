@@ -559,6 +559,7 @@ try:
     from modules.chatbot_manager.api.actions_api import router as actions_router
     from modules.chatbot_manager.api.handoff_api import router as handoff_router
     from modules.chatbot_manager.api.governance_api import router as governance_router
+    from modules.chatbot_manager.api.intent_flows_api import router as intent_flows_router
     from fastapi import Depends
     from shared.services.authz_decorators import require_app_access_dep
 
@@ -576,6 +577,7 @@ try:
     app.include_router(actions_router, prefix="/api", tags=["Chatbot Actions"], dependencies=[Depends(_chatbot_dep)])
     app.include_router(handoff_router, prefix="/api", tags=["Chatbot Handoff"], dependencies=[Depends(_chatbot_dep)])
     app.include_router(governance_router, prefix="/api", tags=["Chatbot Governance"], dependencies=[Depends(_chatbot_dep)])
+    app.include_router(intent_flows_router, prefix="/api", tags=["Chatbot Intent Flows"], dependencies=[Depends(_chatbot_dep)])
     logger.info("Chatbot Manager routes loaded successfully")
 except Exception as e:
     logger.warning(f"Chatbot Manager routes not loaded: {str(e)}")

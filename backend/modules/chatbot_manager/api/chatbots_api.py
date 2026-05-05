@@ -615,6 +615,8 @@ async def chat_with_bot(
         from ..services.semantic_retrieval_service import semantic_retrieve
 
         relevant_knowledge = None
+        # Phase 6 — per-intent knowledge source filter (set after intent
+        # is matched below). For pre-match retrieval we use all sources.
         try:
             relevant_knowledge = await semantic_retrieve(
                 db,
@@ -668,6 +670,54 @@ async def chat_with_bot(
                     "confidence_score": intent_confidence,
                 }},
             )
+
+        # Phase 6 — re-retrieve with per-intent source filter when set
+        if matched_intent and matched_intent.get("allowed_source_ids"):
+            try:
+                refined = await semantic_retrieve(
+                    db,
+                    tenant_id=bot["tenant_id"], bot_id=bot_id,
+                    query=message.content, top_k=4,
+                    allowed_source_ids=matched_intent.get("allowed_source_ids"),
+                )
+                if refined:
+                    relevant_knowledge = refined
+            except Exception:
+                pass
+
+        # ── Phase 6 — flow-based execution takes priority when defined.
+        flow_def = (matched_intent or {}).get("flow_definition") or {}
+        if matched_intent and (flow_def.get("nodes") or []):
+            from ..services.flow_executor_service import start_or_resume_flow
+            # Reload conversation (intent detection persisted state)
+            conv_for_flow = await db.chatbot_conversations.find_one({"id": conversation_id})
+            outcome = await start_or_resume_flow(
+                db, bot=bot, conversation=conv_for_flow,
+                intent=matched_intent, user_message=message.content,
+            )
+            flow_msg = outcome.get("message")
+            if flow_msg:
+                bot_msg = {
+                    "id": str(uuid.uuid4()),
+                    "role": "bot",
+                    "content": flow_msg,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+                await db.chatbot_conversations.update_one(
+                    {"id": conversation_id},
+                    {"$push": {"messages": bot_msg},
+                     "$set": {"last_message_at": datetime.now(timezone.utc)}},
+                )
+                return ChatResponse(
+                    conversation_id=conversation_id,
+                    message=flow_msg,
+                    intent_detected=matched_intent.get("name"),
+                    confidence_score=intent_confidence,
+                    requires_handoff=bool(outcome.get("requires_handoff")),
+                    metadata={"flow": outcome.get("metadata") or {}},
+                )
+            # Flow returned with no message (silent advance) — fall through
+            # to the legacy LLM response so the user always gets feedback.
 
         # Resolve route. Default = knowledge_answer (no override).
         route_type = (matched_intent or {}).get("route_type") or "knowledge_answer"

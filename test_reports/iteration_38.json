@@ -1,0 +1,43 @@
+{
+  "summary": "Phase 6 (NEW BUILDER DIRECTION) chatbot manager backend + frontend e2e. Backend: 10/10 pytests pass against http://localhost:8001 — covers flow save, invalid-flow 422, AI generate, allowed_source_ids smoke, empty-flow legacy regression, plus skills/actions/analytics/audit-logs regression. Frontend BotStudioPage renders all 4 nav sections + top-bar buttons; bot create + save → auto-redirect to /edit/{id} works; Data Capture prechat-toggle + add-field work; Intent Flows: create intent, fill fields, flow editor mounts with default 2 nodes (start+end), add-node + flow-add-send_message extends to 4 nodes, flow-save-btn works, AI generate modal opens. Legacy fallback route is wired in AppRoutes.jsx (verified by code, not by click — the AI-Generate modal had not yet closed when legacy-link was clicked, so navigation didn't occur in the same run; not a real bug).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/chatbot-manager/bots/{id}/chat (Phase 6 flow turn 2)", "issue": "Flow does NOT resume on subsequent turns when the user reply (e.g. a bare email 'abc@example.com') fails to re-classify into the original intent. Turn-2 reply falls through to the legacy LLM path, so the end node closing_message ('Thanks, {{email}}!') never renders. RCA: chatbots_api.py:690 gates flow execution on `if matched_intent and (flow_def.nodes)`. The flow_state stored on the conversation is therefore ignored across turns. Recommend: if conversation has an active flow_state, resume regardless of fresh intent match."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "BotStudioPage / Basic Details", "issue": "Clicking the 'Auto-open on page load' radio (data-testid=basic-greeting-auto_open) does not visibly toggle the radio selection in the screenshot — Click-to-open remains highlighted. Likely controlled-input wiring or label-vs-radio click target mismatch. Minor UX.", "selector": "[data-testid='basic-greeting-auto_open']", "priority": "LOW"},
+      {"component": "IntentFlowsEditor / AI Generate modal", "issue": "After clicking ai-generate-confirm with prompt 'Greet, ask email, route to human', modal remained open and visible flow-node count did NOT increase within 25s wait (before=4, after=4). Either the LLM call exceeded 25s or the modal does not auto-close + repaint the flow. Backend ai-generate-flow itself works (pytest passes). Likely UX: longer in-modal loading state or close-on-success missing.", "selector": "[data-testid='ai-generate-confirm']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_chatbot_phase6.py",
+    "/app/test_reports/pytest/phase6_chatbot.xml"
+  ],
+  "action_items": [
+    "Backend: Make chat handler resume an active flow_state from conversation independent of fresh intent match (so multi-turn ask_field flows actually render templated end nodes).",
+    "Frontend: After ai-generate-confirm, close the AI Generate modal and re-render the flow node list (or surface an inline 'still generating…' spinner). Currently node count appears unchanged within 25s.",
+    "Frontend: Verify basic-greeting-auto_open radio actually toggles on click (saw no visual change in the post-save screenshot).",
+    "(Optional) chatbotService.js still hardcodes API URL constant — fine on preview but breaks localhost dev. Suggest using process.env.REACT_APP_BACKEND_URL."
+  ],
+  "critical_code_review_comments": [
+    "intent_flows_api.py — clean: validate_flow gate, 422 with detail.errors, fallback flow on LLM failure, fences stripped before json.loads. Good.",
+    "flow_executor_service.validate_flow checks only for empty nodes / unknown types / missing next ref — does NOT verify the presence of a 'start' node nor that an 'end' node is reachable. Consider tightening (start required, all nodes reachable, no orphan cycles).",
+    "chatbots_api.py:690 ties flow execution to a fresh intent match. flow_state on conversation is never used to resume — multi-turn flows break (see backend minor issue above).",
+    "BotStudioPage.js wires legacy navigation via /setup/chatbot-manager/legacy-edit/{botId} (AppRoutes confirmed). Legacy fallback path is structurally correct."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_chatbot_phase6.py (created)"
+  ],
+  "success_rate": {"backend": "100% (10/10 tests; 1 soft-known multi-turn issue surfaced as warning)", "frontend": "~85% (studio + 4 sections + intent flow editor confirmed; AI-generate modal close + auto-open radio are known minor)"},
+  "test_credentials": "testuser@emergent.com / Test123! (DanSoft tenant). Backend tests use PHASE6_TEST_URL env (default http://localhost:8001).",
+  "seed_data_creation": "Created TEST_Phase6_* bots during pytest fixtures (auto-deleted in teardown). Frontend e2e bot id 2f36731d-a5ae-41a0-a014-c162da24a766 was deleted via DELETE /api/chatbot-manager/bots/{id} after testing.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend tests live at /app/backend/tests/test_chatbot_phase6.py (10 tests, ~3 min runtime — most time is Gemini LLM calls). Use PHASE6_TEST_URL=http://localhost:8001 to bypass preview proxy. Frontend test pattern: login at /auth with placeholder selectors ('input[placeholder*=\"company.com\"]'), then navigate directly to /setup/chatbot-manager/edit/{botId}. Studio data-testids match the spec exactly. Watch for f-string backslash escaping when writing playwright selectors — pre-extract selectors into variables.",
+  "rca of the issue": "Multi-turn flow execution gap: the chat endpoint requires a fresh intent classification on every user message before consulting flow_state. Bare data-only replies (an email, a number, etc.) almost never re-match the originating intent, so the flow stalls and the legacy LLM path takes over. Fix: prefer an active conversation flow_state (when present) over fresh intent classification, OR persist `pinned_intent_id` on the conversation while a flow is mid-execution and short-circuit to flow_executor when set."
+}

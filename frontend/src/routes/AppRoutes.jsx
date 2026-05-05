@@ -52,6 +52,7 @@ import ExportJobDetail from '../pages/Setup/Jobs/ExportJobDetail';
 // Chatbot Manager
 import ChatbotDashboard from '../chatbot-manager/pages/ChatbotDashboard';
 import BotWizard from '../chatbot-manager/pages/BotWizardNew';
+import BotStudioPage from '../chatbot-manager/pages/BotStudioPage';
 import AnalyticsDashboard from '../chatbot-manager/pages/AnalyticsDashboard';
 import DocFlowDashboard from '../docflow/pages/DocFlowDashboard';
 import TemplateEditor from '../docflow/pages/TemplateEditor';
@@ -491,11 +492,18 @@ const AppRoutes = () => {
       <Route path="/setup/chatbot-manager/create" element={
         <ProtectedRoute>
           <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
-            <BotWizard />
+            <BotStudioPage />
           </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/setup/chatbot-manager/edit/:botId" element={
+        <ProtectedRoute>
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
+            <BotStudioPage />
+          </AppAccessGate>
+        </ProtectedRoute>
+      } />
+      <Route path="/setup/chatbot-manager/legacy-edit/:botId" element={
         <ProtectedRoute>
           <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
             <BotWizard />
@@ -575,11 +583,18 @@ const AppRoutes = () => {
       <Route path="/chatbot/create" element={
         <ProtectedRoute>
           <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
-            <BotWizard />
+            <BotStudioPage />
           </AppAccessGate>
         </ProtectedRoute>
       } />
       <Route path="/chatbot/edit/:botId" element={
+        <ProtectedRoute>
+          <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
+            <BotStudioPage />
+          </AppAccessGate>
+        </ProtectedRoute>
+      } />
+      <Route path="/chatbot/legacy-edit/:botId" element={
         <ProtectedRoute>
           <AppAccessGate appCode="chatbot" legacyModuleCode="chatbot_manager">
             <BotWizard />
