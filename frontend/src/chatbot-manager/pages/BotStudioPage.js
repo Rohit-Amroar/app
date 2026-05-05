@@ -409,23 +409,29 @@ const Field = ({ label, children }) => (
 // ─────────────────────────────────────────────
 const DataCaptureSimple = ({ bot, set }) => {
   const fields = bot.pre_chat_form_fields || [];
-  const updateField = (idx, patch) =>
-    set({ pre_chat_form_fields: fields.map((f, i) => (i === idx ? { ...f, ...patch } : f)) });
-  const addField = () =>
-    set({
-      pre_chat_form_fields: [
-        ...fields,
-        {
-          name: `field_${fields.length + 1}`,
-          label: 'Label',
-          type: 'text',
-          required: true,
-          capture_mode: 'pre_chat',
-          validation: '',
-          help_text: '',
-        },
-      ],
-    });
+  const updateField = (idx, patch) => {
+    const next = fields.map((f, i) => (i === idx ? { ...f, ...patch } : f));
+    const patchOut = { pre_chat_form_fields: next };
+    // Auto-enable the gate the moment the user adds any pre_chat / both field.
+    const hasPreChat = next.some((f) => ['pre_chat', 'both'].includes(f.capture_mode || 'pre_chat'));
+    if (hasPreChat && !bot.pre_chat_form_enabled) patchOut.pre_chat_form_enabled = true;
+    set(patchOut);
+  };
+  const addField = () => {
+    const next = [
+      ...fields,
+      {
+        name: `field_${fields.length + 1}`,
+        label: 'Label',
+        type: 'text',
+        required: true,
+        capture_mode: 'pre_chat',
+        validation: '',
+        help_text: '',
+      },
+    ];
+    set({ pre_chat_form_fields: next, pre_chat_form_enabled: true });
+  };
   const removeField = (idx) =>
     set({ pre_chat_form_fields: fields.filter((_, i) => i !== idx) });
 
@@ -434,6 +440,8 @@ const DataCaptureSimple = ({ bot, set }) => {
     acc[m] = (acc[m] || 0) + 1;
     return acc;
   }, {});
+  const preChatFieldCount = (captureCounts.pre_chat || 0) + (captureCounts.both || 0);
+  const showGateOffWarning = preChatFieldCount > 0 && !bot.pre_chat_form_enabled;
 
   return (
     <div className="space-y-5">
@@ -445,14 +453,27 @@ const DataCaptureSimple = ({ bot, set }) => {
         </p>
       </div>
 
+      {showGateOffWarning && (
+        <div
+          className="bg-amber-50 border border-amber-300 rounded-lg p-3 text-sm text-amber-900 flex items-start gap-2"
+          data-testid="data-gate-warning"
+        >
+          <span className="font-medium">⚠ Pre-chat gate is OFF</span>
+          <span>
+            You have {preChatFieldCount} pre-chat field{preChatFieldCount !== 1 ? 's' : ''} configured but the
+            gate is disabled, so the conversation won't be blocked. Toggle the switch ON below to enforce it.
+          </span>
+        </div>
+      )}
+
       <div className="bg-white border border-gray-200 rounded-lg p-4 flex items-center justify-between">
         <div>
           <div className="font-medium text-gray-900">Pre-chat form gate</div>
           <div className="text-xs text-gray-500">
             When ON, the bot blocks the conversation until pre-chat fields are filled.
-            {captureCounts.pre_chat > 0 && (
+            {preChatFieldCount > 0 && (
               <span className="ml-1 text-indigo-700">
-                {captureCounts.pre_chat} pre-chat field{captureCounts.pre_chat !== 1 ? 's' : ''} configured.
+                {preChatFieldCount} pre-chat field{preChatFieldCount !== 1 ? 's' : ''} configured.
               </span>
             )}
           </div>
@@ -595,7 +616,19 @@ const IntentFlowsSection = ({ botId, bot, set, activeIntentId, setActiveIntentId
   const intents = bot.intents || [];
   const active = intents.find((i) => i.id === activeIntentId) || intents[0];
 
-  const createIntent = () => {
+  // Persist intents[] to backend so the new intent_id is reachable by the
+  // flow API before the user clicks Save Flow. Returns true on success.
+  const persistIntents = async (nextIntents) => {
+    try {
+      await chatbotService.updateBot(botId, { intents: nextIntents });
+      return true;
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Failed to save intent');
+      return false;
+    }
+  };
+
+  const createIntent = async () => {
     const id = `intent_${Date.now()}`;
     const newIntent = {
       id,
@@ -611,17 +644,24 @@ const IntentFlowsSection = ({ botId, bot, set, activeIntentId, setActiveIntentId
       allowed_source_ids: [],
       flow_definition: {},
     };
-    set({ intents: [...intents, newIntent] });
+    const next = [...intents, newIntent];
+    set({ intents: next });
     setActiveIntentId(id);
+    // Persist immediately so PUT /intents/{id}/flow can resolve it.
+    const ok = await persistIntents(next);
+    if (ok) onSaved?.();
   };
 
   const updateIntent = (id, patch) =>
     set({ intents: intents.map((i) => (i.id === id ? { ...i, ...patch } : i)) });
 
-  const removeIntent = (id) => {
+  const removeIntent = async (id) => {
     if (!window.confirm('Delete this intent?')) return;
-    set({ intents: intents.filter((i) => i.id !== id) });
+    const next = intents.filter((i) => i.id !== id);
+    set({ intents: next });
     if (activeIntentId === id) setActiveIntentId(null);
+    const ok = await persistIntents(next);
+    if (ok) onSaved?.();
   };
 
   return (
@@ -682,7 +722,12 @@ const IntentFlowsSection = ({ botId, bot, set, activeIntentId, setActiveIntentId
                 onChange={(patch) => updateIntent(active.id, patch)}
                 onDelete={() => removeIntent(active.id)}
               />
-              <IntentFlowsEditor botId={botId} intent={active} onSaved={onSaved} />
+              <IntentFlowsEditor
+                botId={botId}
+                intent={active}
+                onSaved={onSaved}
+                onBeforeSave={async () => persistIntents(intents)}
+              />
             </>
           )}
         </div>

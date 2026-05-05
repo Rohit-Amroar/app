@@ -20,7 +20,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from .chunking_service import chunk_text, chunk_faq_pairs
+from .chunking_service import chunk_text, chunk_faq_pairs, parse_faq_text
 from .embedding_service import embed_text
 
 logger = logging.getLogger(__name__)
@@ -42,7 +42,13 @@ def _texts_for_source(source: Dict[str, Any]) -> List[str]:
     cfg = source.get("config") or {}
 
     if stype == "faq":
-        return chunk_faq_pairs(cfg.get("faqs") or [])
+        # Phase-6 fix: support both structured `faqs` list AND free-text
+        # `content` blob (which the current FAQ UI sends). Try structured
+        # first, fall back to the text parser.
+        structured = chunk_faq_pairs(cfg.get("faqs") or [])
+        if structured:
+            return structured
+        return parse_faq_text(cfg.get("content") or "")
 
     if stype == "website":
         body = (cfg.get("scraped_content") or "").strip()

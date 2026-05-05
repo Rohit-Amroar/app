@@ -299,7 +299,7 @@ const CheckConditionEditor = ({ node, allNodes, onChange }) => {
   );
 };
 
-const IntentFlowsEditor = ({ botId, intent, onSaved }) => {
+const IntentFlowsEditor = ({ botId, intent, onSaved, onBeforeSave }) => {
   const [flow, setFlow] = useState(
     intent?.flow_definition && (intent.flow_definition.nodes || []).length > 0
       ? structuredClone(intent.flow_definition)
@@ -350,11 +350,22 @@ const IntentFlowsEditor = ({ botId, intent, onSaved }) => {
     if (!intent?.id) return toast.error('No intent selected');
     setSaving(true);
     try {
+      // Phase-6 fix: persist intent meta (name, phrases, etc.) BEFORE saving
+      // the flow so the backend always has an up-to-date intent record and
+      // PUT /intents/{id}/flow can resolve it (was returning 404 when the
+      // user only edited locally).
+      if (onBeforeSave) {
+        const ok = await onBeforeSave();
+        if (!ok) {
+          setSaving(false);
+          return;
+        }
+      }
       await chatbotService.saveIntentFlow(botId, intent.id, flow);
       toast.success('Flow saved');
       onSaved?.();
     } catch (e) {
-      toast.error(e.response?.data?.detail?.message || 'Save failed');
+      toast.error(e.response?.data?.detail?.message || e.response?.data?.detail || 'Save failed');
     } finally {
       setSaving(false);
     }

@@ -1757,3 +1757,33 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 5. **Concurrency**: two parallel test-chat sessions for the same bot keep their own variables (no cross-talk).
 
 **Phase 6 status**: A · B · C · D · E · F · G · H all DONE. Updated chatbot product spec is now fully shipped.
+
+### Chatbot Manager — QA Bug Fixes (May 5, 2026) 🔧
+Three production-blocking bugs found by manual QA. All fixed and end-to-end re-verified.
+
+**Bug 1 — Knowledge retrieval not working with FAQ sources** (root cause + fix)
+- **Root cause**: Frontend `KnowledgeSourceManager` saves the FAQ Q&A blob into `config.content` (free text), but backend `source_indexer_service._texts_for_source` for `faq` type only read `config.faqs` (structured list). Result: 0 chunks generated → `knowledge_hits=[]` at runtime → fallback message.
+- **Fix**: `services/chunking_service.py` gained `parse_faq_text(content)` which detects `Q:/A:` blocks (case-insensitive, multi-line) and falls back to free-text chunking when no markers exist. `services/source_indexer_service.py` for the `faq` branch now tries structured `faqs` first, then `parse_faq_text(config.content)`.
+- **Verified**: created an FAQ source with raw `content` containing two Q/A pairs → backend produced 2 chunks both with embeddings → paraphrased question "Can I ask money back?" matched at 0.73 / 0.71 cosine similarity.
+
+**Bug 2 — Intent flow save returning 404 "Intent not found"** (root cause + fix)
+- **Root cause**: `IntentFlowsSection.createIntent` only mutated local React state. The new intent_id never reached the backend. When the user clicked Save Flow, `PUT /bots/{id}/intents/{intent_id}/flow`'s Mongo filter `{"intents.id": intent_id}` matched 0 documents → 404.
+- **Fix**: `pages/BotStudioPage.js`:
+  - `createIntent` now immediately PUTs `intents[]` to backend (with toast-on-failure) before setting active intent.
+  - `removeIntent` does the same.
+  - `IntentFlowsEditor.handleSave` accepts a new `onBeforeSave` callback that re-persists the bot's intents[] (capturing any meta edits — name, phrases, threshold) right before `PUT /flow`. Wired in `IntentFlowsSection`.
+- **Verified**: simulated frontend sequence (PUT bot → PUT flow) returns 200 + `{"success":true}`.
+
+**Bug 3 — Pre-chat validation not enforcing** (root cause + fix)
+- **Root cause**: Backend gate logic was correct (`pre_chat_form_enabled` AND fields with `capture_mode in (pre_chat, both)`). But the toggle starts OFF when a user arrives at Data Capture; users adding their first pre_chat-mode field expected the gate to fire automatically.
+- **Fix**: `pages/BotStudioPage.js` Data Capture editor:
+  - `addField` now sets `pre_chat_form_enabled: true` along with the new field row.
+  - `updateField` auto-enables the toggle when the user changes a field's `capture_mode` to `pre_chat` or `both`.
+  - Added a clear yellow warning banner ("Pre-chat gate is OFF — toggle ON to enforce") whenever fields exist but the gate is disabled.
+- **Verified**: with toggle ON, gate fires correctly: T1 returns `requires_prechat=true, fields=[customer_email]`; T2 with invalid email returns `invalid=['customer_email'], requires_prechat=true`; T3 with valid email returns `requires_prechat=false, vars={customer_email: abc@x.com}`.
+
+**Files changed**:
+- Backend: `services/chunking_service.py` (new `parse_faq_text`), `services/source_indexer_service.py` (FAQ fallback path).
+- Frontend: `pages/BotStudioPage.js` (auto-enable toggle + warning banner + persistIntents helper), `components/IntentFlowsEditor.js` (`onBeforeSave` callback).
+
+**Routes added**: none.

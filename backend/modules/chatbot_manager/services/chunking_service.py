@@ -73,3 +73,36 @@ def chunk_faq_pairs(faqs: List[dict]) -> List[str]:
             continue
         out.append(f"Q: {q}\nA: {a}")
     return out
+
+
+def parse_faq_text(content: str) -> List[str]:
+    """Parse a free-text FAQ blob into Q/A chunks.
+
+    Accepts patterns like:
+        Q: ...?
+        A: ...
+        Q: ...
+        A: ...
+    Falls back to generic text chunking when no Q/A markers are detected,
+    so customers who paste a knowledge dump don't lose data.
+    """
+    import re
+    if not content or not content.strip():
+        return []
+    text = content.strip()
+    # Find Q/A blocks (case-insensitive markers).
+    pattern = re.compile(
+        r"(?im)^\s*Q[\.\:\)]\s*(.+?)(?:\n+\s*A[\.\:\)]\s*(.+?))?(?=\n\s*Q[\.\:\)]|\Z)",
+        re.S,
+    )
+    matches = pattern.findall(text)
+    pairs: List[str] = []
+    for q, a in matches:
+        q_clean = (q or "").strip()
+        a_clean = (a or "").strip()
+        if q_clean or a_clean:
+            pairs.append(f"Q: {q_clean}\nA: {a_clean}")
+    if pairs:
+        return pairs
+    # No Q/A markers — chunk as free text so retrieval still works.
+    return chunk_text(text)
