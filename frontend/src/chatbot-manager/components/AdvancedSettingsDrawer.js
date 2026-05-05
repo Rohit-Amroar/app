@@ -50,7 +50,12 @@ const AdvancedSettingsDrawer = ({ botId, bot, onClose, onSaved }) => {
   });
   const [saving, setSaving] = useState(false);
   const [reviewNotes, setReviewNotes] = useState('');
-  const publishState = bot?.publish_state || 'draft';
+  // Local copy so the governance badge updates instantly after request/approve/reject.
+  const [publishState, setPublishState] = useState(bot?.publish_state || 'draft');
+
+  useEffect(() => {
+    setPublishState(bot?.publish_state || 'draft');
+  }, [bot?.publish_state]);
 
   useEffect(() => {
     if (!bot) return;
@@ -101,21 +106,24 @@ const AdvancedSettingsDrawer = ({ botId, bot, onClose, onSaved }) => {
 
   const requestReview = async () => {
     try {
-      await chatbotService.requestReview(botId, reviewNotes);
+      const res = await chatbotService.requestReview(botId, reviewNotes);
+      setPublishState(res?.publish_state || 'pending_review');
       toast.success('Review requested');
       onSaved?.();
     } catch (e) { toast.error(e.response?.data?.detail || 'Failed'); }
   };
   const approve = async () => {
     try {
-      await chatbotService.approveReview(botId, reviewNotes);
+      const res = await chatbotService.approveReview(botId, reviewNotes);
+      setPublishState(res?.publish_state || 'published');
       toast.success('Approved & published');
       onSaved?.();
     } catch (e) { toast.error(e.response?.data?.detail || 'Failed'); }
   };
   const reject = async () => {
     try {
-      await chatbotService.rejectReview(botId, reviewNotes);
+      const res = await chatbotService.rejectReview(botId, reviewNotes);
+      setPublishState(res?.publish_state || 'rejected');
       toast.success('Rejected');
       onSaved?.();
     } catch (e) { toast.error(e.response?.data?.detail || 'Failed'); }

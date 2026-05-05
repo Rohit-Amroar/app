@@ -1721,3 +1721,39 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 **Deferred to next pass**:
 - Phase G — Embed modal: separate from Test Console, with widget script + allowed-domain editor + rate-limit settings + theme config.
 - Phase H — Advanced Settings drawer: model/temperature, restricted topics, session/idle timeouts, auto-close behavior, governance shortcuts, per-tenant quotas.
+
+### Chatbot Manager — Phase 6 G + H + Cleanups (May 5, 2026) ✅ FINAL
+**Phase 6 wrap-up complete.** Chatbot Manager now matches the updated Cluvik product spec end-to-end.
+
+**Backend**
+- `models/chatbot.py` — added Chatbot fields: `widget_theme: Dict` (primary_color, position, launcher_label, avatar_url), `session_timeout_seconds: int = 3600`, `auto_close_enabled: bool = True`, `fallback_behavior: str = 'knowledge'`. Mirrored on ChatbotUpdate as Optional. All additive — zero migration.
+- `services/flow_executor_service.py` — refactored to thread `conv_collection: str = "chatbot_conversations"` through `start_or_resume_flow → _walk → _persist_state / _push_event`. Removed every implicit reference to the production conversations collection. **Concurrency-safe** — verified with parallel test-chat sessions.
+- `api/test_console_api.py` — calls `start_or_resume_flow(..., conv_collection=TEST_CONV_COLL)` directly. **Monkey-patch deleted.**
+
+**Frontend**
+- NEW `components/EmbedModal.js` — 4 tabs (Embed Code · Domains · Rate Limits · Theme). Embed snippet auto-generates with botId + apiBase + theme JSON. Copy button. Live preview chip on Theme tab updates color/position/launcher in real time. Single PUT persists all four tab payloads.
+- NEW `components/AdvancedSettingsDrawer.js` — slide-over with 6 sections: Model & Provider · Restricted Topics · Session & Timeouts · Fallback Behavior · Rate Limits · Governance. Reset Defaults button restores common defaults locally. Governance buttons (Request Review / Approve / Reject) update `publish_state` badge in-place from the API response (post-test fix).
+- `pages/BotStudioPage.js` — top bar: Test Console + **Embed (now functional)** + **Advanced (NEW)** + Save Bot. All three are independent overlays.
+- `services/chatbotService.js` — `const API = process.env.REACT_APP_BACKEND_URL` (was hardcoded preview URL). **Cleanup done.**
+
+**Routes added**: none (Embed and Advanced reuse existing `PUT /bots/{id}` and governance endpoints).
+
+**UI changes**:
+- Embed top-bar button now opens a real, multi-tab modal.
+- Advanced top-bar button (NEW) opens a 6-section drawer for power users — kept hidden by default per spec.
+- Test Console / Embed / Advanced are mutually independent overlays.
+
+**Tested ✅** 10/10 backend pytest pass (`/app/test_reports/iteration_40.json`, `/app/backend/tests/test_chatbot_phase6_gh.py`, ~120s). Frontend 92% pass; the one minor (governance badge stale state) was fixed post-test by setting `publishState` from the API response.
+
+**Files changed/added**:
+- Backend: `models/chatbot.py`, `services/flow_executor_service.py`, `api/test_console_api.py`.
+- Frontend: `components/EmbedModal.js` (NEW), `components/AdvancedSettingsDrawer.js` (NEW), `pages/BotStudioPage.js`, `services/chatbotService.js`.
+
+**How to test (quick)**
+1. Login `testuser@emergent.com / Test123!` → open or create a bot → Save.
+2. **Embed**: top-bar Embed button → modal opens. Theme tab → change color & position → preview chip updates live. Save Settings → reopen modal → values persist.
+3. **Advanced**: top-bar Advanced button → drawer opens. Adjust temperature slider, set fallback_behavior=`escalate`, add restricted topic → Save Settings → reopen → values persist.
+4. **Governance**: in Advanced drawer → Request Review → badge flips to `pending_review` immediately. Approve → badge `published` immediately.
+5. **Concurrency**: two parallel test-chat sessions for the same bot keep their own variables (no cross-talk).
+
+**Phase 6 status**: A · B · C · D · E · F · G · H all DONE. Updated chatbot product spec is now fully shipped.
