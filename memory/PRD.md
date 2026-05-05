@@ -1678,3 +1678,46 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 - Test Console (chat preview + intent + variables + actions log)
 - Embed modal (script + allowed domains + rate limits) separated from test
 - Advanced Settings drawer (model, restricted topics, timeouts, rate limits, governance)
+
+### Chatbot Manager — Phase 6 D + F (May 5, 2026) ✅
+**Sub-phases shipped**: Data Capture completion + Test Console implementation. Phases G (Embed polish) and H (Advanced Settings) remain deferred to next pass.
+
+**Backend**
+- `chatbots_api.py` pre-chat gate now: (a) filters `pre_chat_form_fields` by `capture_mode in ('pre_chat','both')` so conversational-only fields don't block conversation start, (b) enforces optional `validation` regex per field, returning `invalid` list when regex fails. Conversational-only fields remain available as reference variables for Ask-Field nodes inside flows.
+- NEW `api/test_console_api.py` — `POST /bots/{id}/test-chat` (auth + tenant-scoped) bypasses publish-status, domain allowlist, and rate limits so customers can iterate on draft bots. Returns a fat debug envelope: `{flow_trace, knowledge_hits, actions, handoff, event_log, variables}`. Stores test conversations in a separate `chatbot_test_conversations` collection so analytics aren't polluted. Reuses the existing intent classifier, semantic retrieval, and flow executor. Companion `POST /bots/{id}/test-chat/reset[?conversation_id=]` clears a single or all test conversations.
+- Multi-turn flow resume (Phase A) verified to work end-to-end inside test-chat too. `_persist_state` is monkey-patched per request so flow_executor writes to the test collection instead of production.
+
+**Frontend**
+- NEW `components/TestConsoleDrawer.js` — slide-over panel with split layout: live chat thread (left) + 7-section Inspector (right) showing detected intent, flow trace, captured variables, knowledge hits, actions executed, escalation/handoff state, and event log. Auto-scroll, typing indicator, reset/close buttons.
+- `BotStudioPage.js`:
+  - Wired `studio-test-console-btn` to open `TestConsoleDrawer` (was a stub toast).
+  - Replaced `DataCaptureSimple` with a polished editor: each field row exposes 6 controls — name, label, type (text/email/phone/number/date/long_text), capture_mode (pre_chat/conversational/both), required, validation regex (auto-fills sensible defaults when type is changed) + optional help_text. Status hint shows count of pre-chat-mode fields.
+- `chatbotService.js` — added `testChat(botId, content, conversationId?, prechatData?)` and `resetTestChat(botId, conversationId?)`.
+
+**Routes added**
+- `POST /api/chatbot-manager/bots/{id}/test-chat`
+- `POST /api/chatbot-manager/bots/{id}/test-chat/reset[?conversation_id=]`
+
+**UI changes**
+- Top bar `Test Console` button now opens a real drawer (no longer a stub).
+- Data Capture section now matches the product spec: capture mode selector, validation regex with smart defaults, help text. Pre-chat gating only applies to fields whose `capture_mode` is `pre_chat` or `both`.
+
+**Data migration**: zero destructive changes. Existing `pre_chat_form_fields` without a `capture_mode` are treated as `pre_chat` (default). New `chatbot_test_conversations` collection is created on first test-chat call.
+
+**How to test**
+1. Login `testuser@emergent.com / Test123!` → create or open a bot.
+2. **Data Capture** tab → toggle Pre-chat ON → Add Field. Set name=`customer_email`, type=`email` (regex auto-fills), capture_mode=`pre_chat`, required=ON. Add another field name=`feedback`, capture_mode=`conversational`. Save Bot.
+3. Click **Test Console** in top bar. Drawer opens with the pre-chat form showing ONLY `customer_email` (not `feedback`). Submit invalid email → toast warns. Submit valid email → drawer transitions to chat mode. Type any message → bot responds; Inspector shows event log + captured variable `customer_email = abc@x.com`.
+4. Click **Reset** → conversation cleared, pre-chat form re-appears.
+5. Backend curl: same flow via `POST /bots/{id}/test-chat` with `prechat_data: {customer_email: "..."}` works on a draft bot.
+
+**Tests** — 9/9 pytest pass (`/app/test_reports/iteration_39.json`, `/app/backend/tests/test_chatbot_phase6_df.py`). Frontend 12/12 critical flows pass. No regressions on Phase 5 / Phase 6 A+B+C+E.
+
+**Files changed/added**:
+- Backend: `api/test_console_api.py` (NEW), `api/chatbots_api.py`, `server.py`.
+- Frontend: `components/TestConsoleDrawer.js` (NEW), `pages/BotStudioPage.js`, `services/chatbotService.js`.
+- Tests: `/app/backend/tests/test_chatbot_phase6_df.py`.
+
+**Deferred to next pass**:
+- Phase G — Embed modal: separate from Test Console, with widget script + allowed-domain editor + rate-limit settings + theme config.
+- Phase H — Advanced Settings drawer: model/temperature, restricted topics, session/idle timeouts, auto-close behavior, governance shortcuts, per-tenant quotas.

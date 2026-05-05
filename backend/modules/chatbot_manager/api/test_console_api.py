@@ -168,7 +168,9 @@ async def test_chat(
     )
 
     # Resume an active flow_state BEFORE re-classification
-    conversation = await db[TEST_CONV_COLL].find_one({"id": conversation_id})
+    conversation = await db[TEST_CONV_COLL].find_one(
+        {"id": conversation_id}, {"_id": 0},
+    )
     pinned = None
     if conversation.get("flow_state") and conversation["flow_state"].get("intent_id"):
         pinned = next(
@@ -282,7 +284,9 @@ async def test_chat(
     )
 
     # Refresh variables for response
-    refreshed = await db[TEST_CONV_COLL].find_one({"id": conversation_id})
+    refreshed = await db[TEST_CONV_COLL].find_one(
+        {"id": conversation_id}, {"_id": 0},
+    )
     debug["variables"] = refreshed.get("collected_data") or {}
 
     return {
