@@ -324,16 +324,20 @@ const BasicDetails = ({ bot, set }) => (
     </Field>
 
     <Field label="Greeting behavior">
-      <div className="flex items-center gap-3">
-        {['click_to_open', 'auto_open'].map((mode) => (
-          <label key={mode} className="inline-flex items-center gap-2 text-sm">
+      <div className="flex items-center gap-4">
+        {[
+          { mode: 'click_to_open', label: 'Click-to-open (recommended)' },
+          { mode: 'auto_open', label: 'Auto-open on page load' },
+        ].map(({ mode, label }) => (
+          <label key={mode} className="inline-flex items-center gap-2 text-sm cursor-pointer">
             <input
               type="radio"
+              name="greeting-behavior"
               data-testid={`basic-greeting-${mode}`}
               checked={bot.greeting_behavior === mode}
               onChange={() => set({ greeting_behavior: mode })}
             />
-            {mode === 'auto_open' ? 'Auto-open on page load' : 'Click-to-open (recommended)'}
+            {label}
           </label>
         ))}
       </div>

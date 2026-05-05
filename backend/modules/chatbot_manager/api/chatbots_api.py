@@ -533,6 +533,45 @@ async def chat_with_bot(
         {"$push": {"messages": user_msg}}
     )
 
+    # ── Phase 6 — resume an active flow_state BEFORE intent re-classification.
+    # Multi-turn flows would otherwise stall because bare replies (e.g. an
+    # email or order number) rarely re-match the originating intent's phrases.
+    conversation = await db.chatbot_conversations.find_one({"id": conversation_id})
+    active_flow_state = conversation.get("flow_state")
+    if active_flow_state and active_flow_state.get("intent_id"):
+        from ..services.flow_executor_service import start_or_resume_flow
+        pinned = next(
+            (it for it in (bot.get("intents") or [])
+             if it.get("id") == active_flow_state["intent_id"]),
+            None,
+        )
+        if pinned:
+            outcome = await start_or_resume_flow(
+                db, bot=bot, conversation=conversation,
+                intent=pinned, user_message=message.content,
+            )
+            flow_msg = outcome.get("message")
+            if flow_msg:
+                bot_msg = {
+                    "id": str(uuid.uuid4()),
+                    "role": "bot",
+                    "content": flow_msg,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
+                await db.chatbot_conversations.update_one(
+                    {"id": conversation_id},
+                    {"$push": {"messages": bot_msg},
+                     "$set": {"last_message_at": datetime.now(timezone.utc)}},
+                )
+                return ChatResponse(
+                    conversation_id=conversation_id,
+                    message=flow_msg,
+                    intent_detected=pinned.get("name"),
+                    confidence_score=None,
+                    requires_handoff=bool(outcome.get("requires_handoff")),
+                    metadata={"flow": outcome.get("metadata") or {}, "resumed": True},
+                )
+
     # Phase 4 — If a form is mid-collection, that path takes priority over
     # the intent classifier. We slot-fill, persist, and short-circuit any
     # AI generation for this turn.

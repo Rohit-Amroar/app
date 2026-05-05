@@ -1631,3 +1631,50 @@ Flipping "Default-selected option" on any radio now atomically clears the same f
 - Handoff resolve response wraps event under `event` key (frontend doesn't read response payload — irrelevant).
 - AnalyticsDashboard surfaces a generic toast when bot id is invalid (cosmetic UX — could add inline panel).
 - Pre-existing: `chatbotService.js` uses a hardcoded API URL constant — left untouched per "do not touch backend runtime / no redesign" constraint.
+
+### Chatbot Manager — Phase 6 New Builder (May 5, 2026) ✅ Partial (A+B+C+E)
+**Pivot**: Replaced the 10-step Phase 5 wizard with a simplified 4-section builder per updated product spec (`Cluvik_Chatbot_Manager_Updated_Product_Spec.md`). Implemented sub-phases **A (backend)**, **B (skeleton)**, **C (Basic Details + Knowledge)**, **E (Intent Flows)** in this pass. **D (Data Capture polish), F (Test Console), G (Embed), H (Advanced Settings)** deferred to next pass.
+
+**Backend (Phase A)**
+- `chatbot.py` model: Intent now has `quick_action_label`, `allowed_source_ids[]`, `flow_definition`. Chatbot now has `default_follow_up_message`, `greeting_behavior`, `idle_timeout_seconds`, `auto_close_after_seconds`. All optional/additive.
+- `flow_executor_service.py` (NEW) — orchestrator for 12 node types (start, send_message, ask_field, check_condition, crm_lookup/create/update, search_knowledge, webhook, book_meeting, route_escalate, end). Walks nodes synchronously per turn, persists `flow_state` on the conversation so multi-turn ASKs resume cleanly. Reuses every existing service (semantic_retrieval, action_executor, crm_action_handlers, handoff_service). `{{var}}` template rendering in messages.
+- `intent_flows_api.py` (NEW) — `PUT /bots/{id}/intents/{intent_id}/flow` (validate + persist) and `POST /bots/{id}/intents/{intent_id}/ai-generate-flow` (LLM-drafted flow via emergentintegrations Gemini, with fallback flow on LLM failure). Registered with `chatbot` app-access gate.
+- `semantic_retrieval_service.py` — added optional `allowed_source_ids` filter parameter for per-intent knowledge scoping.
+- `chatbots_api.py` chat handler — flow-based execution takes priority when `flow_definition.nodes` present; legacy `route_type` dispatch unchanged otherwise. **Multi-turn resume fix**: when a conversation has an active `flow_state`, the handler now resumes the pinned flow BEFORE intent classification so bare data-only replies (an email, an order number) continue the flow correctly.
+
+**Frontend (Phases B + C + E)**
+- `BotStudioPage.js` (NEW) — 4-section builder: Basic Details · Knowledge Sources · Data Capture · Intent Flows. Top bar: `Test Console` (stub), `Embed` (stub), `Save Bot`, `Legacy` link. Reuses `KnowledgeSourceManager` for the knowledge tab unchanged. Inline simple Data Capture editor (full polish in Phase D).
+- `IntentFlowsEditor.js` (NEW) — vertical list-based flow editor. Each intent's flow appears as a stack of node cards with insert-between, reorder up/down, delete. 12 business-friendly node types ("Send a message", "Ask for information", "Look up CRM data", etc). AI-generate modal calls the new endpoint and replaces the canvas with the LLM draft.
+- `chatbotService.js` — added `saveIntentFlow` and `aiGenerateFlow` helpers.
+- `AppRoutes.jsx` — `/setup/chatbot-manager/edit/{id}` and `/chatbot/edit/{id}` now mount **BotStudioPage** (primary). Legacy 10-step wizard preserved at `/setup/chatbot-manager/legacy-edit/{id}` (and `/chatbot/legacy-edit/{id}`) for one release as fallback.
+
+**Tested** (`/app/test_reports/iteration_38.json`) — 10/10 backend pytests PASS; ~85% frontend (4 sections + intent-list + flow editor + AI modal verified). **Two issues found and fixed** post-test:
+1. (CRITICAL) Multi-turn flow resume — chat handler skipped flow_state when bare replies failed to re-classify. Fixed by resuming pinned flow before intent classification. Manually re-verified: turn 1 asks email, turn 2 asks order number, turn 3 closes with both variables rendered.
+2. (MEDIUM) AI generate modal didn't auto-close. Fixed by moving `setAiOpen(false)` into the `finally` block.
+
+**Files changed/added**:
+- Backend: `models/chatbot.py`, `services/flow_executor_service.py` (NEW), `services/semantic_retrieval_service.py`, `api/intent_flows_api.py` (NEW), `api/chatbots_api.py`, `server.py`.
+- Frontend: `pages/BotStudioPage.js` (NEW), `components/IntentFlowsEditor.js` (NEW), `services/chatbotService.js`, `routes/AppRoutes.jsx`.
+- Tests: `/app/backend/tests/test_chatbot_phase6.py` (created by testing agent).
+
+**Routes added/changed**:
+- NEW: `PUT /api/chatbot-manager/bots/{id}/intents/{intent_id}/flow`
+- NEW: `POST /api/chatbot-manager/bots/{id}/intents/{intent_id}/ai-generate-flow`
+- CHANGED (UI): `/setup/chatbot-manager/edit/{id}` → BotStudioPage (was BotWizardNew)
+- NEW: `/setup/chatbot-manager/legacy-edit/{id}` → BotWizardNew (fallback)
+
+**Data migration**: zero destructive changes. All new fields are optional and additive on `chatbots` and `chatbots.intents[]`. Bots without `flow_definition` continue to use legacy `route_type` dispatch — no behavior change for existing tenants.
+
+**How to test**:
+1. Login `testuser@emergent.com / Test123!` → `/setup/chatbot-manager` → Create bot.
+2. Navigate to `/setup/chatbot-manager/edit/{id}`. Should land on BotStudioPage (4 left-nav sections).
+3. Section 4 (Intent Flows): create intent, fill name + example phrases. Below it, the flow editor shows start→end. Click "+ Add node" between, pick "Ask for information", set variable=`customer_email`. Save Flow.
+4. Click AI Generate — type a flow description — modal closes, flow node count grows.
+5. Publish via legacy view's Governance tab (`/setup/chatbot-manager/legacy-edit/{id}` → step 10) OR via `POST /bots/{id}/review/request|approve` curl.
+6. Curl: `POST /bots/{id}/chat` with one of the example phrases → bot returns the ask_field prompt. Same convo_id, send any reply → flow continues. Final turn renders end-node closing message with `{{customer_email}}` substituted.
+
+**Deferred to next pass (D, F, G, H)**:
+- Polished Data Capture (conversational mode, AI extraction, validation rules)
+- Test Console (chat preview + intent + variables + actions log)
+- Embed modal (script + allowed domains + rate limits) separated from test
+- Advanced Settings drawer (model, restricted topics, timeouts, rate limits, governance)

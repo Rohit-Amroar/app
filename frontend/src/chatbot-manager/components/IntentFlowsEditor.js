@@ -368,15 +368,16 @@ const IntentFlowsEditor = ({ botId, intent, onSaved }) => {
       if (res?.flow_definition) {
         setFlow(res.flow_definition);
         toast.success(res.fallback ? 'Used fallback flow (LLM unavailable)' : 'Draft generated');
-        setAiOpen(false);
-        setAiPrompt('');
       } else {
         toast.error('No flow returned');
       }
     } catch (e) {
       toast.error(e.response?.data?.detail || 'AI generation failed');
     } finally {
+      // Always close the modal so the user can see the resulting flow.
       setAiBusy(false);
+      setAiOpen(false);
+      setAiPrompt('');
     }
   };
 
