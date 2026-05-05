@@ -56,6 +56,61 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+async def _generate_knowledge_answer(
+    bot: Dict[str, Any],
+    user_message: str,
+    knowledge_hits: List[Dict[str, Any]],
+    conversation: Dict[str, Any],
+) -> Optional[str]:
+    """Generate a knowledge-grounded answer using Gemini, mirroring the
+    public chat handler's prompt assembly. Used by Test Console when the
+    bot has knowledge sources but no flow ran."""
+    api_key = (
+        os.environ.get("GEMINI_API_KEY")
+        or os.environ.get("EMERGENT_LLM_KEY")
+    )
+    if not api_key:
+        return None
+    try:
+        import google.generativeai as genai
+        genai.configure(api_key=api_key)
+    except Exception:
+        return None
+
+    persona = bot.get("persona") or {}
+    identity = persona.get("identity") or f"You are {bot.get('name', 'a helpful assistant')}."
+    parts: List[str] = [identity]
+    if persona.get("tone"):
+        parts.append(f"Tone: {persona['tone']}")
+    parts.append("Use ONLY the knowledge below when answering. If the answer isn't in the knowledge, say you don't know.")
+    parts.append("\nKnowledge:")
+    for h in knowledge_hits[:4]:
+        parts.append(f"- {h.get('content','')}")
+    parts.append("\nRecent conversation:")
+    for msg in (conversation.get("messages") or [])[-5:]:
+        role = "User" if msg.get("role") == "user" else "Assistant"
+        parts.append(f"{role}: {msg.get('content','')}")
+    parts.append(f"\nUser: {user_message}")
+    parts.append("Assistant:")
+
+    model_name = bot.get("model") or "gemini-2.5-flash"
+    if model_name in ("gemini-pro", "gemini-1.5-flash", "gemini-1.5-pro"):
+        model_name = "gemini-2.5-flash"
+    try:
+        model = genai.GenerativeModel(model_name)
+        resp = model.generate_content(
+            "\n".join(parts),
+            generation_config=genai.types.GenerationConfig(
+                temperature=bot.get("temperature", 0.7),
+                max_output_tokens=bot.get("max_tokens", 500),
+            ),
+        )
+        return (resp.text or "").strip() or None
+    except Exception as exc:
+        logger.warning("knowledge LLM failed: %s", exc)
+        return None
+
+
 @router.post("/bots/{bot_id}/test-chat")
 async def test_chat(
     bot_id: str,
@@ -250,16 +305,25 @@ async def test_chat(
             }
         event("flow_executed", nodes=len(debug["flow_trace"]))
     else:
-        # Fallback — generic friendly reply (we don't run the LLM in test mode
-        # to keep iteration fast and free; the customer can still see KB hits).
-        bot_message = (
-            (bot.get("fallback_message")
-             or "I'm not sure I caught that. Could you rephrase?")
-            if not matched_intent else
-            f"[Intent matched: {matched_intent.get('name')}] "
-            f"(no flow defined — bot would use legacy `{matched_intent.get('route_type')}` path)"
-        )
-        event("fallback_response")
+        # ── Phase-6 fix: Test Console must mirror production runtime —
+        # if knowledge was retrieved, generate a knowledge-grounded answer
+        # via the same LLM path the public chat uses (else customers see
+        # the fallback even when retrieval succeeded).
+        if debug.get("knowledge_hits"):
+            try:
+                bot_message = await _generate_knowledge_answer(
+                    bot, payload.content, debug["knowledge_hits"], conversation,
+                )
+                event("knowledge_answer_generated")
+            except Exception as exc:
+                logger.warning("test_chat: knowledge LLM call failed: %s", exc)
+                bot_message = None
+        if not bot_message:
+            bot_message = (
+                bot.get("fallback_message")
+                or "I'm not sure I caught that. Could you rephrase?"
+            )
+            event("fallback_response")
 
     # Persist bot message
     await db[TEST_CONV_COLL].update_one(
