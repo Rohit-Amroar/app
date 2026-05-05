@@ -46,11 +46,18 @@ knowledge_service = KnowledgeRetrievalService(db)
 
 class ChatMessage(BaseModel):
     content: str
+    prechat_data: Optional[dict] = None
 
 
 class ChatResponse(BaseModel):
     message: str
     conversation_id: str
+    requires_prechat: Optional[bool] = None
+    prechat_fields: Optional[List[dict]] = None
+    intent_detected: Optional[str] = None
+    confidence_score: Optional[float] = None
+    requires_handoff: Optional[bool] = None
+    metadata: Optional[dict] = None
 
 
 @router.get("/bots", response_model=List[Chatbot])
@@ -519,7 +526,66 @@ async def chat_with_bot(
             "tags": []
         }
         await db.chatbot_conversations.insert_one(conversation)
-    
+
+    # ── Phase 6 — Pre-chat form gate (Data Capture pre-chat mode) ─────
+    # If enabled and not yet completed, accept submitted prechat_data OR
+    # return the form spec to the widget. Conversation creation already
+    # happened above so the widget has a stable conversation_id.
+    if bot.get("pre_chat_form_enabled") and (bot.get("pre_chat_form_fields") or []):
+        already = bool((conversation or {}).get("prechat_completed"))
+        # Only fields configured for pre-chat capture gate the conversation.
+        pre_chat_fields = [
+            f for f in (bot.get("pre_chat_form_fields") or [])
+            if (f.get("capture_mode") or "pre_chat") in ("pre_chat", "both")
+        ]
+        if not already and pre_chat_fields:
+            if message.prechat_data:
+                import re as _re
+                missing: List[str] = []
+                invalid: List[str] = []
+                for f in pre_chat_fields:
+                    name = f.get("name")
+                    val = (message.prechat_data or {}).get(name)
+                    if f.get("required") and not val:
+                        missing.append(name)
+                        continue
+                    rx = f.get("validation")
+                    if val and rx:
+                        try:
+                            if not _re.match(rx, str(val)):
+                                invalid.append(name)
+                        except _re.error:
+                            pass  # ignore broken regex from authoring
+                if missing or invalid:
+                    return ChatResponse(
+                        conversation_id=conversation_id,
+                        message=("Please fill all required fields." if missing
+                                 else "Some fields don't match the expected format."),
+                        requires_prechat=True,
+                        prechat_fields=pre_chat_fields,
+                        metadata={"missing_required": missing, "invalid": invalid},
+                    )
+                merged = {**(conversation.get("collected_data") or {}),
+                          **(message.prechat_data or {})}
+                await db.chatbot_conversations.update_one(
+                    {"id": conversation_id},
+                    {"$set": {
+                        "collected_data": merged,
+                        "prechat_completed": True,
+                        "prechat_completed_at": datetime.now(timezone.utc),
+                    }},
+                )
+                conversation["collected_data"] = merged
+                conversation["prechat_completed"] = True
+                # Fall through to the chat path with .content as first message
+            else:
+                return ChatResponse(
+                    conversation_id=conversation_id,
+                    message=bot.get("welcome_message") or "Welcome! Tell us a bit about yourself.",
+                    requires_prechat=True,
+                    prechat_fields=pre_chat_fields,
+                )
+
     # Add user message
     user_msg = {
         "id": str(uuid.uuid4()),

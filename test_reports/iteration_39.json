@@ -1,0 +1,39 @@
+{
+  "summary": "Phase 6 D+F (Data Capture polish + Test Console) end-to-end verification. Backend: 9/9 pytest pass on http://localhost:8001 — pre-chat capture_mode filtering (test-chat + public chat), regex validation, valid-prechat persistence, multi-turn flow on a DRAFT bot (start→send_message→ask_field→end with template substitution), test-chat/reset (single conversation_id and bot-wide), tenant isolation 404, and empty-flow regression. Frontend: Test Console drawer fully wired — opens via studio-test-console-btn (enabled when bot saved), pre-chat form rejects invalid email and persists valid value, drawer transitions to chat mode, captured variable visible in Inspector ({{customer_email}} = abc@x.com), all 7 inspector sections present (intent/flow/variables/knowledge/actions/handoff/event-log), reset re-shows prechat form, close dismisses drawer. Data Capture editor exposes all 6 controls per field (name, label, type, mode, required, validation) and email type auto-fills the regex correctly.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_chatbot_phase6_df.py",
+    "/app/test_reports/pytest/phase6_df.xml"
+  ],
+  "action_items": [
+    "(Optional, deferred) Embed top-bar button is still a stub ('Embed — coming next pass') — expected per Phase G plan.",
+    "(Optional) chatbotService.js still has hardcoded API URL constant; works on preview but not localhost dev. Consider switching to process.env.REACT_APP_BACKEND_URL.",
+    "(Optional) After Save Bot, BotStudioPage shows a brief 'Loading bot...' overlay that briefly hides studio-test-console-btn — automated tests need a wait_for_selector after save (not a real bug, just UX nuance)."
+  ],
+  "critical_code_review_comments": [
+    "test_console_api.py: cleanly gates on capture_mode (default 'pre_chat' if missing) and supports 'both'. Conversational-only fields are correctly excluded from the gate.",
+    "test_console_api.py: monkey-patches flow_executor_service._persist_state to redirect writes to chatbot_test_conversations — clever, but it mutates a module-global (not thread-safe under concurrent test-chat traffic). Consider passing a collection_name parameter through start_or_resume_flow instead.",
+    "test_console_api.py: test-chat fallback path skips the LLM intentionally to keep iteration fast — good design choice; debug envelope still surfaces knowledge_hits.",
+    "test_console_api.py: ObjectId is excluded via {'_id': 0} on _load_bot — good, but the find_one inside the flow_state resume block (~line 171) does NOT exclude _id; harmless because the value is only used in-process, but worth a one-line fix for consistency.",
+    "test_console_api.py:298 reset_test_conversation accepts conversation_id as a query param — works, matches the contract; consider also documenting in OpenAPI summary.",
+    "TestConsoleDrawer.js: 7 inspector sections all wired; chat thread auto-scrolls; pre-chat form re-shows after reset — matches spec. ✓"
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_chatbot_phase6_df.py (created)"
+  ],
+  "success_rate": {"backend": "100% (9/9 pytest)", "frontend": "100% (all 12 critical Test Console + Data Capture flows verified)"},
+  "test_credentials": "testuser@emergent.com / Test123! (DanSoft tenant). Cross-tenant test uses admin@democorp.com / DemoPass123!.",
+  "seed_data_creation": "Created TEST_Phase6DF_* and TEST_TC_* bots during pytest fixtures + frontend run; all auto-deleted via DELETE /api/chatbot-manager/bots/{id} in teardown.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Phase 6 D+F backend tests live at /app/backend/tests/test_chatbot_phase6_df.py — 9 tests, ~150s runtime (mostly LLM intent classification on the multi-turn flow test). Use PHASE6_TEST_URL=http://localhost:8001. Frontend pattern: create the bot via REST (post-login token from localStorage.access_token) with pre_chat_form_enabled + pre_chat_form_fields configured server-side, then navigate directly to /setup/chatbot-manager/edit/{id} and wait_for_selector('[data-testid=studio-test-console-btn]') with a 15s timeout to ride out the post-save 'Loading bot...' overlay. tc-prechat-{fieldname} where fieldname matches f.name.",
+  "rca of the issue": "N/A — no issues found. All 3 areas E1 manually verified are independently confirmed by automated tests."
+}

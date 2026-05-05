@@ -25,6 +25,7 @@ import { toast } from 'react-hot-toast';
 import { chatbotService } from '../services/chatbotService';
 import KnowledgeSourceManager from '../components/KnowledgeSourceManager';
 import IntentFlowsEditor from '../components/IntentFlowsEditor';
+import TestConsoleDrawer from '../components/TestConsoleDrawer';
 
 const SECTIONS = [
   { key: 'basic',     label: 'Basic Details',     icon: Sparkles,  desc: 'Name, greeting, branding' },
@@ -60,6 +61,7 @@ const BotStudioPage = () => {
   const [activeIntentId, setActiveIntentId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [testConsoleOpen, setTestConsoleOpen] = useState(false);
 
   const loadBot = async () => {
     if (!botId) return;
@@ -160,7 +162,7 @@ const BotStudioPage = () => {
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => toast('Test Console — coming next pass', { icon: '🧪' })}
+              onClick={() => isEditMode ? setTestConsoleOpen(true) : toast.error('Save the bot first')}
               className="hidden sm:inline-flex items-center gap-1 px-3 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
               data-testid="studio-test-console-btn"
             >
@@ -260,6 +262,11 @@ const BotStudioPage = () => {
           </div>
         </main>
       </div>
+
+      {/* Test Console drawer */}
+      {testConsoleOpen && isEditMode && (
+        <TestConsoleDrawer botId={botId} bot={bot} onClose={() => setTestConsoleOpen(false)} />
+      )}
     </div>
   );
 };
@@ -380,26 +387,47 @@ const DataCaptureSimple = ({ bot, set }) => {
     set({
       pre_chat_form_fields: [
         ...fields,
-        { name: `field_${fields.length + 1}`, label: 'Label', type: 'text', required: true },
+        {
+          name: `field_${fields.length + 1}`,
+          label: 'Label',
+          type: 'text',
+          required: true,
+          capture_mode: 'pre_chat',
+          validation: '',
+          help_text: '',
+        },
       ],
     });
   const removeField = (idx) =>
     set({ pre_chat_form_fields: fields.filter((_, i) => i !== idx) });
+
+  const captureCounts = fields.reduce((acc, f) => {
+    const m = f.capture_mode || 'pre_chat';
+    acc[m] = (acc[m] || 0) + 1;
+    return acc;
+  }, {});
 
   return (
     <div className="space-y-5">
       <div>
         <h2 className="text-xl font-semibold text-gray-900">Data Capture</h2>
         <p className="text-sm text-gray-500">
-          Define fields the bot will collect — either upfront (pre-chat) or naturally during the conversation
-          (used by Ask-for-Information flow nodes).
+          Define reference variables the bot collects. Pre-chat fields appear before the first message;
+          conversational fields are gathered naturally inside Intent Flows via Ask-for-Information nodes.
         </p>
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg p-4 flex items-center justify-between">
         <div>
-          <div className="font-medium text-gray-900">Pre-chat mode</div>
-          <div className="text-xs text-gray-500">Ask before the visitor's first message.</div>
+          <div className="font-medium text-gray-900">Pre-chat form gate</div>
+          <div className="text-xs text-gray-500">
+            When ON, the bot blocks the conversation until pre-chat fields are filled.
+            {captureCounts.pre_chat > 0 && (
+              <span className="ml-1 text-indigo-700">
+                {captureCounts.pre_chat} pre-chat field{captureCounts.pre_chat !== 1 ? 's' : ''} configured.
+              </span>
+            )}
+          </div>
         </div>
         <label className="inline-flex items-center cursor-pointer">
           <input
@@ -415,45 +443,20 @@ const DataCaptureSimple = ({ bot, set }) => {
         </label>
       </div>
 
-      <div className="space-y-2">
-        {fields.map((f, idx) => (
-          <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white border border-gray-200 rounded-lg p-3">
-            <input
-              className="col-span-3 px-2 py-1.5 border rounded text-sm"
-              placeholder="reference variable name"
-              value={f.name}
-              onChange={(e) => updateField(idx, { name: e.target.value })}
-            />
-            <input
-              className="col-span-3 px-2 py-1.5 border rounded text-sm"
-              placeholder="Label"
-              value={f.label}
-              onChange={(e) => updateField(idx, { label: e.target.value })}
-            />
-            <select
-              className="col-span-2 px-2 py-1.5 border rounded text-sm"
-              value={f.type}
-              onChange={(e) => updateField(idx, { type: e.target.value })}
-            >
-              <option value="text">text</option>
-              <option value="email">email</option>
-              <option value="phone">phone</option>
-              <option value="number">number</option>
-              <option value="date">date</option>
-              <option value="long_text">long text</option>
-            </select>
-            <label className="col-span-3 text-sm flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={!!f.required}
-                onChange={(e) => updateField(idx, { required: e.target.checked })}
-              />
-              required
-            </label>
-            <button onClick={() => removeField(idx)} className="col-span-1 text-red-600 hover:bg-red-50 p-2 rounded justify-self-end">
-              <Trash2 className="h-4 w-4" />
-            </button>
+      <div className="space-y-3">
+        {fields.length === 0 && (
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-6 text-center text-sm text-gray-500">
+            No fields yet. Add one to start capturing customer data.
           </div>
+        )}
+        {fields.map((f, idx) => (
+          <DataField
+            key={idx}
+            field={f}
+            onChange={(patch) => updateField(idx, patch)}
+            onRemove={() => removeField(idx)}
+            testIdSuffix={idx}
+          />
         ))}
         <button
           onClick={addField}
@@ -462,9 +465,98 @@ const DataCaptureSimple = ({ bot, set }) => {
         >
           <Plus className="h-4 w-4" /> Add Field
         </button>
-        <p className="text-xs text-gray-400 mt-3">
-          These fields double as reference variables — every flow can use them as <code>{`{{name}}`}</code>.
-        </p>
+        {fields.length > 0 && (
+          <p className="text-xs text-gray-400 mt-2">
+            Each field doubles as a reference variable. Use it anywhere — message text or Ask-for-Information
+            nodes — as <code>{`{{name}}`}</code>.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const VALIDATION_PRESETS = {
+  email: '^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$',
+  phone: '^\\+?[0-9 ()\\-]{7,}$',
+  number: '^-?[0-9]+(\\.[0-9]+)?$',
+  date: '^\\d{4}-\\d{2}-\\d{2}$',
+};
+
+const DataField = ({ field, onChange, onRemove, testIdSuffix }) => {
+  return (
+    <div className="bg-white border border-gray-200 rounded-lg p-4 space-y-2" data-testid={`data-field-${testIdSuffix}`}>
+      <div className="grid grid-cols-12 gap-2 items-center">
+        <input
+          className="col-span-3 px-2 py-1.5 border rounded text-sm font-mono"
+          placeholder="variable_name"
+          data-testid={`data-field-${testIdSuffix}-name`}
+          value={field.name}
+          onChange={(e) => onChange({ name: e.target.value.replace(/\s+/g, '_') })}
+        />
+        <input
+          className="col-span-3 px-2 py-1.5 border rounded text-sm"
+          placeholder="Label shown to user"
+          data-testid={`data-field-${testIdSuffix}-label`}
+          value={field.label}
+          onChange={(e) => onChange({ label: e.target.value })}
+        />
+        <select
+          className="col-span-2 px-2 py-1.5 border rounded text-sm"
+          data-testid={`data-field-${testIdSuffix}-type`}
+          value={field.type}
+          onChange={(e) => {
+            const t = e.target.value;
+            const patch = { type: t };
+            if (!field.validation && VALIDATION_PRESETS[t]) patch.validation = VALIDATION_PRESETS[t];
+            onChange(patch);
+          }}
+        >
+          <option value="text">text</option>
+          <option value="email">email</option>
+          <option value="phone">phone</option>
+          <option value="number">number</option>
+          <option value="date">date</option>
+          <option value="long_text">long text</option>
+        </select>
+        <select
+          className="col-span-3 px-2 py-1.5 border rounded text-sm"
+          data-testid={`data-field-${testIdSuffix}-mode`}
+          value={field.capture_mode || 'pre_chat'}
+          onChange={(e) => onChange({ capture_mode: e.target.value })}
+          title="When to ask for this field"
+        >
+          <option value="pre_chat">Pre-chat (block start)</option>
+          <option value="conversational">Conversational (in flow)</option>
+          <option value="both">Both</option>
+        </select>
+        <button onClick={onRemove} className="col-span-1 text-red-600 hover:bg-red-50 p-2 rounded justify-self-end">
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="grid grid-cols-12 gap-2 items-center">
+        <label className="col-span-2 text-xs flex items-center gap-1">
+          <input
+            type="checkbox"
+            checked={!!field.required}
+            onChange={(e) => onChange({ required: e.target.checked })}
+            data-testid={`data-field-${testIdSuffix}-required`}
+          />
+          required
+        </label>
+        <input
+          className="col-span-5 px-2 py-1.5 border rounded text-xs font-mono"
+          placeholder="validation regex (optional)"
+          data-testid={`data-field-${testIdSuffix}-validation`}
+          value={field.validation || ''}
+          onChange={(e) => onChange({ validation: e.target.value })}
+        />
+        <input
+          className="col-span-5 px-2 py-1.5 border rounded text-xs"
+          placeholder="help text shown under the field"
+          value={field.help_text || ''}
+          onChange={(e) => onChange({ help_text: e.target.value })}
+        />
       </div>
     </div>
   );

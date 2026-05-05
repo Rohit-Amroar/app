@@ -248,11 +248,21 @@ export const chatbotService = {
     );
     return r.data;
   },
-  aiGenerateFlow: async (botId, intentId, prompt) => {
-    const r = await axios.post(
-      `${API}/api/chatbot-manager/bots/${botId}/intents/${intentId}/ai-generate-flow`,
-      { prompt }
-    );
+  // ─────────────────────────────────────────────
+  // Phase 6 — Test Console
+  // ─────────────────────────────────────────────
+  testChat: async (botId, content, conversationId = null, prechatData = null) => {
+    const body = { content };
+    if (conversationId) body.conversation_id = conversationId;
+    if (prechatData) body.prechat_data = prechatData;
+    const r = await axios.post(`${API}/api/chatbot-manager/bots/${botId}/test-chat`, body);
+    return r.data;
+  },
+  resetTestChat: async (botId, conversationId = null) => {
+    const url = conversationId
+      ? `${API}/api/chatbot-manager/bots/${botId}/test-chat/reset?conversation_id=${conversationId}`
+      : `${API}/api/chatbot-manager/bots/${botId}/test-chat/reset`;
+    const r = await axios.post(url);
     return r.data;
   },
 };
