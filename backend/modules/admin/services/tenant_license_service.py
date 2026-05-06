@@ -2,6 +2,7 @@
 Tenant License Service - Admin Portal
 Manages tenant license subscriptions (seat pools) and billing configuration
 """
+import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
@@ -92,9 +93,40 @@ class TenantLicenseService:
         """
         # Fetch plan from DB (single source of truth)
         plan_doc = await self.db.plans.find_one({"api_name": plan}, {"_id": 0})
-        
+
         if plan_doc and plan_doc.get("included_licenses"):
             plan_licenses = plan_doc["included_licenses"]
+        elif plan_doc and plan_doc.get("enabled_modules"):
+            # Plan defines modules but not licenses — derive licenses from
+            # the catalog by matching `module_key`. This is the standard
+            # behaviour for app-only plans (e.g. chatbot_only, form_only).
+            seat_limit = plan_doc.get("seat_limit", 5)
+            plan_licenses = []
+            seen: set[str] = set()
+            for module_code in plan_doc["enabled_modules"] or []:
+                cursor = self.license_catalog_collection.find(
+                    {"module_key": module_code},
+                    {"_id": 0, "license_code": 1},
+                )
+                async for entry in cursor:
+                    code = entry.get("license_code")
+                    if code and code not in seen:
+                        plan_licenses.append({"license_code": code, "seats": seat_limit})
+                        seen.add(code)
+            if not plan_licenses:
+                # Catalog has no licenses for any module — keep prior fallback
+                plan_licenses = [{"license_code": "CRM_CORE_SEAT", "seats": seat_limit}]
+                logger.warning(
+                    f"Plan '{plan}' has enabled_modules but no licenses "
+                    f"map onto them in license_catalog — falling back to "
+                    f"CRM_CORE_SEAT only."
+                )
+            else:
+                logger.info(
+                    f"Plan '{plan}' had no included_licenses; auto-derived "
+                    f"{len(plan_licenses)} license(s) from enabled_modules: "
+                    f"{[lc['license_code'] for lc in plan_licenses]}"
+                )
         else:
             # Fallback: only provision base CRM license
             seat_limit = plan_doc.get("seat_limit", 5) if plan_doc else 5
@@ -114,58 +146,61 @@ class TenantLicenseService:
             plan_licenses.insert(0, {"license_code": "CRM_CORE_SEAT", "seats": seat_limit})
         
         provisioned = []
-        
-        for license_config in plan_licenses:
+
+        # Run all per-license provisioning in parallel — each
+        # iteration does 2-3 independent DB round-trips and previously
+        # serialised them.
+        async def _provision_one(license_config: dict):
             try:
                 license_code = license_config["license_code"]
                 seats = license_config["seats"]
-                
-                # Get license from catalog
+
                 license_entry = await self.license_catalog_collection.find_one(
                     {"license_code": license_code},
                     {"_id": 0}
                 )
-                
+
                 if not license_entry:
                     logger.warning(f"License {license_code} not found in catalog, skipping")
-                    continue
-                
-                # Check if tenant already has this license (upgrade scenario)
+                    return None
+
                 existing = await self.tenant_licenses_collection.find_one({
                     "tenant_id": tenant_id,
                     "license_id": license_entry["id"]
                 })
-                
+
                 now = datetime.now(timezone.utc)
-                
+
                 if existing:
-                    # UPDATE existing license — expand seat count if new plan gives more
                     update_fields = {"updated_at": now, "status": "active"}
                     if seats > existing.get("seats_purchased", 0):
                         update_fields["seats_purchased"] = seats
-                    
+
                     await self.tenant_licenses_collection.update_one(
                         {"tenant_id": tenant_id, "license_id": license_entry["id"]},
                         {"$set": update_fields}
                     )
-                    
+
                     existing.pop("_id", None)
                     existing.update(update_fields)
-                    provisioned.append(await self._enrich_tenant_license(existing))
+                    enriched = await self._enrich_tenant_license(existing)
                     logger.info(f"Updated existing license {license_code} for tenant {tenant_id} (seats: {seats})")
-                else:
-                    # CREATE new license
-                    tenant_license = await self.add_tenant_license(
-                        tenant_id=tenant_id,
-                        license_id=license_entry["id"],
-                        seats_purchased=seats,
-                        actor_id=actor_id,
-                        actor_email=actor_email
-                    )
-                    provisioned.append(tenant_license)
-                
+                    return enriched
+
+                tenant_license = await self.add_tenant_license(
+                    tenant_id=tenant_id,
+                    license_id=license_entry["id"],
+                    seats_purchased=seats,
+                    actor_id=actor_id,
+                    actor_email=actor_email
+                )
+                return tenant_license
             except Exception as e:
-                logger.error(f"Failed to provision license {license_config['license_code']} for tenant {tenant_id}: {e}")
+                logger.error(f"Failed to provision license {license_config.get('license_code')} for tenant {tenant_id}: {e}")
+                return None
+
+        results = await asyncio.gather(*[_provision_one(lc) for lc in plan_licenses])
+        provisioned = [r for r in results if r]
         
         # Auto-assign 1 seat per license to the admin user
         if admin_user_id:
@@ -189,30 +224,26 @@ class TenantLicenseService:
             {"tenant_id": tenant_id, "status": "active"},
             {"_id": 0}
         ).to_list(50)
-        
-        assigned_count = 0
-        for tl in tenant_licenses:
+
+        async def _assign_one(tl: dict) -> int:
             try:
                 license_code = tl.get("license_code")
-                
-                # Check if admin already has this license by license_code (consistent check)
+
                 existing_user_license = await self.user_licenses_collection.find_one({
                     "user_id": admin_user_id,
                     "tenant_id": tenant_id,
                     "license_code": license_code,
                     "status": "active"
                 })
-                
+
                 if existing_user_license:
-                    continue  # Admin already has this seat
-                
-                # Check seat availability
+                    return 0
+
                 enriched = await self._enrich_tenant_license(tl)
                 if enriched.get("seats_available", 0) <= 0:
                     logger.warning(f"No seats available for {tl['license_code']} — skipping admin auto-assign")
-                    continue
-                
-                # Assign seat to admin
+                    return 0
+
                 now = datetime.now(timezone.utc)
                 user_license = {
                     "id": str(uuid.uuid4()),
@@ -226,12 +257,14 @@ class TenantLicenseService:
                     "created_at": now
                 }
                 await self.user_licenses_collection.insert_one(user_license)
-                user_license.pop("_id", None)
-                assigned_count += 1
-                
+                return 1
             except Exception as e:
                 logger.error(f"Failed to auto-assign {tl.get('license_code')} to admin {admin_user_id}: {e}")
-        
+                return 0
+
+        counts = await asyncio.gather(*[_assign_one(tl) for tl in tenant_licenses])
+        assigned_count = sum(counts)
+
         if assigned_count > 0:
             logger.info(f"Auto-assigned {assigned_count} license seats to admin {admin_user_id} for tenant {tenant_id}")
     

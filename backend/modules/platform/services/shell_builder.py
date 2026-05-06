@@ -1,6 +1,7 @@
 """
 Shell Builder — composes /api/runtime/shell response.
 """
+import asyncio
 import logging
 from datetime import datetime, timezone
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -14,23 +15,76 @@ SHELL_VERSION = "phase3.v1"
 
 async def build_shell_payload(db: AsyncIOMotorDatabase, user_doc: dict) -> dict:
     svc = get_runtime_access_service(db)
-    apps, data_source = await svc.get_effective_apps(user_doc)
-    default_app = await svc.get_default_app(user_doc, apps)
-    setup = await svc.get_setup_access(user_doc)
+    user_id = user_doc.get("id")
+    tenant_id = user_doc.get("tenant_id")
 
-    tenant = await db.tenants.find_one(
-        {"id": user_doc.get("tenant_id")},
-        {"_id": 0, "id": 1, "name": 1, "tenant_name": 1, "plan": 1, "status": 1,
-         "default_app_code": 1, "module_entitlements": 1},
+    # === Phase 1 — fan-out independent reads in parallel ============
+    # Previously: 6+ sequential round-trips to MongoDB Atlas (~1.4s).
+    # Now: single asyncio.gather wave (~250-400ms).
+    async def _list_user_groups():
+        if not user_id:
+            return []
+        return [
+            a["assignment_ref_id"]
+            async for a in db.user_permission_assignments.find(
+                {"user_id": user_id,
+                 "assignment_type": "permission_group",
+                 "status": "active"},
+                {"_id": 0, "assignment_ref_id": 1},
+            )
+        ]
+
+    async def _list_user_direct_perms():
+        if not user_id:
+            return []
+        return [
+            a["permission_code"]
+            async for a in db.user_permission_assignments.find(
+                {"user_id": user_id,
+                 "assignment_type": "direct_permission",
+                 "status": "active"},
+                {"_id": 0, "permission_code": 1},
+            ) if a.get("permission_code")
+        ]
+
+    apps_with_src, tenant, tenant_settings, group_ids, direct_permissions = await asyncio.gather(
+        svc.get_effective_apps(user_doc),
+        db.tenants.find_one(
+            {"id": tenant_id},
+            {"_id": 0, "id": 1, "name": 1, "tenant_name": 1, "plan": 1,
+             "status": 1, "default_app_code": 1, "module_entitlements": 1},
+        ),
+        db.tenant_settings.find_one(
+            {"tenant_id": tenant_id},
+            {"_id": 0, "default_landing_page": 1},
+        ),
+        _list_user_groups(),
+        _list_user_direct_perms(),
     )
+    apps, data_source = apps_with_src
     tenant = tenant or {}
+    tenant_settings = tenant_settings or {}
+
+    # === Phase 2 — second wave (depends on Phase 1) ===================
+    # default_app + setup_access reuse the apps list from Phase 1; group
+    # docs depend on group_ids. Run them concurrently.
+    async def _resolve_groups():
+        if not group_ids:
+            return []
+        return [g async for g in db.permission_groups.find(
+            {"id": {"$in": group_ids}},
+            {"_id": 0, "system_key": 1, "name": 1, "permission_codes": 1},
+        )]
+
+    default_app, setup, group_docs = await asyncio.gather(
+        svc.get_default_app(user_doc, apps, tenant=tenant, tenant_settings=tenant_settings),
+        svc.get_setup_access(user_doc, apps),
+        _resolve_groups(),
+    )
 
     # Legacy default_landing_page computation (byte-identical to auth/login)
-    tenant_settings = await db.tenant_settings.find_one(
-        {"tenant_id": user_doc.get("tenant_id")}, {"_id": 0, "default_landing_page": 1}
-    )
     default_landing_page = "/crm-platform"
-    if tenant_settings and tenant_settings.get("default_landing_page"):
+    if tenant_settings.get("default_landing_page"):
         default_landing_page = tenant_settings["default_landing_page"]
     module_entitlements = tenant.get("module_entitlements") or []
     if module_entitlements and "crm" not in module_entitlements:
@@ -43,9 +97,6 @@ async def build_shell_payload(db: AsyncIOMotorDatabase, user_doc: dict) -> dict:
     # ── Round 2 / Batch B — layer per-user app preferences ────────────
     user_default_app_code: str | None = None
     prefs: dict = {}
-    # Note: get_current_user_dict returns {"user_id": ..., "tenant_id": ...}
-    # but other call sites may pass a richer User dict that uses `id`.
-    # Tolerate both shapes.
     pref_user_id = user_doc.get("user_id") or user_doc.get("id")
     pref_tenant_id = user_doc.get("tenant_id")
     if pref_user_id and pref_tenant_id:
@@ -55,11 +106,6 @@ async def build_shell_payload(db: AsyncIOMotorDatabase, user_doc: dict) -> dict:
             )
             prefs = await get_user_app_preferences_map(
                 tenant_id=pref_tenant_id, user_id=pref_user_id
-            )
-            logger.info(
-                "[shell] prefs_loaded user=%s tenant=%s count=%s codes=%s",
-                pref_user_id, pref_tenant_id,
-                len(prefs), list(prefs.keys()),
             )
         except Exception as e:  # noqa: BLE001
             logger.warning("[shell] user_app_preferences load failed: %s", e)
@@ -83,8 +129,6 @@ async def build_shell_payload(db: AsyncIOMotorDatabase, user_doc: dict) -> dict:
                 if p.get("is_default") is True:
                     user_default_app_code = entry.get("app_code")
 
-            # Stable ordering: pinned first, then by user_sort_order if
-            # present (None sorts to the end), then by canonical sort_order.
             launcher_items.sort(
                 key=lambda e: (
                     0 if e.get("is_pinned") else 1,
@@ -96,42 +140,15 @@ async def build_shell_payload(db: AsyncIOMotorDatabase, user_doc: dict) -> dict:
                 )
             )
 
-    # Permission summary
-    group_keys = []
-    direct_permissions = []
+    # Aggregate group keys + permission codes
+    group_keys: list[str] = []
     effective_codes: set[str] = set()
-    if user_doc.get("id"):
-        # Groups
-        group_ids = []
-        async for a in db.user_permission_assignments.find(
-            {
-                "user_id": user_doc["id"],
-                "assignment_type": "permission_group",
-                "status": "active",
-            },
-            {"_id": 0, "assignment_ref_id": 1},
-        ):
-            group_ids.append(a["assignment_ref_id"])
-        if group_ids:
-            async for g in db.permission_groups.find(
-                {"id": {"$in": group_ids}},
-                {"_id": 0, "system_key": 1, "name": 1, "permission_codes": 1},
-            ):
-                group_keys.append(g.get("system_key") or g.get("name"))
-                for c in g.get("permission_codes") or []:
-                    effective_codes.add(c)
-        # Direct permissions
-        async for a in db.user_permission_assignments.find(
-            {
-                "user_id": user_doc["id"],
-                "assignment_type": "direct_permission",
-                "status": "active",
-            },
-            {"_id": 0, "permission_code": 1},
-        ):
-            if a.get("permission_code"):
-                direct_permissions.append(a["permission_code"])
-                effective_codes.add(a["permission_code"])
+    for g in group_docs:
+        group_keys.append(g.get("system_key") or g.get("name"))
+        for c in g.get("permission_codes") or []:
+            effective_codes.add(c)
+    for c in direct_permissions:
+        effective_codes.add(c)
 
     payload = {
         "currentUser": {

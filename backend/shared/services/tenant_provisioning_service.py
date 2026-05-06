@@ -3,6 +3,7 @@ Tenant Provisioning Service
 Shared provisioning logic for both CRM signup and Admin Portal tenant creation.
 This ensures consistent initialization regardless of the creation source.
 """
+import asyncio
 import logging
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional, List
@@ -26,7 +27,8 @@ class TenantProvisioningService:
         tenant_id: str,
         user_id: str,
         industry: str = "general",
-        skip_if_exists: bool = True
+        skip_if_exists: bool = True,
+        enabled_modules: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
         """
         Full tenant provisioning - creates all standard CRM configuration.
@@ -44,6 +46,10 @@ class TenantProvisioningService:
             user_id: The admin user who will own created resources
             industry: Industry template to use (default: "general")
             skip_if_exists: If True, skip provisioning if tenant already has objects
+            enabled_modules: When provided, CRM-specific provisioning steps
+                (base objects, industry objects, layouts, sales_app) are
+                skipped unless one of {"crm","sales_console"} is in this
+                list. Roles/permissions/settings are always provisioned.
         
         Returns:
             Dict with provisioning results
@@ -72,38 +78,51 @@ class TenantProvisioningService:
                     result["skipped"] = True
                     result["reason"] = f"Tenant already has {existing_objects} objects"
                     return result
-            
-            # Step 1: Provision base CRM objects
-            base_count = await self._provision_base_crm_objects(tenant_id)
-            result["provisioned"]["base_objects"] = True
-            result["counts"]["base_objects"] = base_count
-            
-            # Step 2: Provision industry-specific objects
-            industry_count = await self._provision_industry_objects(tenant_id, industry)
-            result["provisioned"]["industry_objects"] = True
-            result["counts"]["industry_objects"] = industry_count
-            
-            # Step 3: Seed standard layouts
-            layout_count = await self._provision_layouts(tenant_id, user_id)
-            result["provisioned"]["layouts"] = True
-            result["counts"]["layouts"] = layout_count
-            
-            # Step 4: Seed Sales Console app
-            app_created = await self._provision_sales_app(tenant_id, user_id)
-            result["provisioned"]["sales_app"] = app_created
-            
-            # Step 5: Seed default roles
-            roles_created = await self._provision_roles(tenant_id)
+
+            needs_crm = (
+                enabled_modules is None  # back-compat — old callers pass nothing
+                or any(m in {"crm", "sales_console"} for m in (enabled_modules or []))
+            )
+
+            # Run roles + permissions + settings in parallel — independent
+            # writes that previously cost ~3 sequential round-trips each.
+            roles_task    = asyncio.create_task(self._provision_roles(tenant_id))
+            perms_task    = asyncio.create_task(self._provision_permissions(tenant_id))
+            settings_task = asyncio.create_task(self._provision_settings(tenant_id))
+
+            if needs_crm:
+                # Step 1+2: base + industry objects (sequential — second
+                # depends on first completing)
+                base_count = await self._provision_base_crm_objects(tenant_id)
+                result["provisioned"]["base_objects"] = True
+                result["counts"]["base_objects"] = base_count
+
+                industry_count = await self._provision_industry_objects(tenant_id, industry)
+                result["provisioned"]["industry_objects"] = True
+                result["counts"]["industry_objects"] = industry_count
+
+                # Steps 3+4: layouts + sales_app can run in parallel
+                layouts_task = asyncio.create_task(self._provision_layouts(tenant_id, user_id))
+                sales_task   = asyncio.create_task(self._provision_sales_app(tenant_id, user_id))
+
+                layout_count, app_created = await asyncio.gather(layouts_task, sales_task)
+                result["provisioned"]["layouts"] = True
+                result["counts"]["layouts"] = layout_count
+                result["provisioned"]["sales_app"] = app_created
+            else:
+                logger.info(
+                    f"Tenant {tenant_id} plan has no CRM/sales_console — skipping "
+                    f"base/industry objects, layouts and sales_app provisioning."
+                )
+                result["skipped_crm_provisioning"] = True
+
+            roles_created, perms_created, settings_created = await asyncio.gather(
+                roles_task, perms_task, settings_task,
+            )
             result["provisioned"]["roles"] = roles_created
-            
-            # Step 6: Seed default permissions
-            perms_created = await self._provision_permissions(tenant_id)
             result["provisioned"]["permissions"] = perms_created
-            
-            # Step 7: Create tenant settings
-            settings_created = await self._provision_settings(tenant_id)
             result["provisioned"]["settings"] = settings_created
-            
+
             result["success"] = True
             logger.info(f"Successfully provisioned tenant {tenant_id}: {result['counts']}")
             

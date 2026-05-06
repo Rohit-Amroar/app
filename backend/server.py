@@ -378,11 +378,15 @@ try:
 except Exception as e:
     logger.warning(f"Auth module routes not loaded: {str(e)}")
 
-# Metadata Module
+# Metadata Module — gated for schema_builder (object/field metadata is Schema Builder territory)
 try:
     from modules.metadata import metadata_router
-    app.include_router(metadata_router, prefix="/api", tags=["Objects & Metadata"])
-    logger.info("Metadata module routes loaded successfully")
+    from shared.services.authz_decorators import require_app_access_dep as _gate_meta
+    app.include_router(
+        metadata_router, prefix="/api", tags=["Objects & Metadata"],
+        dependencies=[Depends(_gate_meta("schema_builder"))],
+    )
+    logger.info("Metadata module routes loaded successfully (gated: schema_builder)")
 except Exception as e:
     logger.warning(f"Metadata module routes not loaded: {str(e)}")
 

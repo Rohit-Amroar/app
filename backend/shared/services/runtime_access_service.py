@@ -65,8 +65,15 @@ class RuntimeAccessService:
         return self._legacy_map_cache
 
     async def is_user_super_admin(self, user: dict) -> bool:
-        """True if user is super admin via the legacy flag OR the canonical group."""
-        if user.get("is_super_admin"):
+        """True ONLY for platform-scoped super admins.
+
+        Tenant administrators were historically backfilled with
+        ``cluvik_super_admin`` group membership scoped to their own
+        tenant_id; those rows are NOT super admin and must be ignored
+        here so default-app resolution + setup access don't silently
+        treat tenant admins as platform staff.
+        """
+        if user.get("is_super_admin") and user.get("tenant_id") in (None, "system"):
             return True
         group = await self.db.permission_groups.find_one(
             {"system_key": "cluvik_super_admin", "is_system_group": True},
@@ -80,6 +87,7 @@ class RuntimeAccessService:
                 "assignment_type": "permission_group",
                 "assignment_ref_id": group["id"],
                 "status": "active",
+                "tenant_id": None,  # platform-scoped only
             },
             {"_id": 0, "id": 1},
         )
@@ -188,9 +196,16 @@ class RuntimeAccessService:
         return apps, "legacy_fallback"
 
     async def get_default_app(
-        self, user: dict, apps: list[AppAccessEntry] | None = None
+        self, user: dict,
+        apps: list[AppAccessEntry] | None = None,
+        tenant: dict | None = None,
+        tenant_settings: dict | None = None,
     ) -> AppAccessEntry | None:
-        """Canonical-first default app resolution."""
+        """Canonical-first default app resolution.
+
+        ``tenant`` / ``tenant_settings`` may be passed by callers that
+        already loaded those docs to avoid duplicate Atlas round-trips.
+        """
         if apps is None:
             apps, _ = await self.get_effective_apps(user)
 
@@ -200,9 +215,10 @@ class RuntimeAccessService:
                 return a
 
         # Tier 2: tenants.default_app_code
-        tenant = await self.db.tenants.find_one(
-            {"id": user.get("tenant_id")}, {"_id": 0, "default_app_code": 1}
-        )
+        if tenant is None:
+            tenant = await self.db.tenants.find_one(
+                {"id": user.get("tenant_id")}, {"_id": 0, "default_app_code": 1}
+            )
         desired = (tenant or {}).get("default_app_code")
         if desired:
             for a in apps:
@@ -210,10 +226,11 @@ class RuntimeAccessService:
                     return a
 
         # Tier 3: tenant_settings.default_landing_page → url_to_app
-        settings = await self.db.tenant_settings.find_one(
-            {"tenant_id": user.get("tenant_id")}, {"_id": 0, "default_landing_page": 1}
-        )
-        url = (settings or {}).get("default_landing_page")
+        if tenant_settings is None:
+            tenant_settings = await self.db.tenant_settings.find_one(
+                {"tenant_id": user.get("tenant_id")}, {"_id": 0, "default_landing_page": 1}
+            )
+        url = (tenant_settings or {}).get("default_landing_page")
         if url:
             meta = await self._app_meta()
             for app_code, m in meta.items():
@@ -229,8 +246,12 @@ class RuntimeAccessService:
                 return a
         return None
 
-    async def get_setup_access(self, user: dict) -> dict:
-        """Returns setup utilities visible to the user."""
+    async def get_setup_access(self, user: dict, apps: list[AppAccessEntry] | None = None) -> dict:
+        """Returns setup utilities visible to the user.
+
+        ``apps`` is an optional pre-resolved list (avoids a redundant
+        ``get_effective_apps`` round-trip when the caller already has it).
+        """
         app_meta = await self._app_meta()
         items = []
         for code, meta in app_meta.items():
@@ -246,7 +267,8 @@ class RuntimeAccessService:
         items.sort(key=lambda x: x["app_code"])
         # In Phase 3, canAccess mirrors "user has any apps" — Phase 5 will
         # tighten this to an explicit access_setup permission check.
-        apps, _ = await self.get_effective_apps(user)
+        if apps is None:
+            apps, _ = await self.get_effective_apps(user)
         can_access = any(a.enabled for a in apps) or bool(user.get("is_super_admin"))
         return {"canAccess": can_access, "items": items}
 

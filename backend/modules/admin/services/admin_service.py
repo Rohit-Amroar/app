@@ -2,6 +2,7 @@
 Admin Service - Business logic for Admin Portal
 """
 import os
+import asyncio
 import jwt
 import bcrypt
 from datetime import datetime, timezone, timedelta
@@ -374,6 +375,12 @@ class AdminService:
         6. Enables modules from plan's enabled_modules
         7. Sends verification email so admin can set their own password
         """
+        import time as _time
+        _t0 = _time.time()
+        _step_log: list[tuple[str, float]] = []
+
+        def _mark(label: str):
+            _step_log.append((label, _time.time() - _t0))
         tenant_id = str(uuid.uuid4())
         now = datetime.now(timezone.utc)
         
@@ -459,7 +466,10 @@ class AdminService:
                 "role": "system_administrator",
                 "role_id": "system_administrator",
                 "role_name": "System Administrator",
-                "is_super_admin": True,
+                # Tenant-scoped admin only — NOT a platform super admin.
+                # Platform super-admin status is reserved for users in the
+                # "system" tenant and is granted by Cluvik staff manually.
+                "is_super_admin": False,
                 "is_active": False,  # Inactive until email verification + password set
                 "is_admin_portal_user": False,
                 "password_reset_token": reset_token,
@@ -472,7 +482,8 @@ class AdminService:
             await self.db.users.insert_one(admin_user)
             rollback_actions.append(("user", admin_user_id))
             logger.info(f"Created tenant admin user {admin_user_id} (pending verification)")
-            
+            _mark("user_inserted")
+
             # =========================================================================
             # STEP 3: Provision Tenant Licenses based on plan
             # =========================================================================
@@ -491,12 +502,13 @@ class AdminService:
             except Exception as e:
                 logger.warning(f"Failed to provision licenses for tenant {tenant_id}: {e}")
                 # Continue - licenses can be added later
-            
+            _mark("licenses_provisioned")
+
             # =========================================================================
             # STEP 4: Admin seat assignment handled by provision_licenses_for_plan above
             # =========================================================================
             admin_licenses_assigned = [lp.get("license_code", "") for lp in licenses_provisioned] if licenses_provisioned else []
-            
+
             # =========================================================================
             # STEP 5: Assign Platform Version
             # =========================================================================
@@ -504,13 +516,13 @@ class AdminService:
             try:
                 from .platform_release_service import get_platform_release_service
                 release_service = get_platform_release_service(self.db)
-                
+
                 release_id = tenant_data.get("platform_version_id")
                 if not release_id:
                     default_release = await release_service.get_default_release_for_new_tenants()
                     if default_release:
                         release_id = default_release["id"]
-                
+
                 if release_id:
                     platform_version = await release_service.assign_tenant_version(
                         tenant_id=tenant_id,
@@ -521,79 +533,91 @@ class AdminService:
                     logger.info(f"Assigned platform version to tenant {tenant_id}")
             except Exception as e:
                 logger.warning(f"Failed to assign platform version to tenant {tenant_id}: {e}")
-            
+            _mark("platform_version_assigned")
+
             # =========================================================================
             # STEP 6: Run Tenant Provisioning (CRM objects, layouts, apps, roles)
             # =========================================================================
             industry = tenant_data.get("industry", "general")
-            provisioning_result = await self._provision_tenant(tenant_id, admin_user_id, industry)
-            
+            provisioning_result = await self._provision_tenant(
+                tenant_id, admin_user_id, industry,
+                enabled_modules=module_entitlements,
+            )
+            _mark("crm_provisioned")
+
             # =========================================================================
-            # STEP 7: Enable Modules for the Tenant
+            # STEP 7+8: Enable modules + canonical app-assignments (BULK + PARALLEL)
             # =========================================================================
             try:
-                for module_code in module_entitlements:
-                    await self.db.tenant_modules.update_one(
-                        {"tenant_id": tenant_id, "module_code": module_code},
-                        {
-                            "$set": {
+                from pymongo import UpdateOne
+                if module_entitlements:
+                    ops = [
+                        UpdateOne(
+                            {"tenant_id": tenant_id, "module_code": mc},
+                            {"$set": {
                                 "id": str(uuid.uuid4()),
                                 "tenant_id": tenant_id,
-                                "module_code": module_code,
+                                "module_code": mc,
                                 "is_enabled": True,
                                 "enforcement_level": "HARD_STOP",
                                 "created_at": now,
-                                "updated_at": now
-                            }
-                        },
-                        upsert=True
-                    )
-                logger.info(f"Enabled {len(module_entitlements)} modules for tenant {tenant_id}")
+                                "updated_at": now,
+                            }},
+                            upsert=True,
+                        ) for mc in module_entitlements
+                    ]
+                    await self.db.tenant_modules.bulk_write(ops, ordered=False)
+                    logger.info(f"Enabled {len(module_entitlements)} modules for tenant {tenant_id} (bulk)")
             except Exception as e:
                 logger.warning(f"Failed to enable modules for tenant {tenant_id}: {e}")
+            _mark("modules_enabled")
 
-            # Phase 3 dual-write: populate tenant_app_assignments + super_admin group
+            # Phase 3 dual-write: populate tenant_app_assignments in parallel
+            # NOTE: We DO NOT add tenant admins to the platform-scoped
+            # `cluvik_super_admin` group anymore — that grants
+            # bypass-access to every app and contradicts plan-based
+            # entitlement. Tenant admins gain app access via
+            # `tenant_app_assignments` rows already written below.
             try:
                 from shared.services.platform_sync import (
                     sync_app_assignment_for_module,
-                    sync_super_admin_assignment,
                 )
-                for module_code in module_entitlements:
-                    await sync_app_assignment_for_module(
-                        self.db,
-                        tenant_id=tenant_id,
-                        module_code=module_code,
-                        enabled=True,
-                        updated_by="admin:create_tenant",
-                    )
-                if admin_user_id:
-                    await sync_super_admin_assignment(
-                        self.db,
-                        tenant_id=tenant_id,
-                        user_id=admin_user_id,
-                        granted_by="admin:create_tenant",
-                    )
+                if module_entitlements:
+                    await asyncio.gather(*[
+                        sync_app_assignment_for_module(
+                            self.db,
+                            tenant_id=tenant_id,
+                            module_code=mc,
+                            enabled=True,
+                            updated_by="admin:create_tenant",
+                        ) for mc in module_entitlements
+                    ])
             except Exception as e:
                 logger.error(f"[dual_write] create_tenant sync failed tenant={tenant_id}: {e}")
-            
+            _mark("app_assignments_synced")
+
             # =========================================================================
-            # STEP 8: Always send verification email to tenant admin
+            # STEP 9: Welcome email — fire-and-forget background task so the
+            # API response returns immediately. SendGrid round-trip is ~3-8s.
             # =========================================================================
-            welcome_email_sent = False
+            welcome_email_sent = False  # actual delivery is asynchronous
             is_docflow_tenant = "docflow" in module_entitlements and "crm" not in module_entitlements
             try:
-                await self._send_tenant_admin_welcome_email(
+                _email_kwargs = dict(
                     email=admin_email,
                     first_name=admin_first_name,
                     tenant_name=tenant.get("tenant_name"),
                     reset_token=reset_token,
-                    is_docflow=is_docflow_tenant
+                    is_docflow=is_docflow_tenant,
+                )
+                asyncio.create_task(
+                    self._send_tenant_admin_welcome_email(**_email_kwargs)
                 )
                 welcome_email_sent = True
-                logger.info(f"Sent verification email to {admin_email}")
+                logger.info(f"Scheduled background welcome email to {admin_email}")
             except Exception as e:
-                logger.warning(f"Failed to send verification email: {e}")
-                # Continue - email can be resent later
+                logger.warning(f"Failed to schedule welcome email: {e}")
+            _mark("welcome_email_scheduled")
             
             # =========================================================================
             # Log Audit Event
@@ -645,7 +669,9 @@ class AdminService:
                     "license_assigned": len(admin_licenses_assigned) > 0,
                     "licenses_assigned": admin_licenses_assigned
                 },
-                "verification_email_sent": welcome_email_sent
+                "verification_email_sent": welcome_email_sent,
+                "_timing_ms": {label: int(t * 1000) for label, t in _step_log},
+                "_total_seconds": round(_time.time() - _t0, 2),
             }
             
         except Exception as e:
@@ -703,7 +729,7 @@ class AdminService:
             # Don't raise - email failure shouldn't block tenant creation
             return {"status": "failed", "error": str(e)}
     
-    async def _provision_tenant(self, tenant_id: str, admin_user_id: str, industry: str = "general") -> Dict[str, Any]:
+    async def _provision_tenant(self, tenant_id: str, admin_user_id: str, industry: str = "general", enabled_modules: Optional[list] = None) -> Dict[str, Any]:
         """
         Provision a new tenant with full CRM configuration.
         Uses the shared TenantProvisioningService for consistency with CRM signup flow.
@@ -720,7 +746,8 @@ class AdminService:
                 tenant_id=tenant_id,
                 user_id=admin_user_id,
                 industry=industry,
-                skip_if_exists=False  # Always provision for new tenants from Admin Portal
+                skip_if_exists=False,  # Always provision for new tenants from Admin Portal
+                enabled_modules=enabled_modules,
             )
             
             logger.info(f"Tenant {tenant_id} provisioned via shared service: {result}")

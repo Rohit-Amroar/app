@@ -1,0 +1,69 @@
+[
+  {
+    "scenario": "App Only Plan",
+    "tenant_id": "7c8d7f89-c344-400a-898e-afe1509ea766",
+    "creation_time_s": 11.99,
+    "launcher": [
+      "chatbot",
+      "form_builder"
+    ],
+    "default_landing_page": "/setup/chatbot-manager",
+    "default_app_code": "chatbot",
+    "probes": {
+      "crm_platform_records": 403,
+      "sales_console_records": 404,
+      "task_manager": 403,
+      "flow_builder": 404,
+      "schema_builder": 403,
+      "app_manager": 403,
+      "booking": 404,
+      "docflow": 403,
+      "chatbot_manager": 200,
+      "form_builder": 200
+    }
+  },
+  {
+    "scenario": "Chatbot Only Plan",
+    "tenant_id": "9a152c0f-75e9-4e8c-b9f2-d7652ab6a57b",
+    "creation_time_s": 19.22,
+    "launcher": [
+      "chatbot"
+    ],
+    "default_landing_page": "/setup/chatbot-manager",
+    "default_app_code": "chatbot",
+    "probes": {
+      "crm_platform_records": 403,
+      "sales_console_records": 404,
+      "task_manager": 403,
+      "flow_builder": 404,
+      "schema_builder": 403,
+      "app_manager": 403,
+      "booking": 404,
+      "docflow": 403,
+      "chatbot_manager": 200,
+      "form_builder": 403
+    }
+  },
+  {
+    "scenario": "Form Builder Only Plan",
+    "tenant_id": "7673332b-4716-4fe3-8fc4-659e415ff184",
+    "creation_time_s": 10.61,
+    "launcher": [
+      "form_builder"
+    ],
+    "default_landing_page": "/form-builder",
+    "default_app_code": "form_builder",
+    "probes": {
+      "crm_platform_records": 403,
+      "sales_console_records": 404,
+      "task_manager": 403,
+      "flow_builder": 404,
+      "schema_builder": 403,
+      "app_manager": 403,
+      "booking": 404,
+      "docflow": 403,
+      "chatbot_manager": 403,
+      "form_builder": 200
+    }
+  }
+]

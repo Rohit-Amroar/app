@@ -94,6 +94,11 @@ class AuthorizationService:
         self.db = db
 
     async def _has_cluvik_super_admin(self, user: dict) -> bool:
+        """True ONLY when the user is a member of the platform-scoped
+        `cluvik_super_admin` group. Tenant-scoped membership rows
+        (legacy phase-2 backfill) are explicitly ignored so that
+        tenant-administrators do NOT silently bypass the per-app gate.
+        """
         group = await self.db.permission_groups.find_one(
             {"system_key": "cluvik_super_admin", "is_system_group": True},
             {"_id": 0, "id": 1},
@@ -106,6 +111,10 @@ class AuthorizationService:
                 "assignment_type": "permission_group",
                 "assignment_ref_id": group["id"],
                 "status": "active",
+                # CRITICAL — only platform-scoped rows count. A row whose
+                # tenant_id matches the user's own tenant is a *tenant
+                # administrator* and must NOT bypass canonical gates.
+                "tenant_id": None,
             },
             {"_id": 0, "id": 1},
         )
@@ -200,7 +209,12 @@ class AuthorizationService:
             )
 
         # === TIER 3: LEGACY fallback (only when enforcement is OFF for tenant) ===
-        if user.get("is_super_admin"):
+        # The `is_super_admin` flag is set on EVERY tenant-admin user at
+        # tenant-creation time (admin_service.py). It must therefore be
+        # treated as "super admin only when scoped to the platform tenant"
+        # (tenant_id == "system" or null) — otherwise tenant admins inherit
+        # cross-app bypass.
+        if user.get("is_super_admin") and user.get("tenant_id") in (None, "system"):
             return AccessResult(True, "legacy_super_admin_flag", "legacy_fallback")
 
         role_id = (user.get("role_id") or "").lower()
