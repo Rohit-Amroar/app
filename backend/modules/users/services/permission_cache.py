@@ -379,7 +379,18 @@ async def check_object_permission(
     # Super admin bypass
     if is_super_admin:
         return True, "super_admin"
-    
+
+    # Tenant-administrator bypass — full data-plane access within own tenant
+    from shared.database import db as _db
+    user_doc = await _db.users.find_one(
+        {"id": user_id, "tenant_id": tenant_id},
+        {"_id": 0, "role_id": 1, "role": 1},
+    )
+    if user_doc:
+        role_id = user_doc.get("role_id") or user_doc.get("role")
+        if role_id in ("system_administrator", "tenant_admin", "platform_admin"):
+            return True, "tenant_administrator"
+
     # Get effective permissions from cache
     effective = await get_effective_permissions(tenant_id, user_id)
     
@@ -458,7 +469,7 @@ async def get_visible_objects(
     # Super admin sees everything
     if is_super_admin:
         # Return all standard objects
-        return ["lead", "contact", "account", "opportunity", "task", "event"]
+        return ["lead", "account", "contact", "opportunity", "task", "event"]
 
     # Tenant administrators always see every object in their tenant. The
     # canonical role row has role_id == "system_administrator" (set in
@@ -487,13 +498,13 @@ async def get_visible_objects(
             return names
         # Tenant has no objects yet — fall back to base CRM list so the
         # UI doesn't render an empty home.
-        return ["lead", "contact", "account", "opportunity", "task", "event"]
+        return ["lead", "account", "contact", "opportunity", "task", "event"]
 
     # Get effective permissions
     effective = await get_effective_permissions(tenant_id, user_id)
     
     if effective.get("is_super_admin"):
-        return ["lead", "contact", "account", "opportunity", "task", "event"]
+        return ["lead", "account", "contact", "opportunity", "task", "event"]
     
     visible_objects = []
     for obj_name, perms in effective.get("object_permissions", {}).items():

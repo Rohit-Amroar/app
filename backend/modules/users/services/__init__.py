@@ -45,7 +45,17 @@ async def check_permission(
         if getattr(current_user, 'is_super_admin', False):
             logger.debug(f"Super Admin {current_user.email} - bypassing permission check for {action} on {object_name}")
             return True
-        
+
+        # Step 1b: Tenant Administrators have full access within their own
+        # tenant. They are intentionally NOT marked as platform super-admin
+        # (that flag is reserved for Cluvik staff), but they own their
+        # tenant's data plane and must be able to CRUD records without
+        # carrying an explicit permission_set assignment.
+        role_id = getattr(current_user, 'role_id', None) or getattr(current_user, 'role', None)
+        if role_id in ('system_administrator', 'tenant_admin', 'platform_admin'):
+            logger.debug(f"Tenant Admin {current_user.email} (role={role_id}) - bypassing permission check for {action} on {object_name}")
+            return True
+
         # Step 2: Check aggregated permissions using cache
         has_permission, reason = await check_object_permission(
             tenant_id=current_user.tenant_id,

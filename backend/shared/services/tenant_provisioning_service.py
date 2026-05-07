@@ -136,10 +136,10 @@ class TenantProvisioningService:
         
         return result
     
-    # Only these 5 standard objects are auto-provisioned at tenant
-    # creation. Contact + EmailMessage are no longer auto-seeded; users
-    # can still add them manually as custom objects in Schema Builder.
-    STANDARD_OBJECTS_WHITELIST = ("lead", "account", "opportunity", "task", "event")
+    # The 6 standard CRM objects auto-provisioned at tenant creation.
+    # EmailMessage is NOT auto-seeded (users can add it manually as a
+    # custom object in Schema Builder).
+    STANDARD_OBJECTS_WHITELIST = ("lead", "account", "contact", "opportunity", "task", "event")
 
     async def _provision_base_crm_objects(self, tenant_id: str) -> int:
         """Provision base CRM objects (Lead, Account, Opportunity, Task, Event)."""
@@ -273,7 +273,7 @@ class TenantProvisioningService:
             from modules.lightning_builder.services.lightning_layout_service import LightningLayoutService
             layout_service = LightningLayoutService(self.db)
 
-            layout_objects = ["lead", "account", "opportunity", "task", "event"]
+            layout_objects = ["lead", "account", "contact", "opportunity", "task", "event"]
             await layout_service.seed_system_layouts(
                 tenant_id=tenant_id,
                 object_names=layout_objects,
