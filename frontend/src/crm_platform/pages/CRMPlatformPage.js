@@ -4,6 +4,7 @@ import SalesConsolePageNew from './SalesConsolePageNew';
 import platformService from '../services/platformService';
 
 const CRMPlatformPage = () => {
+  const navigate = useNavigate();
   const [tenantId, setTenantId] = useState(null);
   const [initialized, setInitialized] = useState(false);
   const [error, setError] = useState(null);
