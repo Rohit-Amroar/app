@@ -67,7 +67,20 @@ const CreateTenantPage = () => {
   }, []);
 
   const updateField = (field, value) => {
-    setForm((prev) => ({ ...prev, [field]: value }));
+    setForm((prev) => {
+      const next = { ...prev, [field]: value };
+      // When the plan changes to one that does NOT include CRM/Sales
+      // Console, clear out the industry value so it isn't accidentally
+      // submitted (the field is also hidden in the UI).
+      if (field === 'plan') {
+        const newPlan = plans.find((p) => p.api_name === value);
+        const mods = newPlan?.enabled_modules || [];
+        if (!mods.includes('crm') && !mods.includes('sales_console')) {
+          next.industry = '';
+        }
+      }
+      return next;
+    });
   };
 
   const selectedPlan = plans.find((p) => p.api_name === form.plan);
@@ -211,21 +224,32 @@ const CreateTenantPage = () => {
                 />
               </FormField>
             </div>
-            <div className="mt-4">
-              <FormField label="Industry">
-                <select
-                  value={form.industry}
-                  onChange={(e) => updateField('industry', e.target.value)}
-                  className="w-full h-9 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  data-testid="industry-select"
-                >
-                  <option value="">Select industry...</option>
-                  {INDUSTRIES.map((i) => (
-                    <option key={i} value={i.toLowerCase()}>{i}</option>
-                  ))}
-                </select>
-              </FormField>
-            </div>
+            {(() => {
+              const mods = selectedPlan?.enabled_modules || [];
+              const needsIndustry = mods.includes('crm') || mods.includes('sales_console');
+              if (!needsIndustry) return null;
+              return (
+                <div className="mt-4">
+                  <FormField label="Industry">
+                    <select
+                      value={form.industry}
+                      onChange={(e) => updateField('industry', e.target.value)}
+                      className="w-full h-9 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      data-testid="industry-select"
+                    >
+                      <option value="">Select industry...</option>
+                      {INDUSTRIES.map((i) => (
+                        <option key={i} value={i.toLowerCase()}>{i}</option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Industry seeds optional CRM templates. Only shown for plans
+                      that include CRM or Sales Console.
+                    </p>
+                  </FormField>
+                </div>
+              );
+            })()}
           </Card>
 
           {/* Card 2: Admin User */}

@@ -378,15 +378,17 @@ try:
 except Exception as e:
     logger.warning(f"Auth module routes not loaded: {str(e)}")
 
-# Metadata Module — gated for schema_builder (object/field metadata is Schema Builder territory)
+# Metadata Module — gated for sales_console (this is the CRM/Sales-Console
+# data plane — objects, records, fields. Schema Builder consumes from the
+# same data but its dedicated authoring routes live at /api/schema-builder).
 try:
     from modules.metadata import metadata_router
     from shared.services.authz_decorators import require_app_access_dep as _gate_meta
     app.include_router(
         metadata_router, prefix="/api", tags=["Objects & Metadata"],
-        dependencies=[Depends(_gate_meta("schema_builder"))],
+        dependencies=[Depends(_gate_meta("sales_console"))],
     )
-    logger.info("Metadata module routes loaded successfully (gated: schema_builder)")
+    logger.info("Metadata module routes loaded successfully (gated: sales_console)")
 except Exception as e:
     logger.warning(f"Metadata module routes not loaded: {str(e)}")
 
@@ -697,11 +699,16 @@ try:
     app.include_router(workspace_router, tags=["CRM Platform - Workspace"], dependencies=[Depends(require_app_access_dep("sales_console"))])
     app.include_router(console_router, tags=["CRM Platform - Console"], dependencies=[Depends(require_app_access_dep("sales_console"))])
     app.include_router(crm_records_router, tags=["CRM Records"], dependencies=[Depends(require_app_access_dep("sales_console"))])
-    # Lightning Page Builder is a separate app — gated under canonical `lightning_builder` (Round 1 / Workstream C).
+    # Lightning Page Builder — split-tier gating:
+    # READ endpoints (resolve / get-by-object / list) are required to
+    # render standard CRM object detail pages, so they are gated only
+    # by `sales_console`. The WRITE endpoints (create / update / delete /
+    # seed Lightning pages) carry an additional `lightning_builder`
+    # dependency on each route definition (see lightning_layout_routes.py).
     app.include_router(
         lightning_router,
         tags=["Lightning Page Builder"],
-        dependencies=[Depends(require_app_access_dep("lightning_builder"))],
+        dependencies=[Depends(require_app_access_dep("sales_console"))],
     )
     logger.info("CRM Platform routes loaded successfully")
 except Exception as e:

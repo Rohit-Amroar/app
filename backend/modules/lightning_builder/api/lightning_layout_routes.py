@@ -11,6 +11,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirna
 
 from shared.auth import get_current_user_dict
 from shared.database import db
+from shared.services.authz_decorators import require_app_access_dep
+
+# Endpoint-level dependency: write operations (create/edit/delete/seed
+# Lightning pages) require the optional `lightning_builder` entitlement.
+# Read operations stay open to anyone with `sales_console` (gated at
+# router-mount time in server.py) so standard CRM object pages always
+# render even on plans that did not buy Lightning Builder.
+_require_builder = Depends(require_app_access_dep("lightning_builder"))
 
 from ..services.lightning_layout_service import LightningLayoutService
 
@@ -20,7 +28,7 @@ async def get_db() -> AsyncIOMotorDatabase:
     """Dependency to get database connection"""
     return db
 
-@router.post("/layouts")
+@router.post("/layouts", dependencies=[_require_builder])
 async def create_layout(
     layout_data: Dict[str, Any],
     db: AsyncIOMotorDatabase = Depends(get_db),
@@ -273,7 +281,7 @@ async def get_layout_by_id(
     
     return {"layout": layout}
 
-@router.put("/layouts/{layout_id}")
+@router.put("/layouts/{layout_id}", dependencies=[_require_builder])
 async def update_layout(
     layout_id: str,
     update_data: Dict[str, Any],
@@ -299,7 +307,7 @@ async def update_layout(
     
     return {"layout": layout, "message": "Layout updated successfully"}
 
-@router.delete("/layouts/{layout_id}")
+@router.delete("/layouts/{layout_id}", dependencies=[_require_builder])
 async def delete_layout(
     layout_id: str,
     db: AsyncIOMotorDatabase = Depends(get_db),
@@ -386,7 +394,7 @@ async def resolve_layout(
     return result
 
 
-@router.post("/layouts/seed")
+@router.post("/layouts/seed", dependencies=[_require_builder])
 async def seed_system_layouts(
     object_names: List[str] = None,
     db: AsyncIOMotorDatabase = Depends(get_db),

@@ -459,7 +459,36 @@ async def get_visible_objects(
     if is_super_admin:
         # Return all standard objects
         return ["lead", "contact", "account", "opportunity", "task", "event"]
-    
+
+    # Tenant administrators always see every object in their tenant. The
+    # canonical role row has role_id == "system_administrator" (set in
+    # admin_service.create_tenant); they intentionally do NOT carry
+    # platform-scoped super-admin status, but inside their own tenant
+    # they have full visibility.
+    from shared.database import db as _db
+    user_doc = await _db.users.find_one(
+        {"id": user_id, "tenant_id": tenant_id},
+        {"_id": 0, "role_id": 1},
+    )
+    if user_doc and user_doc.get("role_id") in (
+        "system_administrator", "platform_admin", "tenant_admin",
+    ):
+        # Return every object that exists for this tenant — both
+        # standard and custom — so the Sales Console launcher / Home /
+        # nav tabs render every record-bearing object.
+        names: list[str] = []
+        async for o in _db.tenant_objects.find(
+            {"tenant_id": tenant_id},
+            {"_id": 0, "object_name": 1},
+        ):
+            if o.get("object_name"):
+                names.append(o["object_name"])
+        if names:
+            return names
+        # Tenant has no objects yet — fall back to base CRM list so the
+        # UI doesn't render an empty home.
+        return ["lead", "contact", "account", "opportunity", "task", "event"]
+
     # Get effective permissions
     effective = await get_effective_permissions(tenant_id, user_id)
     

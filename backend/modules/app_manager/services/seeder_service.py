@@ -201,18 +201,10 @@ async def seed_default_sales_app(
             {
                 "id": str(uuid.uuid4()),
                 "type": NavItemType.OBJECT.value,
-                "reference_id": "contact",
-                "label": "Contacts",
-                "icon": "users",
-                "order": 3
-            },
-            {
-                "id": str(uuid.uuid4()),
-                "type": NavItemType.OBJECT.value,
                 "reference_id": "opportunity",
                 "label": "Opportunities",
                 "icon": "target",
-                "order": 4
+                "order": 3
             },
             {
                 "id": str(uuid.uuid4()),
@@ -220,6 +212,14 @@ async def seed_default_sales_app(
                 "reference_id": "task",
                 "label": "Tasks",
                 "icon": "check-square",
+                "order": 4
+            },
+            {
+                "id": str(uuid.uuid4()),
+                "type": NavItemType.OBJECT.value,
+                "reference_id": "event",
+                "label": "Events",
+                "icon": "calendar",
                 "order": 5
             }
         ],

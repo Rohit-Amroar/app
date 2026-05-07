@@ -91,15 +91,18 @@ class TenantProvisioningService:
             settings_task = asyncio.create_task(self._provision_settings(tenant_id))
 
             if needs_crm:
-                # Step 1+2: base + industry objects (sequential — second
-                # depends on first completing)
+                # Step 1: base standard objects (Lead, Account, Opportunity, Task, Event)
                 base_count = await self._provision_base_crm_objects(tenant_id)
                 result["provisioned"]["base_objects"] = True
                 result["counts"]["base_objects"] = base_count
 
-                industry_count = await self._provision_industry_objects(tenant_id, industry)
-                result["provisioned"]["industry_objects"] = True
-                result["counts"]["industry_objects"] = industry_count
+                # Step 2: industry-specific objects — DISABLED.
+                # Per product requirement (2026-02), tenant creation
+                # provisions only the 5 standard CRM objects above.
+                # Industry templates are kept as a manual-import option in
+                # Schema Builder rather than an auto-provisioning step.
+                result["provisioned"]["industry_objects"] = False
+                result["counts"]["industry_objects"] = 0
 
                 # Steps 3+4: layouts + sales_app can run in parallel
                 layouts_task = asyncio.create_task(self._provision_layouts(tenant_id, user_id))
@@ -133,30 +136,40 @@ class TenantProvisioningService:
         
         return result
     
+    # Only these 5 standard objects are auto-provisioned at tenant
+    # creation. Contact + EmailMessage are no longer auto-seeded; users
+    # can still add them manually as custom objects in Schema Builder.
+    STANDARD_OBJECTS_WHITELIST = ("lead", "account", "opportunity", "task", "event")
+
     async def _provision_base_crm_objects(self, tenant_id: str) -> int:
-        """Provision base CRM objects (Lead, Account, Contact, etc.)"""
+        """Provision base CRM objects (Lead, Account, Opportunity, Task, Event)."""
         try:
             from shared.constants.base_crm_template import get_base_crm_objects
         except ImportError:
             logger.warning("Could not import base_crm_template, using fallback")
             return await self._provision_fallback_objects(tenant_id)
-        
+
         base_crm_objects = get_base_crm_objects()
         count = 0
-        
+
         for object_name, object_config in base_crm_objects.items():
-            # Check if object already exists
+            canonical_name = object_config.get("object_name", object_name)
+            # Skip anything outside the standard whitelist (no Contact /
+            # EmailMessage / industry overlays).
+            if canonical_name not in self.STANDARD_OBJECTS_WHITELIST:
+                continue
+
             existing = await self.db.tenant_objects.find_one({
                 "tenant_id": tenant_id,
-                "object_name": object_config.get("object_name", object_name)
+                "object_name": canonical_name,
             })
             if existing:
                 continue
-            
+
             object_doc = {
                 "id": str(uuid.uuid4()),
                 "tenant_id": tenant_id,
-                "object_name": object_config.get("object_name", object_name),
+                "object_name": canonical_name,
                 "object_label": object_config.get("object_label", object_name.title()),
                 "object_plural": object_config.get("object_plural", f"{object_name.title()}s"),
                 "fields": object_config.get("fields", {}),
@@ -164,16 +177,17 @@ class TenantProvisioningService:
                 "icon": object_config.get("icon"),
                 "is_custom": object_config.get("is_custom", False),
                 "is_system": object_config.get("is_system", True),
+                "is_standard": True,
                 "enable_activities": object_config.get("enable_activities", False),
                 "enable_search": object_config.get("enable_search", True),
                 "enable_reports": object_config.get("enable_reports", True),
-                "created_at": datetime.now(timezone.utc)
+                "created_at": datetime.now(timezone.utc),
             }
-            
+
             await self.db.tenant_objects.insert_one(object_doc)
             count += 1
-        
-        logger.info(f"Provisioned {count} base CRM objects for tenant {tenant_id}")
+
+        logger.info(f"Provisioned {count} standard CRM objects for tenant {tenant_id}")
         return count
     
     async def _provision_fallback_objects(self, tenant_id: str) -> int:
@@ -254,12 +268,12 @@ class TenantProvisioningService:
         return count
     
     async def _provision_layouts(self, tenant_id: str, user_id: str) -> int:
-        """Provision standard Lightning layouts"""
+        """Provision standard Lightning layouts for the 5 standard CRM objects."""
         try:
             from modules.lightning_builder.services.lightning_layout_service import LightningLayoutService
             layout_service = LightningLayoutService(self.db)
-            
-            layout_objects = ["lead", "opportunity", "contact", "account", "task", "event", "emailmessage"]
+
+            layout_objects = ["lead", "account", "opportunity", "task", "event"]
             await layout_service.seed_system_layouts(
                 tenant_id=tenant_id,
                 object_names=layout_objects,
