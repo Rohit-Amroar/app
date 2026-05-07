@@ -44,15 +44,20 @@ const CRMPlatformPage = () => {
         setInitialized(true);
       } catch (error) {
         console.error('Failed to initialize platform:', error);
-        // Round 2 follow-up: when CRM Platform initialization 403s (typically
-        // because the user/tenant has no `sales_console` app access), bounce
-        // to a safe destination instead of rendering a dead error screen.
+        // Round 2 follow-up: when CRM Platform initialization 403s
+        // (typically because the user/tenant has no `sales_console`
+        // app access), bounce to a safe destination instead of a
+        // dead error screen. ONLY redirect when we can confirm the
+        // user has no apps OR they belong on a different app — never
+        // redirect a user who is genuinely entitled to /crm-platform
+        // (otherwise this becomes an infinite-bounce / access-pending
+        // false positive).
         const status = error?.response?.status;
         if (status === 403) {
-          // Prefer the user's actual default app from /api/runtime/shell.
-          // Falls back to /access-pending if no apps are entitled.
           try {
-            const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+            const token =
+              localStorage.getItem('token') ||
+              localStorage.getItem('access_token');
             const apiUrl = process.env.REACT_APP_BACKEND_URL || '';
             const r = await fetch(`${apiUrl}/api/runtime/shell`, {
               headers: { Authorization: token ? `Bearer ${token}` : '' },
@@ -60,22 +65,38 @@ const CRMPlatformPage = () => {
             if (r.ok) {
               const shell = await r.json();
               const def = shell?.defaultLandingApp;
-              if (def?.legacy_route && def.legacy_route !== '/crm-platform') {
-                navigate(def.legacy_route, { replace: true });
-                return;
-              }
-              if (def?.route && def.route !== '/sales-console') {
-                navigate(def.route, { replace: true });
-                return;
-              }
-              if (Array.isArray(shell?.launcherItems) && shell.launcherItems.length === 0) {
+              const apps = Array.isArray(shell?.launcherItems)
+                ? shell.launcherItems
+                : [];
+              const entitledHere =
+                def?.legacy_route === '/crm-platform' ||
+                def?.route === '/sales-console' ||
+                apps.some((a) => a.app_code === 'sales_console');
+
+              // Tenant truly has no apps → access-pending is the right page
+              if (apps.length === 0) {
                 navigate('/access-pending', { replace: true });
                 return;
               }
+              // Belongs on a *different* app → forward there
+              if (!entitledHere) {
+                if (def?.legacy_route) {
+                  navigate(def.legacy_route, { replace: true });
+                  return;
+                }
+                if (def?.route) {
+                  navigate(def.route, { replace: true });
+                  return;
+                }
+              }
+              // Entitled to /crm-platform but the initialize call still
+              // 403'd → fall through to the inline error UI so the user
+              // can retry, instead of incorrectly routing to
+              // access-pending.
             }
-          } catch { /* fall through to error UI */ }
-          navigate('/access-pending', { replace: true });
-          return;
+          } catch {
+            /* fall through to error UI */
+          }
         }
         setError(error.message || 'Failed to initialize CRM Platform');
         // Set initialized to true anyway to show the UI
