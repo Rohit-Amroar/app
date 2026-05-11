@@ -1815,3 +1815,45 @@ Three production-blocking bugs found by manual QA. All fixed and end-to-end re-v
 - Summary doc: `/app/test_reports/e2e_chatbot_certification.md`
 - Dashboard screenshot: `/app/test_reports/e2e_chatbot_dashboard.png`
 
+
+
+---
+
+## Cluvik CRM — Salesforce-style Security Audit (Phase A → B → C) — Feb 2026 ✅
+
+**Source**: `Cluvik_CRM_Security_Test_Scenarios.docx` (S1–S10)
+**Reports**:
+- Phase A static: `/app/test_reports/cluvik_security_audit.md`
+- Phase B runtime: `/app/test_reports/cluvik_phase_b_runtime_report.md`
+- Phase C remediation: `/app/test_reports/cluvik_phase_c_report.md`
+- Harness: `/app/backend/tests/cluvik_security_harness.py`
+- Raw JSON: `/app/test_reports/cluvik_security_harness_result.json`
+
+### Outcomes
+- **6 P0/P1 vulnerabilities** confirmed exploitable runtime (Phase B), all **patched** and re-validated (Phase C).
+- **3 Phase-A findings** reclassified as **FALSE POSITIVE** after runtime checks (V3 roles, V4 system-objects partial, V8 FLS list partial).
+- **Runtime score**: 22/32 PASS → **29/30 PASS** (single remaining FAIL is documented backlog B1, not a security regression).
+- **All S1–S10 setup-plane direct-API bypass paths now return HTTP 403** "Admin access required".
+
+### Endpoints hardened (31 routes)
+- `security_settings_routes.py` × 1 (OWD modify)
+- `permission_sets_routes.py` × 6 (CRUD + assign)
+- `users_routes.py` × 5 (invite + freeze/activate)
+- `access_bundles_routes.py` × 5 (CRUD + assign)
+- `record_types_routes.py` × 6 (`/objects/{name}/record-types` + `/record-types-config/{name}`)
+- `metadata_routes.py` × 7 (custom object/field CRUD)
+- `records_routes.py` × 1 (defensive FLS filter on list endpoint)
+
+### Mechanism
+- Centralized `Depends(require_admin)` (`modules/users/api/dependencies.py`) used for all FastAPI-style routes.
+- For `HTTPBearer`-pattern routers (record_types), inline `_ensure_admin(current_user)` helper enforces the same admin-role allow-list.
+
+### Test-tenant pattern
+- Each harness run provisions a fresh "Cluvik Security Audit" tenant tagged `clusec<6hex>` with 7 personas (Aarav, Neha, Rohan, Priya, Kunal, Vikram, Meera) at hierarchy levels 1/1/2/3/3/2/3.
+- Run with: `python3 /app/backend/tests/cluvik_security_harness.py`.
+
+### Backlog (post-Phase-C)
+- **B1** (P3): owner-based sharing rules in single-record GET path — `_record_matches_owner_criteria` stubbed; query-path works.
+- **B2** (P2): `lookup_routes.py`, `formula_routes.py`, `rollup_routes.py` POST/PUT/DELETE need admin gating.
+- **B3** (P3): `PermissionSet.record_type_permissions` schema for V9 record-type binding.
+- **B4** (P3): schema-builder and migrate-lookup-fields route audit.

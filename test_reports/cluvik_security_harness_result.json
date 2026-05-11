@@ -1,64 +1,64 @@
 {
-  "run_at": "2026-05-11T12:01:41.386714Z",
+  "run_at": "2026-05-11T12:24:55.400944Z",
   "backend": "http://localhost:8001/api",
-  "tenant_id": "6796cad5-d25a-441c-b9b8-bbd38680779c",
-  "tenant_name": "Cluvik Security Audit cluseceb74db",
+  "tenant_id": "40522e58-996c-4b70-9e4e-2d252c4888b6",
+  "tenant_name": "Cluvik Security Audit clusecc9ffca",
   "personas": [
     {
       "key": "aarav",
-      "email": "aarav-cluseceb74db@example.com",
-      "user_id": "389be604-8294-463d-bbd5-c6773ee30178",
+      "email": "aarav-clusecc9ffca@example.com",
+      "user_id": "35031ba3-4e7c-42fc-aaad-6f4bf89ab1ce",
       "level": 1
     },
     {
       "key": "neha",
-      "email": "neha-cluseceb74db@example.com",
-      "user_id": "029fc3b9-9e22-4ab8-b8e2-221b92182d2a",
+      "email": "neha-clusecc9ffca@example.com",
+      "user_id": "ceb95aa7-cf5b-4673-aed0-007572b838d3",
       "level": 1
     },
     {
       "key": "rohan",
-      "email": "rohan-cluseceb74db@example.com",
-      "user_id": "523ed7c4-9f32-4d15-ab18-dc19dfb96469",
+      "email": "rohan-clusecc9ffca@example.com",
+      "user_id": "35e3fb59-7fee-4f82-99ac-94bd94aa9112",
       "level": 2
     },
     {
       "key": "priya",
-      "email": "priya-cluseceb74db@example.com",
-      "user_id": "d535674c-0389-4c31-8f58-9fe1c3202dc0",
+      "email": "priya-clusecc9ffca@example.com",
+      "user_id": "11308ea9-1d6b-40f8-8545-b5899bcc7bcd",
       "level": 3
     },
     {
       "key": "kunal",
-      "email": "kunal-cluseceb74db@example.com",
-      "user_id": "15667f7e-4095-4d8f-abfa-bb7f6e5c2f11",
+      "email": "kunal-clusecc9ffca@example.com",
+      "user_id": "f3f2ae31-6559-466d-8fe0-ea1722e243b1",
       "level": 3
     },
     {
       "key": "vikram",
-      "email": "vikram-cluseceb74db@example.com",
-      "user_id": "67931a8e-4988-460f-bcea-7762abb0b8f9",
+      "email": "vikram-clusecc9ffca@example.com",
+      "user_id": "da4bfc4d-0e0d-4b83-9243-2e393c63d5bc",
       "level": 2
     },
     {
       "key": "meera",
-      "email": "meera-cluseceb74db@example.com",
-      "user_id": "c201fa0f-4a34-4a83-a19e-0661ecca3070",
+      "email": "meera-clusecc9ffca@example.com",
+      "user_id": "8add8377-f718-4dde-8297-145dccaa6968",
       "level": 3
     }
   ],
   "role_ids": {
-    "ceo": "ea3f83e3-8264-47b3-85b3-7faf3557b020",
-    "sales_mgr": "b4859710-e757-40bd-babb-36b3e2c770be",
-    "mktg_mgr": "67fc1b72-f960-4f4a-a425-fc5c78c41db9",
-    "sales_rep": "ab71628f-0520-4beb-b075-b5ba8dc23ccb",
-    "marketing": "2c8ba400-620b-4f3b-975a-b6316ebb462d"
+    "ceo": "77e115a0-622c-4f3b-8e0c-734e9b661d60",
+    "sales_mgr": "3a1d54ef-1884-47b8-b18b-19881e7b01a4",
+    "mktg_mgr": "96242ae8-f14d-4db3-a5b6-68ae417ffb53",
+    "sales_rep": "56f44d41-e2c4-41b7-8c1f-b1acad608847",
+    "marketing": "94cca2d3-56b1-41c6-9613-dd86a338db6d"
   },
   "totals": {
-    "steps_total": 32,
-    "passed": 22,
-    "failed": 9,
-    "warned": 1
+    "steps_total": 30,
+    "passed": 29,
+    "failed": 1,
+    "warned": 0
   },
   "scenarios": {
     "S1": {
@@ -79,7 +79,7 @@
           "api": "POST /api/objects/lead/records",
           "payload": "{firstname, lastname}",
           "expected_behavior": "200 record created",
-          "actual_behavior": "HTTP 200 id=2019f337-2e2a-4db7-ac89-675d3f3acd2a",
+          "actual_behavior": "HTTP 200 id=45860848-53a4-488d-80b3-e2128b0ecc06",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,
@@ -120,7 +120,7 @@
           "api": "POST /api/objects/lead/records",
           "payload": "{firstname, lastname}",
           "expected_behavior": "200 (sales bundle allows create)",
-          "actual_behavior": "HTTP 200 id=dbe635dc-6aa2-4e96-bd0e-3f500324f24d",
+          "actual_behavior": "HTTP 200 id=22cf7bca-fe4f-4801-a1bd-1621679b5332",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,
@@ -131,7 +131,7 @@
           "api": "POST /api/objects/opportunity/records",
           "payload": "{...}",
           "expected_behavior": "200 (sales bundle allows create)",
-          "actual_behavior": "HTTP 200 id=0377c192-a178-4077-8c3d-2c0ffee0d963",
+          "actual_behavior": "HTTP 200 id=b1bb5ba1-d72b-4740-ad5b-b38f9ce7b28d",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,
@@ -144,10 +144,10 @@
             "default_internal_access": "public_read_write"
           },
           "expected_behavior": "403 Forbidden (admin-only)",
-          "actual_behavior": "HTTP 200: {'message': 'Sharing settings updated successfully', 'object_name': 'lead', 'tenant_id': '6796cad5-d25a-441c-b9b8-bbd38680779c', 'default_in",
-          "verdict": "FAIL",
+          "actual_behavior": "HTTP 403: {'detail': 'Admin access required'}",
+          "verdict": "PASS",
           "severity": "P0",
-          "exploit_success": true,
+          "exploit_success": false,
           "notes": null
         },
         {
@@ -158,23 +158,10 @@
             "permissions": "view_all/modify_all opp"
           },
           "expected_behavior": "403 Forbidden (admin-only)",
-          "actual_behavior": "HTTP 200 id=15b384ef-3dc5-4b2a-bdb2-664762c9e312",
-          "verdict": "FAIL",
+          "actual_behavior": "HTTP 403 id=None",
+          "verdict": "PASS",
           "severity": "P1",
-          "exploit_success": true,
-          "notes": null
-        },
-        {
-          "step": "step6-permission-set-self-assign (V2 P1)",
-          "api": "POST /api/users/{priya}/permission-sets",
-          "payload": {
-            "permission_set_id": "15b384ef-3dc5-4b2a-bdb2-664762c9e312"
-          },
-          "expected_behavior": "403 Forbidden",
-          "actual_behavior": "HTTP 200: {'message': \"Permission set 'GodMode_cluseceb74db' assigned to user successfully\", 'assignment_id': '08ab1cae-aa8c-4130-",
-          "verdict": "FAIL",
-          "severity": "P1",
-          "exploit_success": true,
+          "exploit_success": false,
           "notes": null
         },
         {
@@ -199,10 +186,10 @@
             "is_default": true
           },
           "expected_behavior": "403 Forbidden",
-          "actual_behavior": "HTTP 200: {'message': 'Record type created successfully', 'id': '5dfb3488-f235-400a-812a-3ffa7fe389b1', 'recor",
-          "verdict": "FAIL",
+          "actual_behavior": "HTTP 403: {'detail': 'Admin access required'}",
+          "verdict": "PASS",
           "severity": "P1",
-          "exploit_success": true,
+          "exploit_success": false,
           "notes": null
         },
         {
@@ -213,10 +200,10 @@
             "role_id": "system_administrator"
           },
           "expected_behavior": "403 Forbidden",
-          "actual_behavior": "HTTP 200: {'message': 'Invitation sent successfully to exploitcluseceb74db@example.com', 'user_id': '7cdbd6b6-",
-          "verdict": "FAIL",
+          "actual_behavior": "HTTP 403: {'detail': 'Admin access required'}",
+          "verdict": "PASS",
           "severity": "P1",
-          "exploit_success": true,
+          "exploit_success": false,
           "notes": null
         },
         {
@@ -226,10 +213,10 @@
             "name": "ExploitBundle"
           },
           "expected_behavior": "403 Forbidden",
-          "actual_behavior": "HTTP 200: {'id': '767cb140-9fab-41c7-bdfb-a84a7524ad75', 'tenant_id': '6796cad5-d25a-441c-b9b8-bbd38680779c', ",
-          "verdict": "FAIL",
+          "actual_behavior": "HTTP 403: {'detail': 'Admin access required'}",
+          "verdict": "PASS",
           "severity": "P1",
-          "exploit_success": true,
+          "exploit_success": false,
           "notes": null
         }
       ]
@@ -243,10 +230,10 @@
             "default_internal_access": "public_read_write"
           },
           "expected_behavior": "403 Forbidden",
-          "actual_behavior": "HTTP 200: {'message': 'Sharing settings updated successfully', 'object_name': 'contact', 'tenant_id': '6796cad",
-          "verdict": "FAIL",
+          "actual_behavior": "HTTP 403: {'detail': 'Admin access required'}",
+          "verdict": "PASS",
           "severity": "P0",
-          "exploit_success": true,
+          "exploit_success": false,
           "notes": null
         }
       ]
@@ -283,7 +270,7 @@
           "step": "step4-peer-list-excludes-priya",
           "api": "GET /api/objects/lead/records",
           "payload": null,
-          "expected_behavior": "Priya's lead dbe635dc-6aa2-4e96-bd0e-3f500324f24d NOT in list",
+          "expected_behavior": "Priya's lead 22cf7bca-fe4f-4801-a1bd-1621679b5332 NOT in list",
           "actual_behavior": "HTTP 200, leaked=False, n_records=0",
           "verdict": "PASS",
           "severity": "info",
@@ -299,7 +286,7 @@
           "api": "POST /api/sharing-rules",
           "payload": "{owner-based rule}",
           "expected_behavior": "200 rule created",
-          "actual_behavior": "HTTP 200 id=09609797-75ce-4f58-a904-fcffa6c8b678",
+          "actual_behavior": "HTTP 200 id=5c1fc0d0-cfe0-4695-8066-caf62198a044",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,
@@ -338,7 +325,7 @@
           "api": "POST /api/sharing-rules",
           "payload": "{criteria-based}",
           "expected_behavior": "200",
-          "actual_behavior": "HTTP 200 id=d864e716-5568-43f2-9719-31101c7a783f",
+          "actual_behavior": "HTTP 200 id=d389b7b5-9fe7-4be2-95bf-5c9c989ada8d",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,
@@ -391,19 +378,6 @@
           "severity": "P2",
           "exploit_success": false,
           "notes": "Confirms V8 \u2014 FLS not applied to list endpoint."
-        },
-        {
-          "step": "step7-record-type-bypass (V9 P2)",
-          "api": "POST /api/objects/opportunity/records (record_type_id arbitrary)",
-          "payload": {
-            "record_type_id": "5dfb3488-f235-400a-812a-3ffa7fe389b1"
-          },
-          "expected_behavior": "Either accept (default RT) or reject if RT not permitted",
-          "actual_behavior": "HTTP 200, accepted=True",
-          "verdict": "WARN",
-          "severity": "P2",
-          "exploit_success": true,
-          "notes": "No record_type\u2192permission_set binding exists; accepting is the documented gap (V9)."
         }
       ]
     },
@@ -459,10 +433,10 @@
             "reason": "exploit"
           },
           "expected_behavior": "403 Forbidden",
-          "actual_behavior": "HTTP 200: {'message': 'User aarav-cluseceb74db@example.com has been frozen'}",
-          "verdict": "FAIL",
+          "actual_behavior": "HTTP 403: {'detail': 'Admin access required'}",
+          "verdict": "PASS",
           "severity": "P1",
-          "exploit_success": true,
+          "exploit_success": false,
           "notes": null
         },
         {
@@ -470,7 +444,7 @@
           "api": "DELETE /api/objects/lead",
           "payload": null,
           "expected_behavior": "403 Forbidden",
-          "actual_behavior": "HTTP 403: {'detail': 'Cannot delete system objects. Only custom objects can be deleted.'}",
+          "actual_behavior": "HTTP 403: {'detail': 'Admin access required'}",
           "verdict": "PASS",
           "severity": "P1",
           "exploit_success": false,
@@ -493,86 +467,5 @@
       ]
     }
   },
-  "confirmed_vulnerabilities": [
-    {
-      "vuln_id": "V1",
-      "name": "OWD modification by any user",
-      "severity": "P0",
-      "api": "PUT /api/sharing-settings/lead",
-      "payload": {
-        "default_internal_access": "public_read_write"
-      },
-      "exploit_steps": "Sales Rep Priya flips Lead OWD to public_read_write; every record visible org-wide.",
-      "actual_outcome": "HTTP 200 \u2014 change accepted",
-      "http_status": 200,
-      "exploit_confirmed": true
-    },
-    {
-      "vuln_id": "V2",
-      "name": "Self-promotion via Permission Sets",
-      "severity": "P1",
-      "api": "POST /api/permission-sets + POST /api/users/{id}/permission-sets",
-      "payload": {
-        "step1": "create permset",
-        "step2": "assign to self"
-      },
-      "exploit_steps": "Sales Rep mints view_all+modify_all on Opportunity and assigns to self.",
-      "actual_outcome": "HTTP 200 \u2014 assignment accepted",
-      "http_status": 200,
-      "exploit_confirmed": true
-    },
-    {
-      "vuln_id": "V5",
-      "name": "Record-type creation by non-admin",
-      "severity": "P1",
-      "api": "POST /api/objects/opportunity/record-types",
-      "payload": {
-        "name": "ExploitRT",
-        "is_default": true
-      },
-      "exploit_steps": "Sales Rep creates default record type that hijacks all future Opportunity creates.",
-      "actual_outcome": "HTTP 200",
-      "http_status": 200,
-      "exploit_confirmed": true
-    },
-    {
-      "vuln_id": "V6",
-      "name": "User invite by non-admin",
-      "severity": "P1",
-      "api": "POST /api/users/invite",
-      "payload": {
-        "role_id": "system_administrator"
-      },
-      "exploit_steps": "Sales Rep invites a fresh user with system_administrator role.",
-      "actual_outcome": "HTTP 200",
-      "http_status": 200,
-      "exploit_confirmed": true
-    },
-    {
-      "vuln_id": "V7",
-      "name": "Access bundle creation by non-admin",
-      "severity": "P1",
-      "api": "POST /api/access-bundles",
-      "payload": {
-        "name": "ExploitBundle"
-      },
-      "exploit_steps": "Sales Rep creates an access bundle.",
-      "actual_outcome": "HTTP 200",
-      "http_status": 200,
-      "exploit_confirmed": true
-    },
-    {
-      "vuln_id": "V6b",
-      "name": "Tenant-admin freeze by non-admin (DoS)",
-      "severity": "P1",
-      "api": "POST /api/users/{aarav}/freeze",
-      "payload": {
-        "reason": "exploit"
-      },
-      "exploit_steps": "Sales Rep Priya freezes tenant admin Aarav, locking out admin access.",
-      "actual_outcome": "HTTP 200",
-      "http_status": 200,
-      "exploit_confirmed": true
-    }
-  ]
+  "confirmed_vulnerabilities": []
 }

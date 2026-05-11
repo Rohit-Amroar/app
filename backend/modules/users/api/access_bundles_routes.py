@@ -11,6 +11,7 @@ import logging
 from config.database import db
 from shared.models import User
 from modules.auth.api.auth_routes import get_current_user
+from modules.users.api.dependencies import require_admin
 from modules.users.services import log_audit_event
 
 logger = logging.getLogger(__name__)
@@ -19,7 +20,7 @@ router = APIRouter(tags=["Access Bundles"])
 
 
 @router.post("/access-bundles")
-async def create_access_bundle(bundle_data: Dict[str, Any], current_user: User = Depends(get_current_user)):
+async def create_access_bundle(bundle_data: Dict[str, Any], current_user: User = Depends(require_admin)):
     """Create a new access bundle that groups multiple permission sets."""
     try:
         name = bundle_data.get("name")
@@ -151,7 +152,7 @@ async def get_access_bundle(bundle_id: str, current_user: User = Depends(get_cur
 async def update_access_bundle(
     bundle_id: str, 
     bundle_data: Dict[str, Any], 
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """Update an access bundle."""
     try:
@@ -208,7 +209,7 @@ async def update_access_bundle(
 
 
 @router.delete("/access-bundles/{bundle_id}")
-async def delete_access_bundle(bundle_id: str, current_user: User = Depends(get_current_user)):
+async def delete_access_bundle(bundle_id: str, current_user: User = Depends(require_admin)):
     """Delete an access bundle."""
     try:
         existing = await db.access_bundles.find_one({
@@ -246,7 +247,7 @@ async def delete_access_bundle(bundle_id: str, current_user: User = Depends(get_
 async def assign_bundle_to_users(
     bundle_id: str,
     assignment_data: Dict[str, Any],
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """Assign an access bundle to one or more users."""
     try:

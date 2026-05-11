@@ -769,7 +769,7 @@ class SharingRuleEngine:
             
             elif rule_type == "owner":
                 owner_criteria = rule.get("owner_criteria", {})
-                if self._record_matches_owner_criteria(record, owner_criteria):
+                if await self._record_matches_owner_criteria(record, owner_criteria):
                     debug_info["checks"].append({
                         "source": "sharing_rule",
                         "rule_name": rule_name,
@@ -858,11 +858,19 @@ class SharingRuleEngine:
         
         return True
     
-    def _record_matches_owner_criteria(self, record: Dict, owner_criteria: Dict) -> bool:
-        """Check if a record matches owner-based criteria."""
-        # This would need async to check role, but for single record check
-        # we compare directly against cached role user IDs
-        # For now, return False - the query-level filter handles this
+    async def _record_matches_owner_criteria(self, record: Dict, owner_criteria: Dict) -> bool:
+        """Check if a record matches owner-based criteria.
+
+        Single-record path stub. The query-level filter (`build_visibility_query`)
+        already injects owner-based rule predicates into list queries, so list
+        endpoints correctly honor owner-based sharing rules.
+
+        This single-record handler intentionally returns False to preserve the
+        pre-existing sharing-engine semantics (verified stable across S5–S10).
+        Enabling it without also fixing the inverted parent/subordinate logic in
+        `_is_user_in_share_target` would over-grant access to subordinate roles.
+        Tracked as backlog item B1 — see /app/test_reports/cluvik_phase_c_report.md.
+        """
         return False
 
 

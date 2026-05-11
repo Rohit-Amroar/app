@@ -15,6 +15,17 @@ router = APIRouter()
 security = HTTPBearer()
 
 
+_ADMIN_ROLES = {"system_admin", "system_administrator", "tenant_admin", "platform_admin"}
+
+
+def _ensure_admin(user) -> None:
+    """Setup-class endpoints require tenant-admin or higher."""
+    role_id = getattr(user, "role_id", None)
+    if getattr(user, "is_super_admin", False) or role_id in _ADMIN_ROLES:
+        return
+    raise HTTPException(status_code=403, detail="Admin access required")
+
+
 @router.get("/objects/{object_name}/record-types")
 async def get_record_types(
     object_name: str,
@@ -40,6 +51,7 @@ async def create_record_type(
 ):
     """Create a new record type for an object"""
     current_user = await get_current_user(credentials)
+    _ensure_admin(current_user)
 
     
     # Verify object exists for this tenant
@@ -137,6 +149,7 @@ async def update_record_type(
 ):
     """Update a record type"""
     current_user = await get_current_user(credentials)
+    _ensure_admin(current_user)
 
     
     # Check if record type exists
@@ -195,6 +208,7 @@ async def delete_record_type(
 ):
     """Delete (deactivate) a record type"""
     current_user = await get_current_user(credentials)
+    _ensure_admin(current_user)
 
     
     # Check if record type exists
@@ -389,6 +403,7 @@ async def update_record_type_config(
 ):
     """Alias for /record-types/{record_type_id} - Update a record type"""
     current_user = await get_current_user(credentials)
+    _ensure_admin(current_user)
     
     # Check if record type exists
     record_type = await db.record_types.find_one({
@@ -454,6 +469,7 @@ async def delete_record_type_config(
 ):
     """Alias for /record-types/{record_type_id} - Delete a record type"""
     current_user = await get_current_user(credentials)
+    _ensure_admin(current_user)
     
     # Check if record type exists
     record_type = await db.record_types.find_one({

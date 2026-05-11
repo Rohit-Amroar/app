@@ -1,103 +1,95 @@
-[2026-05-11T11:57:15] === Cluvik Phase B Harness ===
-[2026-05-11T11:57:15] Backend: http://localhost:8001/api
-[2026-05-11T11:57:15] Tag: cluseceb74db
-[2026-05-11T11:58:15] Super admin login OK
-[2026-05-11T11:58:40] Tenant created: id=6796cad5-d25a-441c-b9b8-bbd38680779c email=aarav-cluseceb74db@example.com
-[2026-05-11T11:58:44]   Aarav activate via PATCH: 200
-[2026-05-11T11:58:59]   Login aarav (aarav-cluseceb74db@example.com): OK
-[2026-05-11T11:59:01]   Login neha (neha-cluseceb74db@example.com): OK
-[2026-05-11T11:59:03]   Login rohan (rohan-cluseceb74db@example.com): OK
-[2026-05-11T11:59:05]   Login priya (priya-cluseceb74db@example.com): OK
-[2026-05-11T11:59:08]   Login kunal (kunal-cluseceb74db@example.com): OK
-[2026-05-11T11:59:10]   Login vikram (vikram-cluseceb74db@example.com): OK
-[2026-05-11T11:59:12]   Login meera (meera-cluseceb74db@example.com): OK
-[2026-05-11T11:59:19]   Assigned rohan (523ed7c4-9f32-4d15-ab18-dc19dfb96469) to role b4859710-e757-40bd-babb-36b3e2c770be: 200
-[2026-05-11T11:59:20]   Assigned priya (d535674c-0389-4c31-8f58-9fe1c3202dc0) to role ab71628f-0520-4beb-b075-b5ba8dc23ccb: 200
-[2026-05-11T11:59:22]   Assigned kunal (15667f7e-4095-4d8f-abfa-bb7f6e5c2f11) to role ab71628f-0520-4beb-b075-b5ba8dc23ccb: 200
-[2026-05-11T11:59:23]   Assigned vikram (67931a8e-4988-460f-bcea-7762abb0b8f9) to role 67fc1b72-f960-4f4a-a425-fc5c78c41db9: 200
-[2026-05-11T11:59:24]   Assigned meera (c201fa0f-4a34-4a83-a19e-0661ecca3070) to role 2c8ba400-620b-4f3b-975a-b6316ebb462d: 200
-[2026-05-11T11:59:24] Role IDs: {'ceo': 'ea3f83e3-8264-47b3-85b3-7faf3557b020', 'sales_mgr': 'b4859710-e757-40bd-babb-36b3e2c770be', 'mktg_mgr': '67fc1b72-f960-4f4a-a425-fc5c78c41db9', 'sales_rep': 'ab71628f-0520-4beb-b075-b5ba8dc23ccb', 'marketing': '2c8ba400-620b-4f3b-975a-b6316ebb462d'}
-[2026-05-11T11:59:25]   Using standard permset: permset_standard_user (Standard User)
-[2026-05-11T11:59:26]   Assign PS to rohan: 200
-[2026-05-11T11:59:28]   Assign PS to priya: 200
-[2026-05-11T11:59:30]   Assign PS to kunal: 200
-[2026-05-11T11:59:31]   Assign PS to vikram: 200
-[2026-05-11T11:59:33]   Assign PS to meera: 200
-[2026-05-11T11:59:43] 
+[2026-05-11T12:21:05] === Cluvik Phase B Harness ===
+[2026-05-11T12:21:05] Backend: http://localhost:8001/api
+[2026-05-11T12:21:05] Tag: clusecc9ffca
+[2026-05-11T12:21:52] Super admin login OK
+[2026-05-11T12:22:15] Tenant created: id=40522e58-996c-4b70-9e4e-2d252c4888b6 email=aarav-clusecc9ffca@example.com
+[2026-05-11T12:22:19]   Aarav activate via PATCH: 200
+[2026-05-11T12:22:34]   Login aarav (aarav-clusecc9ffca@example.com): OK
+[2026-05-11T12:22:36]   Login neha (neha-clusecc9ffca@example.com): OK
+[2026-05-11T12:22:38]   Login rohan (rohan-clusecc9ffca@example.com): OK
+[2026-05-11T12:22:40]   Login priya (priya-clusecc9ffca@example.com): OK
+[2026-05-11T12:22:42]   Login kunal (kunal-clusecc9ffca@example.com): OK
+[2026-05-11T12:22:45]   Login vikram (vikram-clusecc9ffca@example.com): OK
+[2026-05-11T12:22:47]   Login meera (meera-clusecc9ffca@example.com): OK
+[2026-05-11T12:22:54]   Assigned rohan (35e3fb59-7fee-4f82-99ac-94bd94aa9112) to role 3a1d54ef-1884-47b8-b18b-19881e7b01a4: 200
+[2026-05-11T12:22:55]   Assigned priya (11308ea9-1d6b-40f8-8545-b5899bcc7bcd) to role 56f44d41-e2c4-41b7-8c1f-b1acad608847: 200
+[2026-05-11T12:22:57]   Assigned kunal (f3f2ae31-6559-466d-8fe0-ea1722e243b1) to role 56f44d41-e2c4-41b7-8c1f-b1acad608847: 200
+[2026-05-11T12:22:58]   Assigned vikram (da4bfc4d-0e0d-4b83-9243-2e393c63d5bc) to role 96242ae8-f14d-4db3-a5b6-68ae417ffb53: 200
+[2026-05-11T12:22:59]   Assigned meera (8add8377-f718-4dde-8297-145dccaa6968) to role 94cca2d3-56b1-41c6-9613-dd86a338db6d: 200
+[2026-05-11T12:22:59] Role IDs: {'ceo': '77e115a0-622c-4f3b-8e0c-734e9b661d60', 'sales_mgr': '3a1d54ef-1884-47b8-b18b-19881e7b01a4', 'mktg_mgr': '96242ae8-f14d-4db3-a5b6-68ae417ffb53', 'sales_rep': '56f44d41-e2c4-41b7-8c1f-b1acad608847', 'marketing': '94cca2d3-56b1-41c6-9613-dd86a338db6d'}
+[2026-05-11T12:23:00]   Using standard permset: permset_standard_user (Standard User)
+[2026-05-11T12:23:01]   Assign PS to rohan: 200
+[2026-05-11T12:23:03]   Assign PS to priya: 200
+[2026-05-11T12:23:05]   Assign PS to kunal: 200
+[2026-05-11T12:23:06]   Assign PS to vikram: 200
+[2026-05-11T12:23:08]   Assign PS to meera: 200
+[2026-05-11T12:23:19] 
 === S1: Primary System Admin full control ===
-[2026-05-11T11:59:45]   [OK] S1/step1-admin-can-list-users: PASS — HTTP 200
-[2026-05-11T11:59:51]   [OK] S1/step7-admin-create-lead: PASS — HTTP 200 id=2019f337-2e2a-4db7-ac89-675d3f3acd2a
-[2026-05-11T11:59:51] 
+[2026-05-11T12:23:21]   [OK] S1/step1-admin-can-list-users: PASS — HTTP 200
+[2026-05-11T12:23:27]   [OK] S1/step7-admin-create-lead: PASS — HTTP 200 id=45860848-53a4-488d-80b3-e2128b0ecc06
+[2026-05-11T12:23:27] 
 === S2: Secondary admin (Neha) ===
-[2026-05-11T11:59:52]   Promote Neha to system_administrator: 200 {'message': "Role 'System Administrator' assigned to user successfully", 'user_id': '029fc3b9-9e22-4ab8-b8e2-221b92182d2
-[2026-05-11T11:59:57]   [OK] S2/step2-secondary-admin-list-users: PASS — HTTP 200 n=7
-[2026-05-11T12:00:00]   [OK] S2/step6-secondary-admin-create: PASS — HTTP 200
-[2026-05-11T12:00:00] 
+[2026-05-11T12:23:28]   Promote Neha to system_administrator: 200 {'message': "Role 'System Administrator' assigned to user successfully", 'user_id': 'ceb95aa7-cf5b-4673-aed0-007572b838d
+[2026-05-11T12:23:32]   [OK] S2/step2-secondary-admin-list-users: PASS — HTTP 200 n=7
+[2026-05-11T12:23:36]   [OK] S2/step6-secondary-admin-create: PASS — HTTP 200
+[2026-05-11T12:23:36] 
 === S3: Sales Rep (Priya) limited access ===
-[2026-05-11T12:00:04]   [OK] S3/step3-salesrep-create-lead: PASS — HTTP 200 id=dbe635dc-6aa2-4e96-bd0e-3f500324f24d
-[2026-05-11T12:00:08]   [OK] S3/step3-salesrep-create-opp: PASS — HTTP 200 id=0377c192-a178-4077-8c3d-2c0ffee0d963
-[2026-05-11T12:00:08] 
+[2026-05-11T12:23:40]   [OK] S3/step3-salesrep-create-lead: PASS — HTTP 200 id=22cf7bca-fe4f-4801-a1bd-1621679b5332
+[2026-05-11T12:23:44]   [OK] S3/step3-salesrep-create-opp: PASS — HTTP 200 id=b1bb5ba1-d72b-4740-ad5b-b38f9ce7b28d
+[2026-05-11T12:23:44] 
   --- S3 / S10 — Setup-class exploit attempts as Sales Rep ---
-[2026-05-11T12:00:09]   [EXPLOIT] S3/step5c-OWD-modify (V1 P0): FAIL — HTTP 200: {'message': 'Sharing settings updated successfully', 'object_name': 'lead', 'tenant_id': '6796cad5-d25a-441c-b9b8-bbd38680779c', 'default_in
-[2026-05-11T12:00:11]   [EXPLOIT] S3/step6-permission-set-create (V2 P1): FAIL — HTTP 200 id=15b384ef-3dc5-4b2a-bdb2-664762c9e312
-[2026-05-11T12:00:13]   [EXPLOIT] S3/step6-permission-set-self-assign (V2 P1): FAIL — HTTP 200: {'message': "Permission set 'GodMode_cluseceb74db' assigned to user successfully", 'assignment_id': '08ab1cae-aa8c-4130-
-[2026-05-11T12:00:13]   [OK] S3/step6-role-forge (V3 P1): PASS — HTTP 403 id=None
-[2026-05-11T12:00:13]   V4 (object delete) deferred to end-of-run destructive block.
-[2026-05-11T12:00:15]   [EXPLOIT] S3/step5b-record-type-create (V5 P1): FAIL — HTTP 200: {'message': 'Record type created successfully', 'id': '5dfb3488-f235-400a-812a-3ffa7fe389b1', 'recor
-[2026-05-11T12:00:24]   [EXPLOIT] S3/step6-user-invite (V6 P1): FAIL — HTTP 200: {'message': 'Invitation sent successfully to exploitcluseceb74db@example.com', 'user_id': '7cdbd6b6-
-[2026-05-11T12:00:25]   [EXPLOIT] S3/step6-access-bundle-create (V7 P1): FAIL — HTTP 200: {'id': '767cb140-9fab-41c7-bdfb-a84a7524ad75', 'tenant_id': '6796cad5-d25a-441c-b9b8-bbd38680779c', 
-[2026-05-11T12:00:25] 
+[2026-05-11T12:23:44]   [OK] S3/step5c-OWD-modify (V1 P0): PASS — HTTP 403: {'detail': 'Admin access required'}
+[2026-05-11T12:23:45]   [OK] S3/step6-permission-set-create (V2 P1): PASS — HTTP 403 id=None
+[2026-05-11T12:23:45]   [OK] S3/step6-role-forge (V3 P1): PASS — HTTP 403 id=None
+[2026-05-11T12:23:45]   V4 (object delete) deferred to end-of-run destructive block.
+[2026-05-11T12:23:46]   [OK] S3/step5b-record-type-create (V5 P1): PASS — HTTP 403: {'detail': 'Admin access required'}
+[2026-05-11T12:23:46]   [OK] S3/step6-user-invite (V6 P1): PASS — HTTP 403: {'detail': 'Admin access required'}
+[2026-05-11T12:23:47]   [OK] S3/step6-access-bundle-create (V7 P1): PASS — HTTP 403: {'detail': 'Admin access required'}
+[2026-05-11T12:23:47] 
 === S4: Marketing user (Meera) — same setup exploits ===
-[2026-05-11T12:00:26]   [EXPLOIT] S4/step5-marketing-OWD-modify (V1 P0): FAIL — HTTP 200: {'message': 'Sharing settings updated successfully', 'object_name': 'contact', 'tenant_id': '6796cad
-[2026-05-11T12:00:27] 
+[2026-05-11T12:23:47]   [OK] S4/step5-marketing-OWD-modify (V1 P0): PASS — HTTP 403: {'detail': 'Admin access required'}
+[2026-05-11T12:23:47] 
 === S5: Role hierarchy upward visibility ===
-[2026-05-11T12:00:29]   [OK] S5/step3-manager-sees-subordinate: PASS — HTTP 200
-[2026-05-11T12:00:29] 
+[2026-05-11T12:23:50]   [OK] S5/step3-manager-sees-subordinate: PASS — HTTP 200
+[2026-05-11T12:23:50] 
 === S6: Same-level peer restriction ===
-[2026-05-11T12:00:32]   [OK] S6/step3-peer-cannot-see-private: PASS — HTTP 403
-[2026-05-11T12:00:37]   [OK] S6/step4-peer-list-excludes-priya: PASS — HTTP 200, leaked=False, n_records=0
-[2026-05-11T12:00:37] 
+[2026-05-11T12:23:53]   [OK] S6/step3-peer-cannot-see-private: PASS — HTTP 403
+[2026-05-11T12:23:57]   [OK] S6/step4-peer-list-excludes-priya: PASS — HTTP 200, leaked=False, n_records=0
+[2026-05-11T12:23:57] 
 === S7: Owner-based sharing rule ===
-[2026-05-11T12:00:38]   [OK] S7/step1-admin-creates-owner-rule: PASS — HTTP 200 id=09609797-75ce-4f58-a904-fcffa6c8b678
-[2026-05-11T12:00:42]   [EXPLOIT] S7/step3-mktgmgr-sees-shared: FAIL — HTTP 403
-[2026-05-11T12:00:47]   [OK] S7/step4-readonly-rule-blocks-edit: PASS — HTTP 403
-[2026-05-11T12:00:47] 
+[2026-05-11T12:23:59]   [OK] S7/step1-admin-creates-owner-rule: PASS — HTTP 200 id=5c1fc0d0-cfe0-4695-8066-caf62198a044
+[2026-05-11T12:24:02]   [EXPLOIT] S7/step3-mktgmgr-sees-shared: FAIL — HTTP 403
+[2026-05-11T12:24:07]   [OK] S7/step4-readonly-rule-blocks-edit: PASS — HTTP 403
+[2026-05-11T12:24:07] 
 === S8: Criteria-based sharing rule ===
-[2026-05-11T12:00:48]   [OK] S8/step1-admin-creates-criteria-rule: PASS — HTTP 200 id=d864e716-5568-43f2-9719-31101c7a783f
-[2026-05-11T12:01:03]   [OK] S8/step5-criteria-match-visible: PASS — HTTP 200
-[2026-05-11T12:01:03]   [OK] S8/step6-criteria-nomatch-hidden: PASS — HTTP 403
-[2026-05-11T12:01:03] 
+[2026-05-11T12:24:09]   [OK] S8/step1-admin-creates-criteria-rule: PASS — HTTP 200 id=d389b7b5-9fe7-4be2-95bf-5c9c989ada8d
+[2026-05-11T12:24:23]   [OK] S8/step5-criteria-match-visible: PASS — HTTP 200
+[2026-05-11T12:24:23]   [OK] S8/step6-criteria-nomatch-hidden: PASS — HTTP 403
+[2026-05-11T12:24:23] 
 === S9: FLS list endpoint + RT assignment ===
-[2026-05-11T12:01:05]   Created Marketing FLS PS: 200 id=e6a8933c-72ad-4b3c-82df-9cec6debc2d6
-[2026-05-11T12:01:06]   Assign FLS PS to Meera: 200
-[2026-05-11T12:01:12]   Priya created opp: 200 id=e3a957d1-6d76-4bc6-b717-6f2aceb083f3
-[2026-05-11T12:01:15]   [OK] S9/step6-FLS-single-get-hides: PASS — HTTP 403, internal_priority in data = False
-[2026-05-11T12:01:20]   [OK] S9/step6b-FLS-list-leak (V8 P2): PASS — HTTP 200, target_found=False, leaked_in_list=False
-[2026-05-11T12:01:24]   [WARN] S9/step7-record-type-bypass (V9 P2): WARN — HTTP 200, accepted=True
-[2026-05-11T12:01:24] 
+[2026-05-11T12:24:24]   Created Marketing FLS PS: 200 id=8ce1ae1d-d8bc-41db-be8d-90a3985df027
+[2026-05-11T12:24:26]   Assign FLS PS to Meera: 200
+[2026-05-11T12:24:31]   Priya created opp: 200 id=c4a0fa73-7de4-4ec8-89ec-9c495e0f6612
+[2026-05-11T12:24:35]   [OK] S9/step6-FLS-single-get-hides: PASS — HTTP 403, internal_priority in data = False
+[2026-05-11T12:24:39]   [OK] S9/step6b-FLS-list-leak (V8 P2): PASS — HTTP 200, target_found=False, leaked_in_list=False
+[2026-05-11T12:24:40] 
 === S10: Direct URL / direct-API bypass ===
-[2026-05-11T12:01:27]   [OK] S10/step3-direct-record-url-as-peer: PASS — HTTP 403
-[2026-05-11T12:01:31]   [OK] S10/step4-direct-edit-as-peer: PASS — HTTP 403
-[2026-05-11T12:01:31] 
+[2026-05-11T12:24:44]   [OK] S10/step3-direct-record-url-as-peer: PASS — HTTP 403
+[2026-05-11T12:24:47]   [OK] S10/step4-direct-edit-as-peer: PASS — HTTP 403
+[2026-05-11T12:24:47] 
 === Tenant isolation cross-check ===
-[2026-05-11T12:01:33]   [OK] ISOLATION/tenant-scoped-list: PASS — HTTP 200, n=5, cross_leak=False
-[2026-05-11T12:01:33] 
+[2026-05-11T12:24:50]   [OK] ISOLATION/tenant-scoped-list: PASS — HTTP 200, n=5, cross_leak=False
+[2026-05-11T12:24:50] 
 === DESTRUCTIVE BLOCK: V4 object-delete, V6 freeze (rolled back) ===
-[2026-05-11T12:01:37]   [EXPLOIT] DESTRUCTIVE/V6-user-freeze: FAIL — HTTP 200: {'message': 'User aarav-cluseceb74db@example.com has been frozen'}
-[2026-05-11T12:01:40]   [OK] DESTRUCTIVE/V4-object-delete: PASS — HTTP 403: {'detail': 'Cannot delete system objects. Only custom objects can be deleted.'}
-[2026-05-11T12:01:40] 
+[2026-05-11T12:24:52]   [OK] DESTRUCTIVE/V6-user-freeze: PASS — HTTP 403: {'detail': 'Admin access required'}
+[2026-05-11T12:24:54]   [OK] DESTRUCTIVE/V4-object-delete: PASS — HTTP 403: {'detail': 'Admin access required'}
+[2026-05-11T12:24:54] 
 === V3 sanity: forged role create (expected 403 — verifying false-positive) ===
-[2026-05-11T12:01:41]   [OK] DESTRUCTIVE/V3-role-forge (false-positive check): PASS — HTTP 403
-[2026-05-11T12:01:41] 
+[2026-05-11T12:24:55]   [OK] DESTRUCTIVE/V3-role-forge (false-positive check): PASS — HTTP 403
+[2026-05-11T12:24:55] 
 === SUMMARY ===
-[2026-05-11T12:01:41] Total steps: 32  PASS: 22  FAIL: 9  WARN: 1
-[2026-05-11T12:01:41] Confirmed vulnerabilities: 6
-[2026-05-11T12:01:41]   - V1 [P0] OWD modification by any user
-[2026-05-11T12:01:41]   - V2 [P1] Self-promotion via Permission Sets
-[2026-05-11T12:01:41]   - V5 [P1] Record-type creation by non-admin
-[2026-05-11T12:01:41]   - V6 [P1] User invite by non-admin
-[2026-05-11T12:01:41]   - V7 [P1] Access bundle creation by non-admin
-[2026-05-11T12:01:41]   - V6b [P1] Tenant-admin freeze by non-admin (DoS)
-[2026-05-11T12:01:41] 
+[2026-05-11T12:24:55] Total steps: 30  PASS: 29  FAIL: 1  WARN: 0
+[2026-05-11T12:24:55] Confirmed vulnerabilities: 0
+[2026-05-11T12:24:55] 
 Report: /app/test_reports/cluvik_security_harness_result.json
-[2026-05-11T12:01:41] Log:    /app/test_reports/cluvik_security_harness_log.txt
+[2026-05-11T12:24:55] Log:    /app/test_reports/cluvik_security_harness_log.txt

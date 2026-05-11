@@ -10,6 +10,7 @@ import logging
 from config.database import db
 from shared.models import User
 from modules.auth.api.auth_routes import get_current_user
+from modules.users.api.dependencies import require_admin
 from modules.users.services import log_audit_event
 
 logger = logging.getLogger(__name__)
@@ -75,7 +76,7 @@ async def get_sharing_settings(current_user: User = Depends(get_current_user)):
 async def update_sharing_settings(
     object_name: str,
     settings: Dict[str, Any],
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """Update OWD settings for an object."""
     try:

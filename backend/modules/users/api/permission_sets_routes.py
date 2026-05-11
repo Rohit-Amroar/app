@@ -19,6 +19,7 @@ import logging
 from config.database import db
 from shared.models import User, PermissionSet, UserPermissionSetAssignment, ObjectPermission
 from modules.auth.api.auth_routes import get_current_user
+from modules.users.api.dependencies import require_admin
 from modules.users.services import log_audit_event
 from modules.users.services.permission_cache import (
     invalidate_user_permission_cache,
@@ -197,7 +198,7 @@ async def get_permission_set(
 @router.post("/permission-sets")
 async def create_permission_set(
     request: CreatePermissionSetRequest,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Create a new custom permission set.
@@ -269,7 +270,7 @@ async def create_permission_set(
 async def update_permission_set(
     permission_set_id: str,
     request: UpdatePermissionSetRequest,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Update an existing permission set.
@@ -333,7 +334,7 @@ async def update_permission_set(
 @router.delete("/permission-sets/{permission_set_id}")
 async def delete_permission_set(
     permission_set_id: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Delete a custom permission set.
@@ -506,7 +507,7 @@ async def get_user_permission_sets(
 async def assign_permission_set_to_user(
     user_id: str,
     request: AssignPermissionSetRequest,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Assign a permission set directly to a user.
@@ -596,7 +597,7 @@ async def assign_permission_set_to_user(
 async def revoke_permission_set_from_user(
     user_id: str,
     assignment_id: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Revoke a permission set assignment from a user.
@@ -886,16 +887,13 @@ async def get_user_visible_objects(
 async def update_user_permission_set_ids(
     user_id: str,
     request: Dict[str, Any],
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Update a user's direct permission set IDs.
     This is the primary way to assign permission sets in the new architecture.
     """
     try:
-        if not getattr(current_user, 'is_super_admin', False):
-            raise HTTPException(status_code=403, detail="Only Super Admins can assign permission sets")
-        
         # Verify user exists in tenant
         user = await db.users.find_one({
             "id": user_id,

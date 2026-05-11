@@ -16,6 +16,7 @@ import math
 from config.database import db
 from shared.models import TenantObject, User
 from modules.auth.api.auth_routes import get_current_user
+from modules.users.api.dependencies import require_admin
 
 logger = logging.getLogger(__name__)
 
@@ -570,7 +571,7 @@ class ObjectLabelUpdate(BaseModel):
 async def update_object_labels(
     object_name: str,
     label_data: ObjectLabelUpdate,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Update the display labels (singular and plural) for an object.
@@ -626,7 +627,7 @@ async def update_object_labels(
 @router.post("/{object_name}/labels/reset")
 async def reset_object_labels(
     object_name: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Reset object labels to their original default values.
@@ -681,7 +682,7 @@ async def reset_object_labels(
 @router.post("")
 async def create_custom_object(
     object_data: CustomObjectCreate,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """Create a new custom object for the tenant"""
     
@@ -760,7 +761,7 @@ async def create_custom_object(
 @router.delete("/{object_name}")
 async def delete_custom_object(
     object_name: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """Delete a custom object"""
     
@@ -812,7 +813,7 @@ async def update_standard_field_label(
     object_name: str,
     field_api_name: str,
     update_data: StandardFieldLabelUpdate,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Update the display label of a standard (system) field.
@@ -892,7 +893,7 @@ async def update_standard_field_label(
 async def reset_standard_field_label(
     object_name: str,
     field_api_name: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Reset a standard field's label back to its original value.
@@ -944,7 +945,7 @@ async def reset_standard_field_label(
 async def delete_custom_field(
     object_name: str,
     field_api_name: str,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """
     Delete a custom field from an object.

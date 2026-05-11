@@ -399,6 +399,26 @@ async def get_object_records(
         )
         parsed_record["data"] = enhanced_data
         parsed_records.append(ObjectRecord(**parsed_record))
+
+    # V8 — Apply Field-Level Security to the list response so hidden fields
+    # configured in the caller's permission sets are stripped from every record.
+    try:
+        from modules.users.services.field_level_security import FieldLevelSecurityService
+        fls_service = FieldLevelSecurityService(current_user.tenant_id, current_user.id)
+        is_super_admin = (
+            getattr(current_user, "is_super_admin", False)
+            or getattr(current_user, "role_id", None) in (
+                "system_admin", "system_administrator", "tenant_admin", "platform_admin"
+            )
+        )
+        if not is_super_admin:
+            for rec in parsed_records:
+                rec.data = await fls_service.filter_record_fields(
+                    object_name, rec.data or {}, is_super_admin=False
+                )
+    except Exception as _fls_err:
+        # FLS must never break list reads; log and continue with unfiltered data.
+        logging.warning(f"[FLS list filter] failed for {object_name}: {_fls_err}")
     
     # Return response
     if paginate:

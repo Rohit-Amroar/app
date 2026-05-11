@@ -45,7 +45,7 @@ async def _invalidate_user_permission_cache(tenant_id: str, user_id: str):
 @router.post("/users/invite")
 async def invite_user(
     invite_request: InviteUserRequest,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ):
     """Invite a new user to the tenant."""
     try:
@@ -289,7 +289,7 @@ async def get_user_by_id(user_id: str, current_user: User = Depends(get_current_
 
 
 @router.post("/users/{user_id}/deactivate")
-async def deactivate_user(user_id: str, current_user: User = Depends(get_current_user)):
+async def deactivate_user(user_id: str, current_user: User = Depends(require_admin)):
     """Deactivate a user (soft delete)."""
     try:
         if user_id == current_user.id:
@@ -333,7 +333,7 @@ async def deactivate_user(user_id: str, current_user: User = Depends(get_current
 
 
 @router.post("/users/{user_id}/activate")
-async def activate_user(user_id: str, current_user: User = Depends(get_current_user)):
+async def activate_user(user_id: str, current_user: User = Depends(require_admin)):
     """Reactivate a deactivated user."""
     try:
         user_to_activate = await db.users.find_one({"id": user_id, "tenant_id": current_user.tenant_id})
@@ -359,7 +359,7 @@ async def activate_user(user_id: str, current_user: User = Depends(get_current_u
 
 
 @router.post("/users/{user_id}/freeze")
-async def freeze_user(user_id: str, freeze_data: Dict[str, Any], current_user: User = Depends(get_current_user)):
+async def freeze_user(user_id: str, freeze_data: Dict[str, Any], current_user: User = Depends(require_admin)):
     """Freeze a user temporarily."""
     try:
         if user_id == current_user.id:
@@ -409,7 +409,7 @@ async def freeze_user(user_id: str, freeze_data: Dict[str, Any], current_user: U
 
 
 @router.post("/users/{user_id}/unfreeze")
-async def unfreeze_user(user_id: str, current_user: User = Depends(get_current_user)):
+async def unfreeze_user(user_id: str, current_user: User = Depends(require_admin)):
     """Unfreeze a frozen user."""
     try:
         user_to_unfreeze = await db.users.find_one({"id": user_id, "tenant_id": current_user.tenant_id})
