@@ -128,6 +128,15 @@ import RBACMigrationPage from '../pages/RBACMigrationPage';
 // Step 5: Security Center Module
 import SecurityCenterPage from '../modules/security-center/pages/SecurityCenterPage';
 
+// Feb 2026 — Access & Security IA reorg: Permission Sets + Effective
+// Access live at the top level of Setup, NOT inside Security Center.
+import PermissionSetsList from '../modules/security-center/pages/PermissionSetsList';
+import PermissionSetDetail from '../modules/security-center/pages/PermissionSetDetail';
+import PermissionSetEditor from '../modules/security-center/pages/PermissionSetEditor';
+import AssignPermissionSet from '../modules/security-center/pages/AssignPermissionSet';
+import EffectiveAccessView from '../pages/Setup/security-center/EffectiveAccessView';
+import AccessSecurityShell from '../components/access-security/AccessSecurityShell';
+
 // Phase 7: Roles Module
 import { RolesHierarchyPage } from '../modules/roles';
 
@@ -258,6 +267,52 @@ const AppRoutes = () => {
       <Route path="/setup/security-center/*" element={
         <ProtectedRoute>
           <SecurityCenterPage />
+        </ProtectedRoute>
+      } />
+      {/* Feb 2026 — Top-level Access & Security routes (moved out of
+          Security Center per Salesforce-style IA). Legacy URLs under
+          /setup/security-center/permission-sets still work via the
+          backward-compat handler in SecurityCenterPage. */}
+      <Route path="/setup/permission-sets" element={
+        <ProtectedRoute>
+          <AccessSecurityShell title="Permission Sets" description="Capability grants — control what users can do.">
+            <PermissionSetsList />
+          </AccessSecurityShell>
+        </ProtectedRoute>
+      } />
+      <Route path="/setup/permission-sets/new" element={
+        <ProtectedRoute>
+          <AccessSecurityShell title="New Permission Set" description="Define a new capability grant.">
+            <PermissionSetEditor />
+          </AccessSecurityShell>
+        </ProtectedRoute>
+      } />
+      <Route path="/setup/permission-sets/assign" element={
+        <ProtectedRoute>
+          <AccessSecurityShell title="Assign Permission Set" description="Grant permission sets to users or bundles.">
+            <AssignPermissionSet />
+          </AccessSecurityShell>
+        </ProtectedRoute>
+      } />
+      <Route path="/setup/permission-sets/:permissionSetId/edit" element={
+        <ProtectedRoute>
+          <AccessSecurityShell title="Edit Permission Set" description="Modify a permission set's capabilities.">
+            <PermissionSetEditor />
+          </AccessSecurityShell>
+        </ProtectedRoute>
+      } />
+      <Route path="/setup/permission-sets/:permissionSetId" element={
+        <ProtectedRoute>
+          <AccessSecurityShell title="Permission Set" description="View capability details.">
+            <PermissionSetDetail />
+          </AccessSecurityShell>
+        </ProtectedRoute>
+      } />
+      <Route path="/setup/effective-access" element={
+        <ProtectedRoute>
+          <AccessSecurityShell title="Effective Access" description="See the calculated permissions for each user across roles + permission sets.">
+            <EffectiveAccessView />
+          </AccessSecurityShell>
         </ProtectedRoute>
       } />
       <Route path="/setup/roles-hierarchy" element={

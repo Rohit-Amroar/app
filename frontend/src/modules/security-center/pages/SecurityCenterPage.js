@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Shield, FileText, Lock, Users, ArrowLeft, Key, Globe, KeyRound } from 'lucide-react';
+import { Shield, FileText, Lock, ArrowLeft, Globe, KeyRound } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
 import AuditLogsView from '../components/AuditLogsView';
 import PermissionsOverview from '../components/PermissionsOverview';
@@ -22,7 +22,10 @@ const SecurityCenterPage = () => {
   const selectedSection = pathParts.split('/')[0];
 
   const renderContent = () => {
-    // Handle Permission Set routes
+    // ----- Backward-compat routes (Feb 2026) -----
+    // Permission Sets and Effective Access have been moved out of
+    // Security Center into Access & Security. The legacy URLs continue
+    // to render the same content so deep links and bookmarks keep working.
     if (location.pathname.includes('/permission-sets/assign')) {
       return <AssignPermissionSet />;
     } else if (location.pathname.includes('/permission-sets/new')) {
@@ -69,10 +72,15 @@ const SecurityCenterPage = () => {
               <Shield className="h-5 w-5 text-indigo-600" />
               <h2 className="font-semibold text-slate-900">Security Center</h2>
             </div>
-            <p className="text-xs text-slate-500">Manage security and audit settings</p>
+            <p className="text-xs text-slate-500">
+              Monitoring, compliance, and security operations
+            </p>
           </div>
           
           <div className="space-y-1">
+            {/* Salesforce-style IA (Feb 2026): Security Center focuses on
+                monitoring & compliance. Permission Sets / Effective Access
+                live under Access & Security at the top-level Setup. */}
             <Button
               variant={selectedSection === 'audit-logs' ? 'secondary' : 'ghost'}
               className={`w-full justify-start h-9 text-sm ${
@@ -81,6 +89,7 @@ const SecurityCenterPage = () => {
                   : 'text-slate-700 hover:bg-slate-50'
               }`}
               onClick={() => navigate('/setup/security-center/audit-logs')}
+              data-testid="audit-logs-link"
             >
               <FileText className="h-4 w-4 mr-2" />
               Audit Logs
@@ -94,36 +103,10 @@ const SecurityCenterPage = () => {
                   : 'text-slate-700 hover:bg-slate-50'
               }`}
               onClick={() => navigate('/setup/security-center/permissions')}
+              data-testid="permissions-overview-link"
             >
               <Lock className="h-4 w-4 mr-2" />
               Permissions Overview
-            </Button>
-            
-            <Button
-              variant={selectedSection === 'permission-sets' ? 'secondary' : 'ghost'}
-              className={`w-full justify-start h-9 text-sm ${
-                selectedSection === 'permission-sets'
-                  ? 'bg-indigo-50 text-indigo-700 border-l-2 border-indigo-600'
-                  : 'text-slate-700 hover:bg-slate-50'
-              }`}
-              onClick={() => navigate('/setup/security-center/permission-sets')}
-            >
-              <Users className="h-4 w-4 mr-2" />
-              Permission Sets
-            </Button>
-            
-            <Button
-              variant={selectedSection === 'effective-access' ? 'secondary' : 'ghost'}
-              className={`w-full justify-start h-9 text-sm ${
-                selectedSection === 'effective-access'
-                  ? 'bg-indigo-50 text-indigo-700 border-l-2 border-indigo-600'
-                  : 'text-slate-700 hover:bg-slate-50'
-              }`}
-              onClick={() => navigate('/setup/security-center/effective-access')}
-              data-testid="effective-access-link"
-            >
-              <Key className="h-4 w-4 mr-2" />
-              Effective Access
             </Button>
 
             <Button

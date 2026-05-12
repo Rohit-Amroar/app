@@ -1,5 +1,14 @@
 # DocFlow PRD — Product Requirements Document
 
+## Phase B++ — Access & Security IA Reorg (Feb 12, 2026) ✅
+Salesforce-style information architecture pass on the Setup area:
+- **Moved out of Security Center:** Permission Sets, Effective Access. Both now live at top-level `/setup/permission-sets` and `/setup/effective-access` under the Setup sidebar's Access & Security group, with a lightweight `AccessSecurityShell` page chrome.
+- **Security Center now strictly monitoring/compliance:** Audit Logs, Permissions Overview, IP Policy, Password Policy. Tagline updated to "Monitoring, compliance, and security operations".
+- **Fixed Permission Sets crash:** legacy/seeded PSes can have `permissions: null` — added defensive `Array.isArray()` guard in `PermissionSetsList.jsx` so the page no longer throws `permSet.permissions.filter is not a function`.
+- **Hardened Effective Access fetch:** wired StrictMode-safe `cancelled` flag so an unmounted instance's async resolution can no longer strand `loading=true`. Backend `/api/feature-access/effective-access` is slow (~24s for an admin user) — page renders correctly but a perf pass on the aggregator is recommended.
+- **Setup Dashboard tiles updated** to point at the new canonical routes (`/setup/permission-sets`, `/setup/permission-bundles`, `/setup/effective-access`); legacy `/setup/security-center/permission-sets` URLs still work via the backward-compat handler in `SecurityCenterPage`.
+- Harness: 29/30 PASS (baseline parity).
+
 ## Phase B+ — Salesforce-Style Module-Level Setup Authorization (Feb 12, 2026) ✅
 Refactored Setup sidebar visibility from "all-or-nothing" to per-module Salesforce-style gating:
 - **Setup** itself remains accessible to every authenticated user.

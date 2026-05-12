@@ -204,7 +204,6 @@ const EffectiveAccessView = ({ userId = null }) => {
       const token = localStorage.getItem('token');
       if (!token) {
         setError('Not authenticated');
-        setLoading(false);
         return;
       }
 
@@ -216,7 +215,10 @@ const EffectiveAccessView = ({ userId = null }) => {
         headers: { Authorization: `Bearer ${token}` }
       });
 
-      setAccessData(response.data);
+      // Defensive: ensure modules is an array so downstream filters work.
+      const data = response.data || {};
+      if (!Array.isArray(data.modules)) data.modules = [];
+      setAccessData(data);
       setError(null);
     } catch (err) {
       console.error('Failed to fetch effective access:', err);
@@ -227,7 +229,40 @@ const EffectiveAccessView = ({ userId = null }) => {
   };
 
   useEffect(() => {
-    fetchAccessData();
+    // React StrictMode double-mount safety: track latest invocation so
+    // an unmounted instance's async resolution never strands `loading`.
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) {
+          if (!cancelled) {
+            setError('Not authenticated');
+            setLoading(false);
+          }
+          return;
+        }
+        const url = userId
+          ? `${BACKEND_URL}/api/feature-access/user/${userId}/effective-access`
+          : `${BACKEND_URL}/api/feature-access/effective-access`;
+        const response = await axios.get(url, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (cancelled) return;
+        const data = response.data || {};
+        if (!Array.isArray(data.modules)) data.modules = [];
+        setAccessData(data);
+        setError(null);
+      } catch (err) {
+        if (cancelled) return;
+        console.error('Failed to fetch effective access:', err);
+        setError(err?.response?.data?.detail || err?.message || 'Failed to load access data');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [userId]);
 
   const toggleModule = (moduleKey) => {

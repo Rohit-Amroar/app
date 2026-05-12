@@ -37,6 +37,7 @@ import {
   HardDrive,
   CircleDot,
   KeyRound,
+  Eye,
 } from 'lucide-react';
 import { Badge } from '../../../components/ui/badge';
 import useIsSystemAdmin from '../../../hooks/useIsSystemAdmin';
@@ -450,14 +451,21 @@ const SetupDashboard = ({ user, objects = [] }) => {
                 icon={KeyRound}
                 title="Permission Sets"
                 description="Capability grants (what users can DO)"
-                onClick={() => navigate('/setup/security-center/permission-sets')}
+                onClick={() => navigate('/setup/permission-sets')}
                 data-testid="permission-sets-tile"
               />
               <CategoryCard
                 icon={Layers}
                 title="Permission Bundles"
                 description="Groups of permission sets, assigned together"
-                onClick={() => navigate('/setup/security-center/permission-sets/assign')}
+                onClick={() => navigate('/setup/permission-bundles')}
+              />
+              <CategoryCard
+                icon={Eye}
+                title="Effective Access"
+                description="See calculated permissions per user"
+                onClick={() => navigate('/setup/effective-access')}
+                data-testid="effective-access-tile"
               />
               <CategoryCard
                 icon={Share2}
@@ -468,7 +476,7 @@ const SetupDashboard = ({ user, objects = [] }) => {
               <CategoryCard
                 icon={Shield}
                 title="Security Center"
-                description="Audit logs and compliance"
+                description="Audit logs, IP policy, password policy"
                 onClick={() => navigate('/setup/security-center/audit-logs')}
               />
               {isSystemAdmin && (

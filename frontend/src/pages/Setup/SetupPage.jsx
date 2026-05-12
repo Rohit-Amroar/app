@@ -68,6 +68,8 @@ import {
   ArrowUpRight,
   Building2,
   Bot,
+  KeyRound,
+  Eye,
 } from 'lucide-react';
 
 // Auth hook and components from App.js
@@ -1389,6 +1391,23 @@ const SetupPage = () => {
                         </Button>
                       )}
 
+                      {/* Permission Sets — top-level Access & Security item.
+                          Moved out of Security Center as part of the
+                          Salesforce-style IA reorg (Feb 2026). */}
+                      {!isDocFlowOnly && canManagePermissionBundles() && (!searchTerm || 'permission'.includes(searchTerm.toLowerCase()) || 'sets'.includes(searchTerm.toLowerCase())) && (
+                        <Button
+                          variant={location.pathname === '/setup/permission-sets' || location.pathname.startsWith('/setup/permission-sets/') ? 'secondary' : 'ghost'}
+                          className={`w-full justify-start h-8 text-sm text-slate-600 hover:bg-slate-50 ${
+                            location.pathname.startsWith('/setup/permission-sets') ? 'bg-indigo-50 text-indigo-700' : ''
+                          }`}
+                          onClick={() => navigate('/setup/permission-sets')}
+                          data-testid="permission-sets-link"
+                        >
+                          <KeyRound className="h-3.5 w-3.5 mr-2" />
+                          <span>Permission Sets</span>
+                        </Button>
+                      )}
+
                       {/* Permission Bundles - Hidden for DocFlow-only tenants */}
                       {!isDocFlowOnly && canManagePermissionBundles() && (!searchTerm || 'permission'.includes(searchTerm.toLowerCase()) || 'bundles'.includes(searchTerm.toLowerCase())) && (
                         <Button
@@ -1401,6 +1420,22 @@ const SetupPage = () => {
                         >
                           <Package className="h-3.5 w-3.5 mr-2" />
                           <span>Permission Bundles</span>
+                        </Button>
+                      )}
+
+                      {/* Effective Access — Salesforce-style consolidated
+                          view of who can do what across roles + PSes. */}
+                      {!isDocFlowOnly && canViewSecurityCenter() && (!searchTerm || 'effective'.includes(searchTerm.toLowerCase()) || 'access'.includes(searchTerm.toLowerCase())) && (
+                        <Button
+                          variant={location.pathname.includes('effective-access') ? 'secondary' : 'ghost'}
+                          className={`w-full justify-start h-8 text-sm text-slate-600 hover:bg-slate-50 ${
+                            location.pathname.includes('effective-access') ? 'bg-indigo-50 text-indigo-700' : ''
+                          }`}
+                          onClick={() => navigate('/setup/effective-access')}
+                          data-testid="effective-access-link"
+                        >
+                          <Eye className="h-3.5 w-3.5 mr-2" />
+                          <span>Effective Access</span>
                         </Button>
                       )}
 

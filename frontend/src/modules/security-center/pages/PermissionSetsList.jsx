@@ -92,7 +92,11 @@ const PermissionSetsList = () => {
 
       {/* Permission Sets Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {permissionSets.map((permSet) => (
+        {permissionSets.map((permSet) => {
+          // Defensive guard (Feb 2026): legacy/seeded permission sets may
+          // have `permissions: null` instead of an array.
+          const perms = Array.isArray(permSet.permissions) ? permSet.permissions : [];
+          return (
           <Card key={permSet.id} className="p-6 hover:shadow-md transition-shadow cursor-pointer"
                 onClick={() => navigate(`/setup/security-center/permission-sets/${permSet.id}`)}>
             <div className="flex items-start justify-between mb-4">
@@ -103,7 +107,7 @@ const PermissionSetsList = () => {
                 <div>
                   <h3 className="font-semibold text-slate-900">{permSet.name || permSet.role_name}</h3>
                   <p className="text-xs text-slate-500">
-                    {permSet.permissions.length} objects configured
+                    {perms.length} objects configured
                   </p>
                 </div>
               </div>
@@ -116,25 +120,25 @@ const PermissionSetsList = () => {
             <div className="grid grid-cols-4 gap-2 mb-4">
               <div className="bg-blue-50 rounded p-2 text-center">
                 <div className="text-xl font-bold text-blue-700">
-                  {permSet.permissions.filter(p => p.visible !== false).length}
+                  {perms.filter(p => p.visible !== false).length}
                 </div>
                 <div className="text-xs text-blue-600">Visible</div>
               </div>
               <div className="bg-green-50 rounded p-2 text-center">
                 <div className="text-xl font-bold text-green-700">
-                  {permSet.permissions.filter(p => p.create).length}
+                  {perms.filter(p => p.create).length}
                 </div>
                 <div className="text-xs text-green-600">Create</div>
               </div>
               <div className="bg-yellow-50 rounded p-2 text-center">
                 <div className="text-xl font-bold text-yellow-700">
-                  {permSet.permissions.filter(p => p.read).length}
+                  {perms.filter(p => p.read).length}
                 </div>
                 <div className="text-xs text-yellow-600">Read</div>
               </div>
               <div className="bg-red-50 rounded p-2 text-center">
                 <div className="text-xl font-bold text-red-700">
-                  {permSet.permissions.filter(p => p.delete).length}
+                  {perms.filter(p => p.delete).length}
                 </div>
                 <div className="text-xs text-red-600">Delete</div>
               </div>
@@ -174,7 +178,8 @@ const PermissionSetsList = () => {
               </Button>
             </div>
           </Card>
-        ))}
+          );
+        })}
       </div>
 
       {/* Info */}
