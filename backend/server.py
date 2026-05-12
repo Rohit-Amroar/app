@@ -1262,6 +1262,12 @@ async def startup_event():
         # Round 2 / Batch C — quotas + IP policies + password policy (additive).
         from modules.platform.api.quota_security_routes import router as platform_quota_security_router
         app.include_router(platform_quota_security_router, prefix="/api", tags=["Platform Quotas & Security"])
+
+        # ====================================================================
+        # Cluvik Social Manager — isolated module (Feb 2026)
+        # ====================================================================
+        from modules.social_manager import social_manager_router
+        app.include_router(social_manager_router, tags=["Social Manager"])
         enforcement = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_ENABLED", "false").lower() == "true"
         dual_write = os.environ.get("PLATFORM_DUAL_WRITE_ENABLED", "true").lower() == "true"
         canary_csv = os.environ.get("PLATFORM_ACCESS_ENFORCEMENT_TENANTS", "").strip()
