@@ -17,6 +17,12 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 
 const API = process.env.REACT_APP_BACKEND_URL;
+// DEMO MODE (Feb 2026): when REACT_APP_DEMO_RELAXED_RBAC === 'true' every
+// authenticated user is surfaced as System Administrator so the full
+// enterprise CRM (including Access & Security) is visible during demos.
+// Flip back to 'false' to restore strict Salesforce-style RBAC gating.
+const DEMO_RELAXED_RBAC =
+  (process.env.REACT_APP_DEMO_RELAXED_RBAC || '').trim().toLowerCase() === 'true';
 
 const LEGACY_ADMIN_ROLE_IDS = new Set([
   'system_admin', 'system_administrator', 'tenant_admin', 'platform_admin',
@@ -35,6 +41,11 @@ function readLocalUser() {
 
 function computeAdminFromLocalUser(u) {
   if (!u) return { isSystemAdmin: false, capabilitySource: 'no_session' };
+  // DEMO MODE: any authenticated user is treated as admin so the
+  // Security & Access section stays fully visible during the demo.
+  if (DEMO_RELAXED_RBAC) {
+    return { isSystemAdmin: true, capabilitySource: 'demo_relaxed_rbac' };
+  }
   if (u.is_super_admin) return { isSystemAdmin: true, capabilitySource: 'super_admin' };
   const psids = Array.isArray(u.permission_set_ids) ? u.permission_set_ids : [];
   if (psids.includes(ADMIN_PS_ID)) {
@@ -63,6 +74,15 @@ export function useIsSystemAdmin() {
     let cancelled = false;
 
     async function refresh() {
+      // DEMO MODE: skip network reconciliation; the local seed already
+      // grants admin to every authenticated user.
+      if (DEMO_RELAXED_RBAC) {
+        if (!cancelled) {
+          setState({ loading: false, isSystemAdmin: true, capabilitySource: 'demo_relaxed_rbac' });
+        }
+        return;
+      }
+
       const token = localStorage.getItem('token');
       if (!token) {
         if (!cancelled) {
