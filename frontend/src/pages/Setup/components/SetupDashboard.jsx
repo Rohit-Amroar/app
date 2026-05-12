@@ -36,8 +36,10 @@ import {
   Sparkles,
   HardDrive,
   CircleDot,
+  KeyRound,
 } from 'lucide-react';
 import { Badge } from '../../../components/ui/badge';
+import useIsSystemAdmin from '../../../hooks/useIsSystemAdmin';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -152,6 +154,10 @@ const ActivityItem = ({ icon: Icon, title, description, time, color = 'slate' })
  */
 const SetupDashboard = ({ user, objects = [] }) => {
   const navigate = useNavigate();
+  // Phase R4-final polish: gate admin-only Setup tiles (RBAC Migration) on
+  // the canonical capability check. Backend authorization remains the
+  // source of truth — this is purely UX discoverability.
+  const { isSystemAdmin } = useIsSystemAdmin();
   const [stats, setStats] = useState({
     totalObjects: 0,
     totalUsers: 0,
@@ -432,6 +438,15 @@ const SetupDashboard = ({ user, objects = [] }) => {
                 description="Audit logs and compliance"
                 onClick={() => navigate('/setup/security-center/audit-logs')}
               />
+              {isSystemAdmin && (
+                <CategoryCard
+                  icon={KeyRound}
+                  title="RBAC Migration"
+                  description="Salesforce-style capability migration (R1)"
+                  onClick={() => navigate('/setup/rbac-migration')}
+                  badge="Admin"
+                />
+              )}
             </div>
           </div>
 
