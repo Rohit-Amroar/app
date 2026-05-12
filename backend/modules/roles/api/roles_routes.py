@@ -24,11 +24,29 @@ router = APIRouter(prefix="/api/roles", tags=["Roles"])
 
 @router.get("", response_model=List[RoleResponse])
 async def list_roles(current_user: dict = Depends(get_current_user)):
-    """List all roles for the tenant"""
+    """List all roles for the tenant.
+
+    Salesforce-style cleanup (Feb 2026): legacy capability role-ids
+    (system_administrator, standard_user, system_admin, tenant_admin,
+    platform_admin) AND any role row whose name is a capability concept
+    (System Administrator / Standard User) are intentionally filtered
+    out — those concepts live exclusively in Permission Sets now.
+    """
     tenant_id = current_user.get("tenant_id")
-    
+
+    LEGACY_CAPABILITY_ROLE_IDS = [
+        "system_administrator", "system_admin",
+        "tenant_admin", "platform_admin",
+        "standard_user",
+    ]
+    CAPABILITY_ROLE_NAMES = ["System Administrator", "Standard User"]
+
     cursor = db.roles.find(
-        {"tenant_id": tenant_id},
+        {
+            "tenant_id": tenant_id,
+            "id": {"$nin": LEGACY_CAPABILITY_ROLE_IDS},
+            "name": {"$nin": CAPABILITY_ROLE_NAMES},
+        },
         {"_id": 0}
     ).sort("name", 1)
     
@@ -55,11 +73,27 @@ async def list_roles(current_user: dict = Depends(get_current_user)):
 
 @router.get("/hierarchy", response_model=List[RoleHierarchyNode])
 async def get_role_hierarchy(current_user: dict = Depends(get_current_user)):
-    """Get roles as hierarchical tree structure"""
+    """Get roles as hierarchical tree structure.
+
+    Salesforce-style cleanup (Feb 2026): legacy capability role-ids and
+    capability-named rows (System Administrator / Standard User) are
+    filtered out so the hierarchy tree only shows real org positions.
+    """
     tenant_id = current_user.get("tenant_id")
-    
+
+    LEGACY_CAPABILITY_ROLE_IDS = [
+        "system_administrator", "system_admin",
+        "tenant_admin", "platform_admin",
+        "standard_user",
+    ]
+    CAPABILITY_ROLE_NAMES = ["System Administrator", "Standard User"]
+
     cursor = db.roles.find(
-        {"tenant_id": tenant_id},
+        {
+            "tenant_id": tenant_id,
+            "id": {"$nin": LEGACY_CAPABILITY_ROLE_IDS},
+            "name": {"$nin": CAPABILITY_ROLE_NAMES},
+        },
         {"_id": 0}
     )
     roles = await cursor.to_list(length=100)

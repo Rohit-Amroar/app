@@ -412,6 +412,26 @@ const SetupDashboard = ({ user, objects = [] }) => {
               <Shield className="h-4 w-4" />
               Access & Security
             </h2>
+            {/* Salesforce-style concept banner */}
+            <div
+              className="mb-4 rounded-lg border border-indigo-200 bg-gradient-to-r from-indigo-50 to-blue-50 p-4 text-sm text-slate-700"
+              data-testid="rbac-concept-banner"
+            >
+              <p className="mb-1 font-semibold text-slate-800">Roles vs Permission Sets</p>
+              <ul className="space-y-1 text-slate-600">
+                <li>
+                  <strong>Roles</strong> describe organisational position — they control which
+                  <em> records</em> a user can see via the reporting hierarchy and sharing rules.
+                </li>
+                <li>
+                  <strong>Permission Sets</strong> describe capability — they control what each
+                  user can <em>do</em> (objects, fields, setup pages, admin powers).
+                </li>
+                <li>
+                  Most users get <strong>one Role</strong> and <strong>one or more Permission Sets</strong>.
+                </li>
+              </ul>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <CategoryCard
                 icon={Users}
@@ -423,8 +443,21 @@ const SetupDashboard = ({ user, objects = [] }) => {
               <CategoryCard
                 icon={Network}
                 title="Roles & Hierarchy"
-                description="Define organizational structure"
+                description="Reporting hierarchy (record visibility)"
                 onClick={() => navigate('/setup/roles-hierarchy')}
+              />
+              <CategoryCard
+                icon={KeyRound}
+                title="Permission Sets"
+                description="Capability grants (what users can DO)"
+                onClick={() => navigate('/setup/security-center/permission-sets')}
+                data-testid="permission-sets-tile"
+              />
+              <CategoryCard
+                icon={Layers}
+                title="Permission Bundles"
+                description="Groups of permission sets, assigned together"
+                onClick={() => navigate('/setup/security-center/permission-sets/assign')}
               />
               <CategoryCard
                 icon={Share2}

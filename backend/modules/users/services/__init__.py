@@ -172,33 +172,133 @@ async def get_subordinate_user_ids(current_user) -> List[str]:
 
 
 async def seed_roles():
-    """Seed predefined roles if they don't exist."""
+    """
+    Salesforce-style cleanup (Feb 2026): the `roles` collection is now strictly
+    a *hierarchy* table. Capability concepts (System Administrator, Standard
+    User) live exclusively in Permission Sets and must not appear as Roles.
+
+    This routine therefore:
+      1. Ensures the canonical System Administrator permission-set exists in
+         every tenant that has legacy admin users.
+      2. Assigns that PS (idempotently) to every legacy admin user — both in
+         `user.permission_set_ids` and `user_permission_sets`.
+      3. Clears `role_id` on those users so they no longer carry a hierarchy
+         row called "System Administrator".
+      4. Deletes the legacy `system_administrator` / `standard_user` rows from
+         `db.roles`. New tenant-defined hierarchy roles are untouched.
+
+    Safe to re-run on every startup. Capability is preserved through the
+    permission-set layer; no admin loses access.
+    """
     try:
-        existing_roles = await db.roles.count_documents({})
-        
-        if existing_roles == 0:
-            admin_role = {
-                "id": ROLE_SYSTEM_ADMIN,
+        from modules.users.api.dependencies import (
+            LEGACY_ADMIN_ROLE_IDS,
+            SYSTEM_ADMIN_PERMISSION_SET_ID,
+        )
+
+        legacy_capability_role_ids = list(LEGACY_ADMIN_ROLE_IDS | {ROLE_STANDARD_USER})
+
+        # ---- 1. Find users still holding the legacy capability roles ---------
+        legacy_users = await db.users.find(
+            {"role_id": {"$in": legacy_capability_role_ids}},
+            {"_id": 0, "id": 1, "tenant_id": 1, "role_id": 1,
+             "permission_set_ids": 1, "email": 1},
+        ).to_list(None)
+
+        admin_role_ids = LEGACY_ADMIN_ROLE_IDS
+        tenants_needing_admin_ps: set = set()
+        for u in legacy_users:
+            if u.get("role_id") in admin_role_ids and u.get("tenant_id"):
+                tenants_needing_admin_ps.add(u["tenant_id"])
+
+        # ---- 2. Ensure System Administrator PS exists per affected tenant ----
+        now = datetime.now(timezone.utc)
+        for tid in tenants_needing_admin_ps:
+            existing = await db.permission_sets.find_one(
+                {"id": SYSTEM_ADMIN_PERMISSION_SET_ID, "tenant_id": tid},
+                {"_id": 0, "id": 1},
+            )
+            if existing:
+                continue
+            await db.permission_sets.insert_one({
+                "id": SYSTEM_ADMIN_PERMISSION_SET_ID,
+                "tenant_id": tid,
                 "name": "System Administrator",
-                "description": "Full access to all features including Setup, Object Manager, and user management",
-                "is_system_role": True,
-                "created_at": datetime.now(timezone.utc)
-            }
-            
-            standard_role = {
-                "id": ROLE_STANDARD_USER,
-                "name": "Standard User",
-                "description": "Access to CRM features. Cannot access Setup or modify system configuration",
-                "is_system_role": True,
-                "created_at": datetime.now(timezone.utc)
-            }
-            
-            await db.roles.insert_many([admin_role, standard_role])
-            logger.info("✅ Roles seeded successfully")
-        else:
-            logger.info(f"✅ Roles already exist ({existing_roles} roles found)")
+                "api_name": "system_administrator",
+                "description": "Grants all setup, metadata, security, and admin API capabilities. Capability source-of-truth (Phase R1).",
+                "is_system": True,
+                "is_system_permission_set": True,
+                "is_admin_capability": True,
+                "permissions": [],
+                "field_permissions": {},
+                "created_at": now,
+                "updated_at": now,
+            })
+
+        # ---- 3. Assign Admin PS to every legacy admin user (idempotent) ------
+        migrated_admin_user_ids = []
+        for u in legacy_users:
+            if u.get("role_id") not in admin_role_ids:
+                continue
+            psids = u.get("permission_set_ids") or []
+            if SYSTEM_ADMIN_PERMISSION_SET_ID not in psids:
+                psids = list({*psids, SYSTEM_ADMIN_PERMISSION_SET_ID})
+                await db.users.update_one(
+                    {"id": u["id"]},
+                    {"$set": {"permission_set_ids": psids, "updated_at": now}},
+                )
+            await db.user_permission_sets.update_one(
+                {
+                    "user_id": u["id"],
+                    "tenant_id": u.get("tenant_id"),
+                    "permission_set_id": SYSTEM_ADMIN_PERMISSION_SET_ID,
+                },
+                {"$setOnInsert": {
+                    "id": str(uuid.uuid4()),
+                    "assigned_by": "system:seed_roles",
+                    "assigned_at": now,
+                    "source": "seed_roles_capability_migration",
+                    "is_active": True,
+                }},
+                upsert=True,
+            )
+            migrated_admin_user_ids.append(u["id"])
+
+        if migrated_admin_user_ids:
+            logger.info(
+                "Preserved admin capability for %d user(s) via System Administrator "
+                "permission set before clearing legacy role_id.",
+                len(migrated_admin_user_ids),
+            )
+
+        # ---- 4. Detach users from legacy capability role_ids -----------------
+        update_result = await db.users.update_many(
+            {"role_id": {"$in": legacy_capability_role_ids}},
+            {"$set": {"role_id": None, "role_name": None,
+                      "updated_at": now}}
+        )
+        if update_result.modified_count:
+            logger.info(
+                "Detached %d users from legacy capability roles. Capability now "
+                "flows exclusively through Permission Sets.",
+                update_result.modified_count,
+            )
+
+        # ---- 5. Drop the legacy capability role rows themselves --------------
+        delete_result = await db.roles.delete_many(
+            {"id": {"$in": legacy_capability_role_ids}}
+        )
+        if delete_result.deleted_count:
+            logger.info(
+                "Removed %d legacy capability role(s) from db.roles. "
+                "Roles collection now hosts hierarchy positions only.",
+                delete_result.deleted_count,
+            )
+
+        remaining = await db.roles.count_documents({})
+        logger.info("✅ Roles collection clean — %d hierarchy role(s) present.", remaining)
     except Exception as e:
-        logger.error(f"❌ Error seeding roles: {str(e)}")
+        logger.exception(f"❌ Error normalising roles: {str(e)}")
 
 
 async def seed_permission_sets():

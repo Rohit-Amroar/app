@@ -288,6 +288,129 @@ async def get_user_by_id(user_id: str, current_user: User = Depends(get_current_
         raise HTTPException(status_code=500, detail="Failed to fetch user")
 
 
+# ========================================
+# EDIT USER (Salesforce-style profile edit) — Phase B (Feb 2026)
+# ========================================
+
+class UpdateUserProfileRequest(BaseModel):
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    email: Optional[str] = None
+    role_id: Optional[str] = None  # hierarchy role
+    manager_id: Optional[str] = None
+    phone: Optional[str] = None
+    title: Optional[str] = None
+
+
+@router.patch("/users/{user_id}")
+async def update_user_profile(
+    user_id: str,
+    request: UpdateUserProfileRequest,
+    current_user: User = Depends(require_admin),
+):
+    """
+    Update editable profile fields on a user.
+
+    Salesforce-style edit — admins can change first/last name, email,
+    hierarchy role, manager, phone, and title. Capability (System Admin)
+    is managed exclusively via Permission Sets, not via this endpoint.
+    """
+    target = await db.users.find_one(
+        {"id": user_id, "tenant_id": current_user.tenant_id},
+        {"_id": 0},
+    )
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    updates: Dict[str, Any] = {}
+
+    if request.first_name is not None:
+        updates["first_name"] = request.first_name.strip()
+    if request.last_name is not None:
+        updates["last_name"] = request.last_name.strip()
+    if request.phone is not None:
+        updates["phone"] = request.phone.strip()
+    if request.title is not None:
+        updates["title"] = request.title.strip()
+
+    if request.email is not None:
+        new_email = request.email.strip().lower()
+        if new_email and new_email != target.get("email"):
+            duplicate = await db.users.find_one(
+                {"email": new_email, "tenant_id": current_user.tenant_id,
+                 "id": {"$ne": user_id}},
+                {"_id": 0, "id": 1},
+            )
+            if duplicate:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Another user in this tenant already has this email.",
+                )
+            updates["email"] = new_email
+
+    if request.role_id is not None:
+        # Hierarchy role only — capability roles are no longer accepted here.
+        from modules.users.api.dependencies import LEGACY_ADMIN_ROLE_IDS
+        if request.role_id == "":
+            updates["role_id"] = None
+            updates["role_name"] = None
+        else:
+            if request.role_id in LEGACY_ADMIN_ROLE_IDS or request.role_id == "standard_user":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Capability roles (System Administrator, Standard User) "
+                           "are not valid hierarchy roles. Assign the corresponding "
+                           "permission set instead.",
+                )
+            role = await db.roles.find_one(
+                {"id": request.role_id, "tenant_id": current_user.tenant_id},
+                {"_id": 0, "id": 1, "name": 1},
+            )
+            if not role:
+                raise HTTPException(status_code=404, detail="Hierarchy role not found")
+            updates["role_id"] = role["id"]
+            updates["role_name"] = role.get("name")
+
+    if request.manager_id is not None:
+        if request.manager_id == "":
+            updates["manager_id"] = None
+        else:
+            mgr = await db.users.find_one(
+                {"id": request.manager_id, "tenant_id": current_user.tenant_id},
+                {"_id": 0, "id": 1},
+            )
+            if not mgr:
+                raise HTTPException(status_code=404, detail="Manager user not found")
+            if request.manager_id == user_id:
+                raise HTTPException(status_code=400, detail="A user cannot be their own manager.")
+            updates["manager_id"] = request.manager_id
+
+    if not updates:
+        return {"message": "No changes", "user_id": user_id}
+
+    updates["updated_at"] = datetime.now(timezone.utc)
+    await db.users.update_one({"id": user_id}, {"$set": updates})
+
+    # Invalidate permission cache so any role-change-driven recomputation is fresh
+    await _invalidate_user_permission_cache(current_user.tenant_id, user_id)
+
+    await log_audit_event(
+        tenant_id=current_user.tenant_id,
+        event_type="security",
+        action="user_profile_updated",
+        actor_user_id=current_user.id,
+        actor_email=current_user.email,
+        target_user_id=user_id,
+        target_email=target.get("email"),
+        details={"changed_fields": [k for k in updates.keys() if k != "updated_at"]},
+    )
+
+    updated = await db.users.find_one(
+        {"id": user_id}, {"_id": 0, "password_hash": 0, "password": 0}
+    )
+    return {"message": "User updated", "user": updated}
+
+
 @router.post("/users/{user_id}/deactivate")
 async def deactivate_user(user_id: str, current_user: User = Depends(require_admin)):
     """Deactivate a user (soft delete)."""

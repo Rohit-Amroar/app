@@ -2,17 +2,43 @@
  * Permission Sets List Page
  * Salesforce-style list of permission sets
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Lock, Loader2, Eye, Users, Plus, Pencil, ArrowLeft } from 'lucide-react';
+import axios from 'axios';
+import toast from 'react-hot-toast';
+import { Lock, Loader2, Eye, Users, Plus, Pencil, ArrowLeft, Copy } from 'lucide-react';
 import { Button } from '../../../components/ui/button';
 import { Badge } from '../../../components/ui/badge';
 import { Card } from '../../../components/ui/card';
 import { usePermissionSets } from '../hooks/usePermissionSets';
 
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+
 const PermissionSetsList = () => {
   const navigate = useNavigate();
-  const { permissionSets, loading } = usePermissionSets();
+  const { permissionSets, loading, refresh } = usePermissionSets();
+  const [cloningId, setCloningId] = useState(null);
+
+  const handleClone = async (permSet, e) => {
+    e.stopPropagation();
+    setCloningId(permSet.id);
+    try {
+      const token = localStorage.getItem('token');
+      const res = await axios.post(
+        `${BACKEND_URL}/api/permission-sets/${permSet.id}/clone`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      toast.success(`Cloned: ${res.data?.name || permSet.name}`);
+      if (typeof refresh === 'function') {
+        await refresh();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.detail || 'Failed to clone permission set');
+    } finally {
+      setCloningId(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -131,6 +157,21 @@ const PermissionSetsList = () => {
                   Edit
                 </Button>
               )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1"
+                onClick={(e) => handleClone(permSet, e)}
+                disabled={cloningId === permSet.id}
+                data-testid={`clone-permset-${permSet.id}`}
+              >
+                {cloningId === permSet.id ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Copy className="h-4 w-4 mr-2" />
+                )}
+                Clone
+              </Button>
             </div>
           </Card>
         ))}

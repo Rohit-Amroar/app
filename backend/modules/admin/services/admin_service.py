@@ -463,9 +463,13 @@ class AdminService:
                 "password": "!VERIFICATION_PENDING",  # No usable password — must verify via email
                 "first_name": admin_first_name,
                 "last_name": admin_last_name,
-                "role": "system_administrator",
-                "role_id": "system_administrator",
-                "role_name": "System Administrator",
+                # Salesforce-style separation (Feb 2026): no hierarchy role
+                # at provisioning time. Admin capability flows through the
+                # System Administrator permission set assigned below.
+                "role": None,
+                "role_id": None,
+                "role_name": None,
+                "permission_set_ids": ["permset_system_administrator"],
                 # Tenant-scoped admin only — NOT a platform super admin.
                 # Platform super-admin status is reserved for users in the
                 # "system" tenant and is granted by Cluvik staff manually.

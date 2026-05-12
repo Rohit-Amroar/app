@@ -266,6 +266,97 @@ async def create_permission_set(
         raise HTTPException(status_code=500, detail="Failed to create permission set")
 
 
+@router.post("/permission-sets/{permission_set_id}/clone")
+async def clone_permission_set(
+    permission_set_id: str,
+    request: Optional[Dict[str, Any]] = None,
+    current_user: User = Depends(require_admin),
+):
+    """
+    Salesforce-style clone of a permission set (incl. system ones).
+
+    Creates a fresh, editable copy in the caller's tenant carrying over
+    all object permissions, FLS overrides, and system permissions. The
+    clone is marked `is_custom=True, is_system_permission_set=False` so
+    the admin can freely tailor it without touching the canonical one.
+    """
+    source = await db.permission_sets.find_one(
+        {"id": permission_set_id},
+        {"_id": 0},
+    )
+    if not source:
+        raise HTTPException(status_code=404, detail="Permission set not found")
+
+    # Tenant scope: callers can clone (a) tenant-owned PSs or (b) cross-tenant
+    # system PSs (no tenant_id, used by the legacy seed flow).
+    src_tid = source.get("tenant_id")
+    if src_tid and src_tid != current_user.tenant_id:
+        raise HTTPException(status_code=404, detail="Permission set not found")
+
+    payload = request or {}
+    base_name = (
+        payload.get("name")
+        or f"{source.get('name') or source.get('role_name') or 'Permission Set'} (Clone)"
+    )
+    base_api = (
+        payload.get("api_name")
+        or f"{(source.get('api_name') or source.get('id') or 'permission_set').lower()}_clone"
+    )
+
+    # Ensure unique api_name in tenant
+    suffix = 1
+    candidate_api = base_api
+    while await db.permission_sets.find_one(
+        {"tenant_id": current_user.tenant_id, "api_name": candidate_api},
+        {"_id": 0, "id": 1},
+    ):
+        suffix += 1
+        candidate_api = f"{base_api}_{suffix}"
+
+    now = datetime.now(timezone.utc)
+    new_id = str(uuid.uuid4())
+    clone_doc = {
+        "id": new_id,
+        "tenant_id": current_user.tenant_id,
+        "name": base_name,
+        "api_name": candidate_api,
+        "description": payload.get("description")
+            or f"Cloned from '{source.get('name') or source.get('role_name')}'.",
+        "permissions": list(source.get("permissions") or []),
+        "system_permissions": dict(source.get("system_permissions") or {}),
+        "field_permissions": dict(source.get("field_permissions") or {}),
+        "is_custom": True,
+        "is_system_permission_set": False,
+        "is_admin_capability": False,
+        "cloned_from": source.get("id"),
+        "created_at": now,
+        "updated_at": now,
+        "created_by": current_user.id,
+    }
+    await db.permission_sets.insert_one(clone_doc)
+
+    await log_audit_event(
+        tenant_id=current_user.tenant_id,
+        event_type="security",
+        action="permission_set_cloned",
+        actor_user_id=current_user.id,
+        actor_email=current_user.email,
+        details={
+            "source_permission_set_id": source.get("id"),
+            "new_permission_set_id": new_id,
+            "name": base_name,
+        },
+    )
+
+    return {
+        "message": f"Permission set cloned as '{base_name}'",
+        "id": new_id,
+        "name": base_name,
+        "api_name": candidate_api,
+        "cloned_from": source.get("id"),
+    }
+
+
 @router.put("/permission-sets/{permission_set_id}")
 async def update_permission_set(
     permission_set_id: str,
@@ -475,25 +566,12 @@ async def get_user_permission_sets(
                         })
                         result["summary"]["bundle"] += 1
         
-        # 3. Permission set from role (legacy)
-        if user.get("role_id"):
-            role_ps = await db.permission_sets.find_one({
-                "role_id": user.get("role_id")
-            }, {"_id": 0})
-            
-            if role_ps:
-                result["permission_sets"].append({
-                    "assignment_id": None,
-                    "permission_set_id": role_ps.get("id"),
-                    "permission_set_name": role_ps.get("name") or role_ps.get("role_name", "Unnamed"),
-                    "source": "role",
-                    "role_id": user.get("role_id"),
-                    "role_name": role_ps.get("role_name"),
-                    "permissions": role_ps.get("permissions", []),
-                    "system_permissions": role_ps.get("system_permissions")
-                })
-                result["summary"]["role"] += 1
-        
+        # Phase B (Feb 2026): the legacy "role-derived permission set" synthetic
+        # row has been removed. In Salesforce-style RBAC, permission sets are
+        # ONLY ever assigned directly (or through a Permission Bundle / Group).
+        # Users that previously inherited the System Administrator PS through a
+        # role mapping now hold it as a direct assignment via the R1 migration.
+
         return result
         
     except HTTPException:

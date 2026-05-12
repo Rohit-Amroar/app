@@ -69,6 +69,7 @@ import {
   AlertDialogTitle,
 } from '../components/ui/alert-dialog';
 import UserLicensesTab from '../components/user/UserLicensesTab';
+import EditUserDialog from '../components/user/EditUserDialog';
 import { useModuleContext, MODULE_STATES } from '../context/ModuleContext';
 
 const API = process.env.REACT_APP_BACKEND_URL;
@@ -95,6 +96,7 @@ const UserDetailPage = () => {
   // Dialog states
   const [showAssignPSDialog, setShowAssignPSDialog] = useState(false);
   const [showAssignBundleDialog, setShowAssignBundleDialog] = useState(false);
+  const [showEditUserDialog, setShowEditUserDialog] = useState(false);
   const [selectedPermissionSet, setSelectedPermissionSet] = useState('');
   const [selectedBundle, setSelectedBundle] = useState('');
   const [removingPS, setRemovingPS] = useState(null);
@@ -390,6 +392,18 @@ const UserDetailPage = () => {
             </div>
             <div className="ml-auto flex items-center gap-2">
               {getStatusBadge(user)}
+              {canManagePermissions() && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowEditUserDialog(true)}
+                  className="text-indigo-700 border-indigo-300 hover:bg-indigo-50"
+                  data-testid="edit-user-btn"
+                >
+                  <Edit className="h-4 w-4 mr-1" />
+                  Edit User
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -467,12 +481,24 @@ const UserDetailPage = () => {
                     <p className="text-sm text-slate-800 mt-1">{user.email}</p>
                   </div>
                   <div>
-                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">Role</label>
-                    <div className="mt-1">
-                      <Badge variant="secondary" className="text-sm">
-                        {effectiveAccess?.role?.name || user.role_name || 'Standard User'}
-                      </Badge>
+                    <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
+                      Hierarchy Role
+                    </label>
+                    <div className="mt-1 flex items-center gap-2">
+                      {effectiveAccess?.role?.name && effectiveAccess.role.name !== 'System Administrator' && effectiveAccess.role.name !== 'Standard User' ? (
+                        <Badge variant="secondary" className="text-sm" data-testid="user-hierarchy-role">
+                          {effectiveAccess.role.name}
+                        </Badge>
+                      ) : (
+                        <span className="text-sm italic text-slate-400" data-testid="user-no-hierarchy-role">
+                          No hierarchy role assigned
+                        </span>
+                      )}
                     </div>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Role controls record visibility via reporting hierarchy.
+                      Admin/setup capability is granted through Permission Sets.
+                    </p>
                   </div>
                   <div>
                     <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">User ID</label>
@@ -713,8 +739,16 @@ const UserDetailPage = () => {
                         </tr>
                       </thead>
                       <tbody>
-                        {userPermissionSets.map((ps) => (
-                          <tr key={ps.id} className="border-b last:border-b-0 hover:bg-slate-50">
+                        {userPermissionSets.map((ps) => {
+                          const isBundle = (ps.source || '').startsWith('bundle');
+                          const sourceLabel = isBundle
+                            ? `Bundle${ps.bundle_name ? ` · ${ps.bundle_name}` : ''}`
+                            : 'Assigned';
+                          const sourceTone = isBundle
+                            ? 'bg-purple-100 text-purple-700 border-purple-200'
+                            : 'bg-indigo-100 text-indigo-700 border-indigo-200';
+                          return (
+                          <tr key={ps.id || ps.permission_set_id} className="border-b last:border-b-0 hover:bg-slate-50">
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2">
                                 <Key className="h-4 w-4 text-indigo-500" />
@@ -722,8 +756,8 @@ const UserDetailPage = () => {
                               </div>
                             </td>
                             <td className="py-3 px-4">
-                              <Badge variant={ps.source === 'direct' ? 'default' : 'secondary'} className="text-xs">
-                                {ps.source}
+                              <Badge variant="outline" className={`text-xs ${sourceTone}`} data-testid="ps-source-badge">
+                                {sourceLabel}
                               </Badge>
                             </td>
                             <td className="py-3 px-4 text-slate-500 text-xs">
@@ -737,7 +771,7 @@ const UserDetailPage = () => {
                                     size="sm"
                                     className="text-red-500 hover:text-red-700 hover:bg-red-50"
                                     onClick={() => setRemovingPS(ps)}
-                                    data-testid={`remove-ps-${ps.id}`}
+                                    data-testid={`remove-ps-${ps.id || ps.permission_set_id}`}
                                   >
                                     <Trash2 className="h-4 w-4" />
                                   </Button>
@@ -745,7 +779,8 @@ const UserDetailPage = () => {
                               </td>
                             )}
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -958,126 +993,6 @@ const UserDetailPage = () => {
                   <p className="text-xs text-slate-500 mt-3">
                     + {rbacAccess.field_permission_overrides} field-level override(s) (FLS). View per-PS detail in Permission Sets tab.
                   </p>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Legacy aggregated view (kept for backward compat with older endpoint) */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <Layers className="h-5 w-5 text-slate-500" />
-                  Access Sources Summary (legacy view)
-                </CardTitle>
-                <CardDescription>
-                  Summary of where this user's permissions come from (pre-R1 endpoint)
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="border rounded-lg p-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Shield className="h-5 w-5 text-blue-500" />
-                      <span className="font-medium">Role</span>
-                    </div>
-                    <Badge variant="secondary">
-                      {effectiveAccess?.role?.name || user.role_name || 'Standard User'}
-                    </Badge>
-                    <p className="text-xs text-slate-500 mt-2">
-                      Base permissions from assigned role
-                    </p>
-                  </div>
-                  <div className="border rounded-lg p-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Package className="h-5 w-5 text-purple-500" />
-                      <span className="font-medium">Permission Bundles</span>
-                    </div>
-                    <span className="text-2xl font-bold text-purple-600">
-                      {accessBundles?.length || 0}
-                    </span>
-                    <p className="text-xs text-slate-500 mt-2">
-                      Bundled permission sets
-                    </p>
-                  </div>
-                  <div className="border rounded-lg p-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Key className="h-5 w-5 text-indigo-500" />
-                      <span className="font-medium">Direct Permission Sets</span>
-                    </div>
-                    <span className="text-2xl font-bold text-indigo-600">
-                      {userPermissionSets?.filter(ps => ps.source === 'direct').length || 0}
-                    </span>
-                    <p className="text-xs text-slate-500 mt-2">
-                      Directly assigned to user
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Effective Permissions by Object */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <Eye className="h-5 w-5 text-green-500" />
-                  Effective Object Permissions
-                </CardTitle>
-                <CardDescription>
-                  Final calculated permissions after aggregating all sources (most permissive wins)
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {effectiveAccess?.effective_permissions && 
-                 Object.keys(effectiveAccess.effective_permissions).length > 0 ? (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b bg-slate-50">
-                          <th className="text-left py-3 px-4 font-medium text-slate-600">Object</th>
-                          <th className="text-center py-3 px-2 font-medium text-slate-600">Visible</th>
-                          <th className="text-center py-3 px-2 font-medium text-slate-600">Create</th>
-                          <th className="text-center py-3 px-2 font-medium text-slate-600">Read</th>
-                          <th className="text-center py-3 px-2 font-medium text-slate-600">Update</th>
-                          <th className="text-center py-3 px-2 font-medium text-slate-600">Delete</th>
-                          <th className="text-center py-3 px-2 font-medium text-slate-600">View All</th>
-                          <th className="text-center py-3 px-2 font-medium text-slate-600">Modify All</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Object.entries(effectiveAccess.effective_permissions).map(([objName, perms]) => (
-                          <tr key={objName} className="border-b last:border-b-0 hover:bg-slate-50">
-                            <td className="py-3 px-4 font-medium capitalize">{objName}</td>
-                            <td className="text-center py-3 px-2">
-                              {perms.visible !== false ? <Eye className="h-4 w-4 text-blue-500 mx-auto" /> : <XCircle className="h-4 w-4 text-slate-300 mx-auto" />}
-                            </td>
-                            <td className="text-center py-3 px-2">
-                              {perms.create ? <CheckCircle className="h-4 w-4 text-green-500 mx-auto" /> : <XCircle className="h-4 w-4 text-slate-300 mx-auto" />}
-                            </td>
-                            <td className="text-center py-3 px-2">
-                              {perms.read ? <CheckCircle className="h-4 w-4 text-green-500 mx-auto" /> : <XCircle className="h-4 w-4 text-slate-300 mx-auto" />}
-                            </td>
-                            <td className="text-center py-3 px-2">
-                              {perms.update ? <CheckCircle className="h-4 w-4 text-green-500 mx-auto" /> : <XCircle className="h-4 w-4 text-slate-300 mx-auto" />}
-                            </td>
-                            <td className="text-center py-3 px-2">
-                              {perms.delete ? <CheckCircle className="h-4 w-4 text-green-500 mx-auto" /> : <XCircle className="h-4 w-4 text-slate-300 mx-auto" />}
-                            </td>
-                            <td className="text-center py-3 px-2">
-                              {perms.view_all ? <CheckCircle className="h-4 w-4 text-green-500 mx-auto" /> : <XCircle className="h-4 w-4 text-slate-300 mx-auto" />}
-                            </td>
-                            <td className="text-center py-3 px-2">
-                              {perms.modify_all ? <CheckCircle className="h-4 w-4 text-green-500 mx-auto" /> : <XCircle className="h-4 w-4 text-slate-300 mx-auto" />}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <div className="text-center py-8 text-slate-500">
-                    <Eye className="h-12 w-12 mx-auto text-slate-300 mb-3" />
-                    <p>No object permissions configured</p>
-                  </div>
                 )}
               </CardContent>
             </Card>
@@ -1338,6 +1253,13 @@ const UserDetailPage = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {/* Edit User Dialog */}
+      <EditUserDialog
+        open={showEditUserDialog}
+        user={user}
+        onClose={() => setShowEditUserDialog(false)}
+        onSaved={() => fetchUserData()}
+      />
     </div>
   );
 };

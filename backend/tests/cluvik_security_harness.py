@@ -374,11 +374,13 @@ def run_scenarios(tokens: Dict[str, str], personas_by_key: Dict, role_ids: Dict[
 
     # -------------------- S2 — Secondary admin full control --------------------
     log("\n=== S2: Secondary admin (Neha) ===")
-    # Promote Neha to system_administrator (so she's a 2nd tenant admin)
+    # Salesforce-style promotion (Feb 2026): admin capability now lives in
+    # the permission-set layer. Grant Neha the System Administrator PS
+    # directly — the legacy `system_administrator` role no longer exists.
     neha_uid = personas_by_key["neha"]["user_id"]
-    code, body = http("PUT", f"/users/{neha_uid}/role", token=aarav,
-                      payload={"role_id": "system_administrator"})
-    log(f"  Promote Neha to system_administrator: {code} {str(body)[:120]}")
+    code, body = http("POST", f"/users/{neha_uid}/permission-sets", token=aarav,
+                      payload={"permission_set_id": "permset_system_administrator"})
+    log(f"  Promote Neha via System Administrator PS: {code} {str(body)[:120]}")
     # Re-login Neha to refresh JWT claims
     tokens["neha"] = neha = user_login(personas_by_key["neha"]["email"])
 

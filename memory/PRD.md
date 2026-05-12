@@ -1,5 +1,14 @@
 # DocFlow PRD — Product Requirements Document
 
+## Phase B — Salesforce-Style RBAC UX Alignment (Feb 12, 2026) ✅
+**Closed 8 of 8 hot management-feedback items.**
+- Backend: removed legacy `system_administrator` / `standard_user` role rows (282 tenant-scoped + 2 global). Added `PATCH /api/users/{id}`, `POST /api/permission-sets/{id}/clone`. Dropped synthetic `source: "role"` permission-set row. Tenant provisioning no longer stamps capability role-ids.
+- Frontend: Setup Dashboard now exposes Permission Sets + Permission Bundles tiles plus a Roles-vs-Permission-Sets educational banner. User Detail page gains an Edit User dialog (profile + hierarchy sections), drops the two legacy Effective-Access cards, and relabels Source from "role" → "Assigned". Permission Sets list now has a Clone action.
+- Data integrity: 126 tenants healed via `admin_capability_recovery.py`; 338 admin users across 335 tenants confirmed.
+- Harness: 29/30 PASS (= baseline; only B1 single-record GET remains pending).
+- Full report: `/app/test_reports/cluvik_phase_b_closure_report.md`.
+
+
 ## Architecture
 - **Frontend**: React SPA, Tailwind CSS, Shadcn UI
 - **Backend**: FastAPI (Python) with MongoDB
