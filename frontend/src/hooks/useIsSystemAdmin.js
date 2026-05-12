@@ -1,15 +1,17 @@
 /**
- * useIsSystemAdmin — Phase R1 hook
+ * useIsSystemAdmin — Phase R1 / Phase B++ (Feb 2026)
  *
- * Salesforce-style admin capability check. Resolves whether the current
- * user has System Administrator capability via the canonical RBAC endpoint:
+ * Salesforce-style admin capability check that resolves SYNCHRONOUSLY
+ * on the very first render from `localStorage.user`, so admins never
+ * see a flicker / disabled state while async resolution runs. The
+ * async refresh still happens in the background to confirm against
+ * the canonical RBAC endpoint, but it can only *upgrade* the local
+ * decision — never downgrade — until the network call returns.
  *
  *   GET /api/rbac/users/{currentUserId}/effective-access  → is_system_admin
  *
- * Falls back to local-storage user role if the endpoint is unreachable.
- * The hook never permits unauthorized access — backend authorization is
- * still the final source of truth. This hook is purely a UX gate so
- * non-admins don't see setup menu items.
+ * Backend authorization remains the final source of truth — this hook
+ * is purely a UX gate.
  */
 import { useEffect, useState } from 'react';
 import axios from 'axios';
@@ -19,18 +21,48 @@ const API = process.env.REACT_APP_BACKEND_URL;
 const LEGACY_ADMIN_ROLE_IDS = new Set([
   'system_admin', 'system_administrator', 'tenant_admin', 'platform_admin',
 ]);
+const ADMIN_PS_ID = 'permset_system_administrator';
+
+function readLocalUser() {
+  try {
+    const raw = localStorage.getItem('user');
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function computeAdminFromLocalUser(u) {
+  if (!u) return { isSystemAdmin: false, capabilitySource: 'no_session' };
+  if (u.is_super_admin) return { isSystemAdmin: true, capabilitySource: 'super_admin' };
+  const psids = Array.isArray(u.permission_set_ids) ? u.permission_set_ids : [];
+  if (psids.includes(ADMIN_PS_ID)) {
+    return { isSystemAdmin: true, capabilitySource: 'permission_set' };
+  }
+  if (LEGACY_ADMIN_ROLE_IDS.has(u.role_id)) {
+    return { isSystemAdmin: true, capabilitySource: 'legacy_role' };
+  }
+  return { isSystemAdmin: false, capabilitySource: 'none' };
+}
 
 export function useIsSystemAdmin() {
-  const [state, setState] = useState({
-    loading: true,
-    isSystemAdmin: false,
-    capabilitySource: 'unknown',
+  // Initial state computed SYNCHRONOUSLY from localStorage so admins
+  // get the right gate value on first render — no flicker.
+  const [state, setState] = useState(() => {
+    const seed = computeAdminFromLocalUser(readLocalUser());
+    return {
+      // `loading` is true only when we have NO local signal. Admins
+      // resolved locally as true do not block the UI on the network.
+      loading: !readLocalUser(),
+      ...seed,
+    };
   });
 
   useEffect(() => {
     let cancelled = false;
 
-    async function resolve() {
+    async function refresh() {
       const token = localStorage.getItem('token');
       if (!token) {
         if (!cancelled) {
@@ -39,14 +71,12 @@ export function useIsSystemAdmin() {
         return;
       }
 
-      // 1. Try the canonical RBAC effective-access endpoint
       try {
         const meRes = await axios.get(`${API}/api/me`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const me = meRes.data || {};
 
-        // Super admin platform flag wins immediately
         if (me.is_super_admin) {
           if (!cancelled) {
             setState({ loading: false, isSystemAdmin: true, capabilitySource: 'super_admin' });
@@ -54,10 +84,9 @@ export function useIsSystemAdmin() {
           return;
         }
 
-        // Canonical RBAC endpoint
         const rbacRes = await axios.get(
           `${API}/api/rbac/users/${me.id}/effective-access`,
-          { headers: { Authorization: `Bearer ${token}` } }
+          { headers: { Authorization: `Bearer ${token}` } },
         );
         const data = rbacRes.data || {};
         if (!cancelled) {
@@ -67,33 +96,16 @@ export function useIsSystemAdmin() {
             capabilitySource: data.capability_source || 'unknown',
           });
         }
-        return;
       } catch (_err) {
-        // Endpoint not yet reachable — fall through to legacy local check
-      }
-
-      // 2. Legacy fallback: trust the role_id stored in /api/me
-      try {
-        const meRes = await axios.get(`${API}/api/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const me = meRes.data || {};
-        const isAdmin = !!me.is_super_admin || LEGACY_ADMIN_ROLE_IDS.has(me.role_id);
+        // Network failure — keep the locally-resolved state from the
+        // initial useState seed, just mark loading=false.
         if (!cancelled) {
-          setState({
-            loading: false,
-            isSystemAdmin: isAdmin,
-            capabilitySource: isAdmin ? 'legacy_role' : 'none',
-          });
-        }
-      } catch (_err) {
-        if (!cancelled) {
-          setState({ loading: false, isSystemAdmin: false, capabilitySource: 'error' });
+          setState((prev) => ({ ...prev, loading: false }));
         }
       }
     }
 
-    resolve();
+    refresh();
     return () => { cancelled = true; };
   }, []);
 

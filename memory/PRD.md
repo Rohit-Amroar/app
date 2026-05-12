@@ -1,6 +1,16 @@
 # DocFlow PRD — Product Requirements Document
 
-## Phase B++ — Access & Security IA Reorg (Feb 12, 2026) ✅
+## Phase B+++ — Setup Always-Visible + Zero-Flicker Admin Resolve (Feb 12, 2026) ✅
+Fixed two issues raised post-Phase B++:
+- **Setup hidden from business users**: the gear icon in `SalesConsoleHeader.js` was wrapped in `{isSystemAdmin && ...}` which hid Setup entry entirely for non-admins. Removed the wrapper — Setup is now Salesforce-style "always visible to every authenticated user". Module-level authorization inside Setup continues to gate admin items.
+- **Admin Setup gear flicker (~1s)**: `useIsSystemAdmin` previously returned `loading: true, isSystemAdmin: false` on first render until the async RBAC call resolved, causing the gear to flash. Rewrote the hook to compute admin state SYNCHRONOUSLY from `localStorage.user` on the first render (`permission_set_ids` + `is_super_admin` + legacy `role_id`), then refresh from the canonical `/api/rbac/users/{id}/effective-access` in the background. Network calls can only confirm, never downgrade, the local-resolved decision until the response arrives.
+- **Setup Dashboard cleanup**: gated the "User Management" + "Security Center" + "Schema Builder" Quick Action tiles behind `isSystemAdmin`. Business users now see Flow Builder + a new "Workspace" tile. The entire "Access & Security" section (banner + 8 tiles + RBAC Migration) is hidden for non-admins.
+- Verification (live screenshots):
+  - **Vikram (Marketing Mgr)** — Setup gear visible. Setup page shows only business modules in sidebar (Company Info, Form Builder, Survey Builder, Task Manager, Chatbot Manager, DocFlow, File Manager, App Manager, Features, Connections, AI & Automation, Email Templates, Booking). Quick Actions = Flow Builder + Workspace. Access & Security section absent.
+  - **Aarav Admin** — Setup gear visibility timeline = `[(0,1), (150,1), (300,1) ... (2250,1)]` → visible from the very first frame, zero flicker.
+- Harness 29/30 PASS, 0 confirmed vulnerabilities — baseline parity maintained.
+
+
 Salesforce-style information architecture pass on the Setup area:
 - **Moved out of Security Center:** Permission Sets, Effective Access. Both now live at top-level `/setup/permission-sets` and `/setup/effective-access` under the Setup sidebar's Access & Security group, with a lightweight `AccessSecurityShell` page chrome.
 - **Security Center now strictly monitoring/compliance:** Audit Logs, Permissions Overview, IP Policy, Password Policy. Tagline updated to "Monitoring, compliance, and security operations".

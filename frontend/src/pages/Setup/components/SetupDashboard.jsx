@@ -295,24 +295,32 @@ const SetupDashboard = ({ user, objects = [] }) => {
           Quick Actions
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <QuickActionCard
-            icon={Database}
-            title="Schema Builder"
-            description="Define and manage your data structure"
-            stat={stats.totalObjects}
-            statLabel="Objects"
-            onClick={() => navigate('/setup/schema-builder')}
-            gradient="bg-gradient-to-br from-indigo-500 to-indigo-600"
-          />
-          <QuickActionCard
-            icon={Users}
-            title="User Management"
-            description="Manage team members and permissions"
-            stat={stats.totalUsers}
-            statLabel="Users"
-            onClick={() => navigate('/setup/users')}
-            gradient="bg-gradient-to-br from-emerald-500 to-emerald-600"
-          />
+          {/* Salesforce-style gating (Feb 2026): admin-flavoured Quick
+              Action cards (User Management, Security Center, Schema
+              Builder) are only surfaced to admins. Business users see
+              the remaining business cards instead. */}
+          {isSystemAdmin && (
+            <QuickActionCard
+              icon={Database}
+              title="Schema Builder"
+              description="Define and manage your data structure"
+              stat={stats.totalObjects}
+              statLabel="Objects"
+              onClick={() => navigate('/setup/schema-builder')}
+              gradient="bg-gradient-to-br from-indigo-500 to-indigo-600"
+            />
+          )}
+          {isSystemAdmin && (
+            <QuickActionCard
+              icon={Users}
+              title="User Management"
+              description="Manage team members and permissions"
+              stat={stats.totalUsers}
+              statLabel="Users"
+              onClick={() => navigate('/setup/users')}
+              gradient="bg-gradient-to-br from-emerald-500 to-emerald-600"
+            />
+          )}
           <QuickActionCard
             icon={Zap}
             title="Flow Builder"
@@ -322,15 +330,30 @@ const SetupDashboard = ({ user, objects = [] }) => {
             onClick={() => navigate('/flows')}
             gradient="bg-gradient-to-br from-amber-500 to-orange-500"
           />
-          <QuickActionCard
-            icon={Shield}
-            title="Security Center"
-            description="Audit logs and security settings"
-            stat="24/7"
-            statLabel="Protected"
-            onClick={() => navigate('/setup/security-center/audit-logs')}
-            gradient="bg-gradient-to-br from-rose-500 to-pink-600"
-          />
+          {isSystemAdmin && (
+            <QuickActionCard
+              icon={Shield}
+              title="Security Center"
+              description="Audit logs and security settings"
+              stat="24/7"
+              statLabel="Protected"
+              onClick={() => navigate('/setup/security-center/audit-logs')}
+              gradient="bg-gradient-to-br from-rose-500 to-pink-600"
+            />
+          )}
+          {/* Business-flavoured Quick Action for non-admins so the row
+              isn't sparse. */}
+          {!isSystemAdmin && (
+            <QuickActionCard
+              icon={Sparkles}
+              title="Workspace"
+              description="Configure your daily-use modules"
+              stat=""
+              statLabel="Forms · DocFlow · AI"
+              onClick={() => navigate('/setup/form-builder')}
+              gradient="bg-gradient-to-br from-blue-500 to-indigo-500"
+            />
+          )}
         </div>
       </div>
 
@@ -407,7 +430,10 @@ const SetupDashboard = ({ user, objects = [] }) => {
             </div>
           </div>
 
-          {/* Access & Security Section */}
+          {/* Access & Security Section — admin-only (Salesforce-style).
+              Hidden entirely for business users so the landing page only
+              surfaces modules they can actually act on. */}
+          {isSystemAdmin && (
           <div>
             <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-slate-500">
               <Shield className="h-4 w-4" />
@@ -490,6 +516,7 @@ const SetupDashboard = ({ user, objects = [] }) => {
               )}
             </div>
           </div>
+          )}
 
           {/* Communication Section */}
           <div>
