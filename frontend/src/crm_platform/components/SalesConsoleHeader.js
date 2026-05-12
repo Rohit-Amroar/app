@@ -23,6 +23,7 @@ import {
 import { NotificationCenter } from '../../modules/notifications';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
+import useIsSystemAdmin from '../../hooks/useIsSystemAdmin';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -689,6 +690,8 @@ const SalesConsoleHeader = ({ currentView = 'list', onViewChange, onLogout, isRe
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showActivitiesPanel, setShowActivitiesPanel] = useState(false);
   const navigate = useNavigate();
+  // Phase R1: Salesforce-style hide setup access for non-admin business users
+  const { isSystemAdmin } = useIsSystemAdmin();
 
   useEffect(() => {
     // Get user and tenant from localStorage
@@ -793,31 +796,34 @@ const SalesConsoleHeader = ({ currentView = 'list', onViewChange, onLogout, isRe
 <div title="Notifications">
   <NotificationCenter />
 </div>
-            {/* Settings Dropdown */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 w-7 p-0 text-slate-600"
-                  title="Setup"
-                >
-                  <Settings className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {isRecordView && onEditPage && (
-                  <DropdownMenuItem onClick={onEditPage}>
+            {/* Settings Dropdown — Phase R1 gated by admin capability */}
+            {isSystemAdmin && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-7 p-0 text-slate-600"
+                    title="Setup"
+                    data-testid="sales-console-setup-trigger"
+                  >
+                    <Settings className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {isRecordView && onEditPage && (
+                    <DropdownMenuItem onClick={onEditPage}>
+                      <Settings className="h-4 w-4 mr-2" />
+                      Edit Page
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={() => window.open('/setup', '_blank')} data-testid="sales-console-setup-link">
                     <Settings className="h-4 w-4 mr-2" />
-                    Edit Page
+                    Setup
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => window.open('/setup', '_blank')}>
-                  <Settings className="h-4 w-4 mr-2" />
-                  Setup
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
 
             {/* Profile/Logout */}
             <Button 

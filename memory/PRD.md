@@ -1886,3 +1886,25 @@ Three production-blocking bugs found by manual QA. All fixed and end-to-end re-v
 - R-Future-1: sidebar retrofit using `useIsSystemAdmin`.
 - R-Future-2: bake `_ensure_system_admin_ps` into `tenant_provisioning_service`.
 - R-Future-3: deprecate legacy `role_id` fallback after migration window closes.
+
+---
+
+## Cluvik CRM — RBAC R4-final (Frontend Sidebar Gating) — Feb 2026 ✅
+
+**Goal**: Visually complete the Salesforce-style separation by hiding setup nav for non-admins.
+**Report**: `/app/test_reports/cluvik_phase_r4_final_ux_alignment.md`
+
+### What changed
+- `useIsSystemAdmin()` hook wired into `platform/components/GlobalHeader.jsx` — "Manage" link in App Launcher popover hidden for non-admins.
+- `useIsSystemAdmin()` wired into `crm_platform/components/SalesConsoleHeader.js` — Settings gear (containing the Setup link) hidden for non-admins.
+
+### Visual proof
+- `screenshot_admin_header_aarav.png` — Aarav sees Settings gear (capabilitySource = permission_set).
+- `screenshot_business_header_priya.png` — Priya does NOT see Settings gear.
+- `screenshot_business_blocked_setup.png` — Priya direct-URL to `/setup/rbac-migration` blocked by backend 403 "Admin access required".
+
+### Validation
+- Harness re-run: 29/30 PASS · 0 confirmed vulnerabilities (byte-identical to all prior runs).
+- S3, S4, S10 all PASS post-rollout.
+- Backend authorization unchanged — frontend gating is purely UX completion.
+

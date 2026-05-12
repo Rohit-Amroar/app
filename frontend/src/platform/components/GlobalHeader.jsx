@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useShell } from '../contexts/ShellContext';
 import { filterLauncherItems } from '../constants/launcherFilter';
+import useIsSystemAdmin from '../../hooks/useIsSystemAdmin';
 
 const ICON_MAP = {
   LayoutGrid, FileText, CheckSquare, Link2, Bot, Calendar, ListChecks,
@@ -77,6 +78,10 @@ const GlobalHeader = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { launcherItems: rawLauncherItems = [], loading, currentUser, defaultLandingApp } = useShell();
+  // Phase R1 (Feb 2026): hide setup-class UI for non-admin business users.
+  // Backend authorization still enforces — this is the UX completion of
+  // the Salesforce-style hierarchy/capability separation.
+  const { isSystemAdmin } = useIsSystemAdmin();
   // Phase 1 cleanup (May 4 2026): hide setup utilities + builders from the
   // app launcher. Source: platform/constants/launcherFilter.js — frontend
   // cosmetic only; access control and routes are unchanged.
@@ -167,14 +172,16 @@ const GlobalHeader = () => {
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Your Apps
               </span>
-              <Link
-                to="/setup/app-manager"
-                onClick={() => setOpen(false)}
-                className="text-[11px] text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1"
-                data-testid="global-header-manage-link"
-              >
-                <Cog className="w-3 h-3" /> Manage
-              </Link>
+              {isSystemAdmin && (
+                <Link
+                  to="/setup/app-manager"
+                  onClick={() => setOpen(false)}
+                  className="text-[11px] text-indigo-600 hover:text-indigo-800 inline-flex items-center gap-1"
+                  data-testid="global-header-manage-link"
+                >
+                  <Cog className="w-3 h-3" /> Manage
+                </Link>
+              )}
             </div>
             {loading && launcherItems.length === 0 ? (
               <div className="grid grid-cols-2 gap-1.5">
