@@ -1,91 +1,61 @@
-# Cluvik CRM — Testing Credentials Table
+# Cluvik CRM — Live Testing Credentials Table (Phase B++ refreshed)
 
-**Tenant**: `Cluvik Security Audit clusec10961c`
-**Tenant ID**: `a8e0a67d-f2dc-49df-a34d-ae609892a1bd`
-**Created**: 2026-05-11 12:38:40 UTC
+**Tenant**: `Cluvik Security Audit clusec42978c`
+**Tenant ID**: `b933ddef-fbc0-4571-b6ed-02dd9736a777`
+**Provisioned**: 2026-05-12 11:55 UTC (latest harness run)
 **Login URL**: `https://docflow-access-1.preview.emergentagent.com/auth`
-**Status**: All 7 personas Active, password set, role hierarchy provisioned
+**Status**: All 7 personas Active, hierarchy provisioned, Standard User PS / Admin PS assigned per Phase B model.
 
 > ⚠️ **Single shared password for all 7 personas**: `Cluvik#2026Sec`
-> Treat as a *test environment* secret. Do not reuse this password in production tenants.
+> Test environment secret — do not reuse in production.
 
 ---
 
 ## Active Testing Accounts
 
-| Persona | Email | Password | Role (Hierarchy) | Level | Permission Bundle | Expected Access Summary |
+| Persona | Email | Password | Hierarchy Role | Level | Capability (Permission Set) | Expected Access |
 |---|---|---|---|---|---|---|
-| **Aarav Admin** | `aarav-clusec10961c@example.com` | `Cluvik#2026Sec` | System Administrator | **L1** | Admin bypass (no bundle) | **Full tenant control**: CRUD on all objects, all setup pages (Users, Permission Sets, Sharing Settings, Object Manager, Record Types, Role Hierarchy), sees every record in the tenant |
-| **Neha Admin** | `neha-clusec10961c@example.com` | `Cluvik#2026Sec` | System Administrator | **L1** | Admin bypass (no bundle) | **Full tenant control** — admin parity with Aarav. Same as above |
-| **Rohan SalesMgr** | `rohan-clusec10961c@example.com` | `Cluvik#2026Sec` | Sales Manager (parent → CEO) | **L2** | Standard User | R/W on Lead/Account/Contact/Opportunity for **own records + records owned by Priya & Kunal** (subordinates). **403** on every setup page |
-| **Priya SalesRep** | `priya-clusec10961c@example.com` | `Cluvik#2026Sec` | Sales Rep (parent → Sales Manager) | **L3** | Standard User | R/W on **own records only** for Lead/Account/Contact/Opportunity. Cannot see Kunal's, Vikram's, or Meera's records. **403** on every setup page |
-| **Kunal SalesRep** | `kunal-clusec10961c@example.com` | `Cluvik#2026Sec` | Sales Rep (parent → Sales Manager) | **L3** | Standard User | R/W on **own records only**. Same isolation as Priya — peer-level restriction enforced. **403** on every setup page |
-| **Vikram MktgMgr** | `vikram-clusec10961c@example.com` | `Cluvik#2026Sec` | Marketing Manager (parent → CEO) | **L2** | Standard User | R/W on Lead/Contact for **own records + records owned by Meera** (subordinate). **Read-only via owner-based sharing rule** to Sales-Rep-owned Leads. **403** on every setup page |
-| **Meera Marketing** | `meera-clusec10961c@example.com` | `Cluvik#2026Sec` | Marketing (parent → Marketing Manager) | **L3** | Standard User + Marketing FLS PS (`internal_priority` hidden on Opportunity) | R/W on Lead/Contact for **own records only**. **Read-only via criteria-based rule** to Leads where `lead_source_detail = Campaign`. **403** on every setup page. `internal_priority` field hidden on Opportunity |
-
----
+| **Aarav Admin**       | `aarav-clusec42978c@example.com`  | `Cluvik#2026Sec` | *(none — admin)*       | L1 | `permset_system_administrator` (direct) | Full tenant control: CRUD on all objects, all setup pages, every record visible |
+| **Neha Admin**        | `neha-clusec42978c@example.com`   | `Cluvik#2026Sec` | *(none — admin)*       | L1 | `permset_system_administrator` (direct) | Admin parity with Aarav |
+| **Rohan SalesMgr**    | `rohan-clusec42978c@example.com`  | `Cluvik#2026Sec` | Sales Manager (→ CEO)  | L2 | Standard User                            | R/W own + Priya + Kunal records. 403 on every setup page |
+| **Priya SalesRep**    | `priya-clusec42978c@example.com`  | `Cluvik#2026Sec` | Sales Rep (→ Sales Mgr)| L3 | Standard User                            | R/W own records only. No peer/admin visibility. 403 on setup pages |
+| **Kunal SalesRep**    | `kunal-clusec42978c@example.com`  | `Cluvik#2026Sec` | Sales Rep (→ Sales Mgr)| L3 | Standard User                            | R/W own records only (peer-isolated from Priya). 403 on setup pages |
+| **Vikram MktgMgr**    | `vikram-clusec42978c@example.com` | `Cluvik#2026Sec` | Marketing Manager (→ CEO) | L2 | Standard User                         | R/W own + Meera records. Read-only via owner-based sharing rule on Sales-Rep Leads. 403 on setup pages |
+| **Meera Marketing**   | `meera-clusec42978c@example.com`  | `Cluvik#2026Sec` | Marketing (→ Mktg Mgr) | L3 | Standard User + Marketing FLS PS         | R/W own records only. Criteria-rule read-only to Leads where `lead_source_detail=Campaign`. `internal_priority` hidden on Opportunity. 403 on setup pages |
 
 ## Quick-Login Cheat Sheet
 
 ```
-URL:      https://docflow-access-1.preview.emergentagent.com/auth
-Password: Cluvik#2026Sec   (for all 7)
+URL: https://docflow-access-1.preview.emergentagent.com/auth
+Password: Cluvik#2026Sec   (all 7 personas)
 
-Admins (L1)
-  aarav-clusec10961c@example.com
-  neha-clusec10961c@example.com
-
-Managers (L2)
-  rohan-clusec10961c@example.com    (Sales)
-  vikram-clusec10961c@example.com   (Marketing)
-
-Individual Contributors (L3)
-  priya-clusec10961c@example.com    (Sales Rep)
-  kunal-clusec10961c@example.com    (Sales Rep, peer of Priya)
-  meera-clusec10961c@example.com    (Marketing)
+Admins (L1)    Aarav, Neha
+Managers (L2)  Rohan (Sales), Vikram (Marketing)
+ICs (L3)       Priya & Kunal (Sales Rep peers), Meera (Marketing)
 ```
 
----
-
-## Role Hierarchy (provisioned)
+## Role Hierarchy
 
 ```
-                CEO
-       (Aarav & Neha sit at L1 via System Administrator role)
-                 │
-        ┌────────┴────────┐
-        │                 │
-   Sales Manager     Marketing Manager
-      (Rohan)            (Vikram)
-        │                 │
-     Sales Rep         Marketing
-   (Priya, Kunal)        (Meera)
+                       CEO
+                        │
+              ┌─────────┴─────────┐
+              │                   │
+        Sales Manager       Marketing Manager
+           (Rohan)              (Vikram)
+              │                   │
+          Sales Rep            Marketing
+       (Priya, Kunal)            (Meera)
 ```
 
----
-
-## Verification (verified live against MongoDB)
-
-| Check | Verified |
-|---|---|
-| All 7 personas exist in tenant | ✅ |
-| `is_active = True` for all 7 | ✅ |
-| Aarav + Neha hold `role_id = system_administrator` | ✅ |
-| Rohan → Sales Manager role, parent = CEO | ✅ |
-| Vikram → Marketing Manager role, parent = CEO | ✅ |
-| Priya + Kunal → Sales Rep role, parent = Sales Manager | ✅ |
-| Meera → Marketing role, parent = Marketing Manager | ✅ |
-| Standard User permission set assigned to L2/L3 users | ✅ |
+L1 admins (Aarav, Neha) sit OUTSIDE the role hierarchy — capability flows through the System Administrator permission set per Phase B Salesforce-style separation.
 
 ---
 
-## Notes for Testers
+## Backward Compatibility — Legacy Tenant
 
-1. **First login may trigger a permission-cache refresh** (~5 s). Subsequent calls hit warm cache.
-2. **Logout and re-login** after any permission-set or role change to refresh the JWT-bound permissions.
-3. **The tenant tag `clusec10961c` is unique** to this provisioning run. The automated harness creates a new tenant on every run; this credentials file reflects the *currently most recently provisioned* tenant. Re-run the harness if you need a fresh tenant.
-4. **Do not share these credentials externally.** The preview environment is internet-accessible — these are test accounts only.
+The Cluvik harness re-provisions a fresh tenant on every run. The previous tenant `Cluvik Security Audit clusec10961c` (a8e0a67d-...) still exists and is also functional with the same `Cluvik#2026Sec` password but should be considered a backup. **Always prefer the most recent tenant id for QA.**
 
 ---
 
-**Last updated**: 2026-02 — directly queried from MongoDB `tenants` + `users` collections.
+**Last updated:** 2026-05-12 — generated directly from the harness run.
