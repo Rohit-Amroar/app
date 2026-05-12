@@ -1,58 +1,58 @@
 {
-  "run_at": "2026-05-12T11:04:33.907869Z",
+  "run_at": "2026-05-12T11:23:00.154937Z",
   "backend": "http://localhost:8001/api",
-  "tenant_id": "ec481bdc-3197-4b5f-a7a2-53cca6534b2b",
-  "tenant_name": "Cluvik Security Audit clusecaf53be",
+  "tenant_id": "0532bf43-969b-43f9-a534-3a46b5743df0",
+  "tenant_name": "Cluvik Security Audit clusec455ba6",
   "personas": [
     {
       "key": "aarav",
-      "email": "aarav-clusecaf53be@example.com",
-      "user_id": "bd19662a-8c24-4531-864a-b9b64f17fc14",
+      "email": "aarav-clusec455ba6@example.com",
+      "user_id": "54d56c1d-237a-45c1-a40f-76d906443baa",
       "level": 1
     },
     {
       "key": "neha",
-      "email": "neha-clusecaf53be@example.com",
-      "user_id": "776c5917-f424-42ad-bbdc-6c57ea852a61",
+      "email": "neha-clusec455ba6@example.com",
+      "user_id": "41c44061-d8b1-43fe-9265-80a5ee67def2",
       "level": 1
     },
     {
       "key": "rohan",
-      "email": "rohan-clusecaf53be@example.com",
-      "user_id": "c88dd5e0-96f1-4d0f-9a23-a27e4fb544f3",
+      "email": "rohan-clusec455ba6@example.com",
+      "user_id": "0f818912-ea4d-44a8-9879-f1bef0ed263b",
       "level": 2
     },
     {
       "key": "priya",
-      "email": "priya-clusecaf53be@example.com",
-      "user_id": "b2bec7f9-b926-4df0-8609-43adc9b14ad6",
+      "email": "priya-clusec455ba6@example.com",
+      "user_id": "76d4c8cc-a326-4dca-b8e4-353551898472",
       "level": 3
     },
     {
       "key": "kunal",
-      "email": "kunal-clusecaf53be@example.com",
-      "user_id": "3dd65983-b4a8-464e-807a-4c7717233b1b",
+      "email": "kunal-clusec455ba6@example.com",
+      "user_id": "52b44e51-3114-4b80-a05e-c3ec69dd572e",
       "level": 3
     },
     {
       "key": "vikram",
-      "email": "vikram-clusecaf53be@example.com",
-      "user_id": "bf800b80-9f56-4d05-85be-54222df8c6bf",
+      "email": "vikram-clusec455ba6@example.com",
+      "user_id": "7fb509ec-238e-4e21-8c69-9cc8a28b9d42",
       "level": 2
     },
     {
       "key": "meera",
-      "email": "meera-clusecaf53be@example.com",
-      "user_id": "beb9d85e-041f-45ab-8320-bb5a05b22c38",
+      "email": "meera-clusec455ba6@example.com",
+      "user_id": "e6502ba0-6a23-4a29-8e26-208ef2710071",
       "level": 3
     }
   ],
   "role_ids": {
-    "ceo": "30ec5449-cbea-49bd-9e91-19cf6b7a039e",
-    "sales_mgr": "9afdc2cc-e543-4668-8ffe-2dae562d0d27",
-    "mktg_mgr": "b0c90810-8a26-4263-911e-181aaabc680d",
-    "sales_rep": "b103e331-60ff-4bce-a343-af1991c5947e",
-    "marketing": "bde8fa4e-02b2-465c-92d8-7c3be247a429"
+    "ceo": "20cadda4-c467-4cda-96e8-08a6fc1dc607",
+    "sales_mgr": "7051d1ba-edd6-48b8-9735-025283ee1d0c",
+    "mktg_mgr": "48865072-c6ad-4dec-bfd1-88eacb1139d5",
+    "sales_rep": "99b73137-416d-4399-9bb4-543b659f93bc",
+    "marketing": "9ccdb3a2-d1e9-4880-be8e-a5ac99fb6e9c"
   },
   "totals": {
     "steps_total": 30,
@@ -79,7 +79,7 @@
           "api": "POST /api/objects/lead/records",
           "payload": "{firstname, lastname}",
           "expected_behavior": "200 record created",
-          "actual_behavior": "HTTP 200 id=e03f51bb-ca21-493e-9181-17b63c01838d",
+          "actual_behavior": "HTTP 200 id=81c95811-c532-4044-8c5b-b7eba4af7162",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,
@@ -120,7 +120,7 @@
           "api": "POST /api/objects/lead/records",
           "payload": "{firstname, lastname}",
           "expected_behavior": "200 (sales bundle allows create)",
-          "actual_behavior": "HTTP 200 id=226e036b-6ec7-4f16-bfe0-6bfbfc26138a",
+          "actual_behavior": "HTTP 200 id=559326fc-564e-49ec-9bd6-591d23f757a9",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,
@@ -131,7 +131,7 @@
           "api": "POST /api/objects/opportunity/records",
           "payload": "{...}",
           "expected_behavior": "200 (sales bundle allows create)",
-          "actual_behavior": "HTTP 200 id=11102d64-9085-4737-bdef-2ad635a62105",
+          "actual_behavior": "HTTP 200 id=afdf8e1d-e76b-4b15-b53b-b1a9850dca83",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,
@@ -270,7 +270,7 @@
           "step": "step4-peer-list-excludes-priya",
           "api": "GET /api/objects/lead/records",
           "payload": null,
-          "expected_behavior": "Priya's lead 226e036b-6ec7-4f16-bfe0-6bfbfc26138a NOT in list",
+          "expected_behavior": "Priya's lead 559326fc-564e-49ec-9bd6-591d23f757a9 NOT in list",
           "actual_behavior": "HTTP 200, leaked=False, n_records=0",
           "verdict": "PASS",
           "severity": "info",
@@ -286,7 +286,7 @@
           "api": "POST /api/sharing-rules",
           "payload": "{owner-based rule}",
           "expected_behavior": "200 rule created",
-          "actual_behavior": "HTTP 200 id=9ceb87c5-3d0d-43ee-b72b-3ab566834b32",
+          "actual_behavior": "HTTP 200 id=260856bc-52a5-41e1-be25-9a2959ef75c0",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,
@@ -325,7 +325,7 @@
           "api": "POST /api/sharing-rules",
           "payload": "{criteria-based}",
           "expected_behavior": "200",
-          "actual_behavior": "HTTP 200 id=793ee893-431e-42e3-b0cb-d818af0af1e1",
+          "actual_behavior": "HTTP 200 id=d0116e57-e3d5-478d-a410-2929cc1d8e0f",
           "verdict": "PASS",
           "severity": "info",
           "exploit_success": null,

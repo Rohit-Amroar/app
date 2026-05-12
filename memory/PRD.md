@@ -1,6 +1,16 @@
 # DocFlow PRD — Product Requirements Document
 
-## Phase B — Salesforce-Style RBAC UX Alignment (Feb 12, 2026) ✅
+## Phase B+ — Salesforce-Style Module-Level Setup Authorization (Feb 12, 2026) ✅
+Refactored Setup sidebar visibility from "all-or-nothing" to per-module Salesforce-style gating:
+- **Setup** itself remains accessible to every authenticated user.
+- **Business modules** (Form Builder, Survey Builder, AI & Automation, Email Templates, Task Manager, DocFlow, File Manager, App Manager, Booking, Chatbot Manager, Connections, Features, Company Information) are visible by default — no admin gate.
+- **Admin/security modules** (Users, Roles & Hierarchy, Permission Sets/Bundles, Public Groups, Queues, Sharing Settings, Sharing Rules, Security Center, License & Plans, Schema Builder, Flow Builder, Import/Export Builder) require admin capability OR the specific `manage_xxx` system permission.
+- The entire **Access & Security section header** is now hidden when no admin sub-items would render — clean view for business users (no empty group).
+- Admin items resolve from `permset_system_administrator` in `user.permission_set_ids` synchronously, no flicker.
+- Verified: admin sees 18/18 items; business user sees only 3 business items (Company Info, Connections, AI & Automation) — exactly matching Salesforce semantics.
+- Backend authorization (`_ensure_admin`, sharing engine, FLS, tenant isolation) untouched — harness 29/30 PASS.
+
+
 **Closed 8 of 8 hot management-feedback items.**
 - Backend: removed legacy `system_administrator` / `standard_user` role rows (282 tenant-scoped + 2 global). Added `PATCH /api/users/{id}`, `POST /api/permission-sets/{id}/clone`. Dropped synthetic `source: "role"` permission-set row. Tenant provisioning no longer stamps capability role-ids.
 - Frontend: Setup Dashboard now exposes Permission Sets + Permission Bundles tiles plus a Roles-vs-Permission-Sets educational banner. User Detail page gains an Edit User dialog (profile + hierarchy sections), drops the two legacy Effective-Access cards, and relabels Source from "role" → "Assigned". Permission Sets list now has a Clone action.

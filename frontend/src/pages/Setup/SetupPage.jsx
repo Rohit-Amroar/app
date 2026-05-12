@@ -1133,42 +1133,61 @@ const SetupPage = () => {
     }));
   };
 
-  // Permission check helpers
-  // Salesforce-style RBAC (Feb 2026): admin capability now lives on
-  // permission sets, not on role_id. We resolve it via the canonical
-  // useIsSystemAdmin hook, falling back to legacy role checks while the
-  // hook is still loading or for users that haven't been migrated yet.
+  // ---------------------------------------------------------------------------
+  // Salesforce-style Setup visibility model (Feb 2026)
+  // ---------------------------------------------------------------------------
+  // Setup is divided into three classes of items:
+  //
+  //   1. Setup itself                  — accessible to ANY authenticated user
+  //   2. Business / workspace modules  — visible by default. They include
+  //      Company Information, Form Builder, Survey Builder, Task Manager,
+  //      DocFlow, File Manager, App Manager, AI & Automation, Email Templates,
+  //      Booking, Chatbot Manager, Connections, Features.
+  //   3. Admin / security modules      — gated. They include the entire
+  //      "Access & Security" section (Users, Roles, Permission Sets/Bundles,
+  //      Public Groups, Queues, Sharing Settings, Sharing Rules, Security
+  //      Center, License & Plans) plus Schema Builder, Flow Builder,
+  //      Import/Export Builder.
+  //
+  // Admin capability is now sourced exclusively from permission sets via
+  // useIsSystemAdmin + user.permission_set_ids. The legacy role_id check is
+  // retained only as a soft fallback for unmigrated users.
+  // ---------------------------------------------------------------------------
   const { isSystemAdmin: psSystemAdmin, loading: adminCapabilityLoading } = useIsSystemAdmin();
   const userPSIds = Array.isArray(user?.permission_set_ids) ? user.permission_set_ids : [];
   const hasAdminPS = userPSIds.includes('permset_system_administrator');
   const legacyAdminRoleId = user?.role_id === 'system_administrator';
-  const legacyAdminRoleName = user?.role === 'admin' || user?.role === 'Admin' || user?.role === 'System Administrator';
+  const legacyAdminRoleName =
+    user?.role === 'admin' || user?.role === 'Admin' || user?.role === 'System Administrator';
   const isAdminRole = psSystemAdmin || hasAdminPS || !!user?.is_super_admin || legacyAdminRoleId || legacyAdminRoleName;
 
-  // Until the capability hook has finished resolving, optimistically show
-  // every admin item if the user has any of the admin-style local signals.
-  // After it resolves, isAdminRole is authoritative.
-  const hasNoPermissionsLoaded = !permissions || Object.keys(permissions).length === 0;
-  const shouldShowAllItems =
-    adminCapabilityLoading ||
-    permissionsLoading ||
-    permissionsError ||
-    isAdminRole ||
-    (hasNoPermissionsLoaded && isAdminRole);
+  // Admin gates — strict: only the admin or someone with the specific
+  // system_permission gets the item. No more "leak everything during loading".
+  const canViewUsers = () => isSuperAdmin || isAdminRole || hasPermission('view_users');
+  const canViewRoles = () => isSuperAdmin || isAdminRole || hasPermission('view_roles');
+  const canManageGroups = () => isSuperAdmin || isAdminRole || hasPermission('manage_groups');
+  const canManageQueues = () => isSuperAdmin || isAdminRole || hasPermission('manage_queues');
+  const canManageSharingRules = () => isSuperAdmin || isAdminRole || hasPermission('manage_sharing_rules');
+  const canManageSharingSettings = () => isSuperAdmin || isAdminRole || hasPermission('manage_sharing_settings');
+  const canViewSecurityCenter = () => isSuperAdmin || isAdminRole || hasPermission('view_security_center');
+  const canViewLicenses = () => isSuperAdmin || isAdminRole || hasPermission('view_licenses');
+  const canManagePermissionBundles = () => isSuperAdmin || isAdminRole || hasPermission('manage_permission_bundles');
+  const canManageSchema = () => isSuperAdmin || isAdminRole || hasPermission('manage_custom_objects');
+  const canManageFlows = () => isSuperAdmin || isAdminRole || hasPermission('manage_flows');
+  const canImportData = () => isSuperAdmin || isAdminRole || hasPermission('import_data');
+  const canExportData = () => isSuperAdmin || isAdminRole || hasPermission('export_data');
 
-  const canViewUsers = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('view_users') || true;
-  const canViewRoles = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('view_roles');
-  const canManageGroups = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('manage_groups');
-  const canManageQueues = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('manage_queues');
-  const canManageSharingRules = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('manage_sharing_rules');
-  const canManageSharingSettings = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('manage_sharing_settings');
-  const canViewSecurityCenter = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('view_security_center');
-  const canViewLicenses = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('view_licenses') || true;
-  const canManagePermissionBundles = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('manage_permission_bundles');
-  const canManageSchema = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('manage_custom_objects');
-  const canManageFlows = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('manage_flows');
-  const canImportData = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('import_data');
-  const canExportData = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('export_data');
+  // Section-level gate: hide the entire Access & Security header if no
+  // children would render, so business users get a clean Setup view.
+  const canAccessAccessSecuritySection = () =>
+    canViewUsers() || canViewRoles() || canManagePermissionBundles() ||
+    canManageGroups() || canManageQueues() || canManageSharingSettings() ||
+    canManageSharingRules() || canViewSecurityCenter() || canViewLicenses();
+
+  // While the admin capability hook is still resolving we want to avoid a
+  // false-negative flicker for admins. Only delay admin items, not business
+  // ones. Business items render immediately as before.
+  const adminItemsResolving = adminCapabilityLoading || permissionsLoading;
 
   const fetchObjects = async () => {
     try {
@@ -1311,8 +1330,10 @@ const SetupPage = () => {
                 </Button>
               )}
 
-              {/* ACCESS & SECURITY - Collapsible Section */}
-              {(!searchTerm || 'access'.includes(searchTerm.toLowerCase()) || 'security'.includes(searchTerm.toLowerCase()) || 'users'.includes(searchTerm.toLowerCase()) || 'roles'.includes(searchTerm.toLowerCase()) || 'groups'.includes(searchTerm.toLowerCase()) || 'queues'.includes(searchTerm.toLowerCase()) || 'sharing'.includes(searchTerm.toLowerCase()) || 'license'.includes(searchTerm.toLowerCase()) || 'permission'.includes(searchTerm.toLowerCase()) || 'bundles'.includes(searchTerm.toLowerCase())) && (
+              {/* ACCESS & SECURITY - Collapsible Section (admin-only).
+                  The section header itself is hidden for users that have no
+                  admin sub-item visible, giving business users a clean view. */}
+              {canAccessAccessSecuritySection() && (!searchTerm || 'access'.includes(searchTerm.toLowerCase()) || 'security'.includes(searchTerm.toLowerCase()) || 'users'.includes(searchTerm.toLowerCase()) || 'roles'.includes(searchTerm.toLowerCase()) || 'groups'.includes(searchTerm.toLowerCase()) || 'queues'.includes(searchTerm.toLowerCase()) || 'sharing'.includes(searchTerm.toLowerCase()) || 'license'.includes(searchTerm.toLowerCase()) || 'permission'.includes(searchTerm.toLowerCase()) || 'bundles'.includes(searchTerm.toLowerCase())) && (
                 <div className="mt-2">
                   {/* Section Header */}
                   <button
