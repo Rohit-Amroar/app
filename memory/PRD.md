@@ -1946,3 +1946,56 @@ Three production-blocking bugs found by manual QA. All fixed and end-to-end re-v
 - S3, S4, S10 all PASS post-rollout.
 - Backend authorization unchanged — frontend gating is purely UX completion.
 
+
+---
+
+## Cluvik Social Manager — Frontend MVP Shipped — Feb 2026 ✅
+
+**Goal**: Deliver a fully isolated, enterprise-grade Social Media Management module mounted at `/social-manager`, parallel to (and independent of) the CRM core. Designed for live demo / stakeholder presentation quality.
+
+**Report**: `/app/test_reports/iteration_41.json` (100% pass — 29/29 routes, all interactive flows verified)
+
+### What changed
+- New isolated module at `/app/frontend/src/social_manager/` with its own:
+  - `SocialManagerLayout` shell (sidebar + top-bar + content slot, gradient brand panel, "Back to CRM" link)
+  - `SocialManagerRoutes` route tree (29 routes mounted under `/social-manager/*`)
+  - Reusable primitives: `KpiCard`, `SectionCard`, `PageHeader`, `PlatformBadge`, `PlatformBadgeStack`, `StatusPill`, `EmptyState`, `LoadingGrid`, `LoadingKpis`, `formatNumber`, `formatCurrency`
+- Hero pages (high-polish):
+  - **Home** — 8 KPI cards, engagement trend area chart, publishing queue, connections health, recent engagement, paid performance with bar chart, top content grid.
+  - **Content Studio** — composer with platform multi-select, AI suggestions, media uploader, schedule picker, hashtags. Live multi-platform preview (IG, LinkedIn, X, FB).
+  - **Calendar** — custom date-fns month grid (6-week, weekday-Mon-start), status-color dots, day-detail side panel, status filter dropdown.
+  - **Connections** — 5-provider catalog grid (Meta/Google/LinkedIn/TikTok/X), 5 mock connections list, **Mock OAuth dialog** (intro → redirecting → success) with scope display, per-connection sync/disconnect.
+  - **Inbox** — split-view unified inbox with sentiment + status filters, reply composer.
+  - **Ads Overview** — 4 KPIs, spend area chart, platform donut, performance table, top-campaigns table.
+  - **Organic Overview** — 4 KPIs, dual area chart (engagement + impressions), radar chart, by-platform bars, top-posts list.
+- Production-quality lighter pages (consistent layout + tables + filters):
+  - Posts (grid/list view toggle, multi-filter), Trends (volume cards + growth %), Campaigns, Ad Groups, Ads, Creatives, Audiences, Ad Leads, Rules.
+  - Analytics: Paid Overview, Platform Comparison, Content Performance, Engagement, Sentiment (pie + trend), Lead Attribution.
+  - Misc: Reports, Dashboards, Approvals (with approve/reject buttons), Automations, Media Library, Social Leads, Settings.
+- Mounted via `/app/frontend/src/routes/AppRoutes.jsx` at `/social-manager/*` inside `<ProtectedRoute>`. Available to all authenticated users for demo per user request.
+
+### Backend (already in place from prior session)
+- `/app/backend/modules/social_manager/api/social_routes.py` — 30+ `/api/social/*` endpoints, all returning seeded mock data via `mock_data_service.py`.
+- Registered in `server.py` line ~1269.
+
+### Test results
+- **100% frontend pass** — 29/29 routes mount cleanly, zero webpack errors, zero 4xx/5xx, all data-testids present.
+- Mock OAuth flow verified end-to-end (modal → authorize → success state).
+- Interactive flows verified: Calendar day-click, Studio compose→preview live binding, Inbox reply→toast, Posts view-toggle, Sidebar Ads/Analytics group expansion, `social-back-to-crm` navigation.
+
+### Files added
+- `frontend/src/social_manager/constants/{platforms.js,navigation.js}` (pre-existing scaffold)
+- `frontend/src/social_manager/services/socialApi.js` (pre-existing scaffold)
+- `frontend/src/social_manager/components/{SocialManagerLayout.jsx,Primitives.jsx}`
+- `frontend/src/social_manager/SocialManagerRoutes.jsx`
+- `frontend/src/social_manager/pages/{HomePage,ContentStudioPage,CalendarPage,ConnectionsPage,InboxPage,PostsPage,TrendsPage,MiscPages}.jsx`
+- `frontend/src/social_manager/pages/ads/{AdsOverviewPage,CampaignsPage,AdsListsPages}.jsx`
+- `frontend/src/social_manager/pages/analytics/{OrganicOverviewPage,AnalyticsPages}.jsx`
+
+### Backlog (for next session)
+- Add per-tenant module entitlement check (currently available to every authenticated user — by design for prototype demo).
+- Persist mock posts/connections to MongoDB so cross-session state survives.
+- Real OAuth integrations (Meta Graph, Google Ads, LinkedIn, TikTok Business, X v2) replacing the mock dialog.
+- Drag-and-drop reschedule on Calendar.
+- Silence benign `[ModuleContext] API error: canceled` console warning on fast route changes.
+
