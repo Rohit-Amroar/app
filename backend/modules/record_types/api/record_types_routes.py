@@ -16,12 +16,24 @@ security = HTTPBearer()
 
 
 _ADMIN_ROLES = {"system_admin", "system_administrator", "tenant_admin", "platform_admin"}
+_SYSTEM_ADMIN_PS_ID = "permset_system_administrator"
 
 
 def _ensure_admin(user) -> None:
-    """Setup-class endpoints require tenant-admin or higher."""
+    """Setup-class endpoints require System Administrator capability.
+
+    Phase R1: capability is resolved via either:
+      - SystemAdministrator permission-set assignment (NEW source of truth)
+      - legacy role_id (backward compat)
+      - platform super-admin flag
+    """
+    if getattr(user, "is_super_admin", False):
+        return
+    psids = getattr(user, "permission_set_ids", None) or []
+    if _SYSTEM_ADMIN_PS_ID in psids:
+        return
     role_id = getattr(user, "role_id", None)
-    if getattr(user, "is_super_admin", False) or role_id in _ADMIN_ROLES:
+    if role_id in _ADMIN_ROLES:
         return
     raise HTTPException(status_code=403, detail="Admin access required")
 

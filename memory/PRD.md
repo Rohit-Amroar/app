@@ -1857,3 +1857,32 @@ Three production-blocking bugs found by manual QA. All fixed and end-to-end re-v
 - **B2** (P2): `lookup_routes.py`, `formula_routes.py`, `rollup_routes.py` POST/PUT/DELETE need admin gating.
 - **B3** (P3): `PermissionSet.record_type_permissions` schema for V9 record-type binding.
 - **B4** (P3): schema-builder and migrate-lookup-fields route audit.
+
+
+---
+
+## Cluvik CRM — RBAC R1 Refactor (Salesforce-style separation) — Feb 2026 ✅
+
+**Goal**: Decouple hierarchy (record visibility) from capability (setup/admin access).
+**Report**: `/app/test_reports/cluvik_phase_r1_refactor_report.md`
+
+### What changed
+- New canonical helper `is_system_admin(user)` in `modules/users/api/dependencies.py` resolves admin capability via:
+  1. `is_super_admin` flag → 2. `permset_system_administrator` in PS list/collection → 3. legacy `role_id` (backward compat fallback).
+- `check_permission`, `_ensure_admin` (record_types), and `records_routes` FLS list-filter now route through the helper.
+- New routes: `POST /api/rbac/migrate`, `GET /api/rbac/audit`, `GET /api/rbac/users/{id}/effective-access`.
+- New frontend page `/setup/rbac-migration` (one-click migration + posture audit).
+- User Detail Effective Access tab redesigned: Capability Layer → Reporting Hierarchy → Assigned PSs → Aggregated Object Perms.
+- New hook `useIsSystemAdmin()` for setup-visibility gating.
+
+### Validation
+- Live migration applied to `Cluvik Security Audit` tenant: 2 legacy admins → 2 PS-assigned, 0 needs_migration.
+- Harness re-run: 29/30 PASS · 0 confirmed vulnerabilities — byte-identical to pre-R1 baseline.
+- All Phase A→C vulnerabilities (V1, V2, V5, V6, V6b, V7) remain blocked with HTTP 403.
+- Sharing engine, FLS, OWD, tenant isolation, 31 admin-gated endpoints preserved.
+
+### Backlog
+- B1 (sharing engine single-record path), B2 (lookup/formula/rollup admin gates), B3 (RT ↔ PS binding), B4 (schema-builder audit).
+- R-Future-1: sidebar retrofit using `useIsSystemAdmin`.
+- R-Future-2: bake `_ensure_system_admin_ps` into `tenant_provisioning_service`.
+- R-Future-3: deprecate legacy `role_id` fallback after migration window closes.

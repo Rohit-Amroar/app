@@ -440,6 +440,15 @@ try:
 except Exception as e:
     logger.warning(f"Users module routes not loaded: {str(e)}")
 
+# Phase R1 — RBAC Migration & Effective Access (capability-based admin model)
+try:
+    from modules.users.api.rbac_migration_routes import router as rbac_migration_router
+    # router already includes '/api/rbac' prefix internally
+    app.include_router(rbac_migration_router, tags=["RBAC Migration"])
+    logger.info("RBAC Migration routes loaded successfully")
+except Exception as e:
+    logger.warning(f"RBAC Migration routes not loaded: {str(e)}")
+
 # User License Assignment Routes (CRM Side)
 try:
     from routes.user_license_routes import router as user_license_router

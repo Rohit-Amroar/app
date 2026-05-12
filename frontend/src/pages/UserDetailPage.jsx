@@ -81,6 +81,8 @@ const UserDetailPage = () => {
   const isDocFlowOnly = crmState.state === MODULE_STATES.ADMIN_DISABLED;
   const [user, setUser] = useState(null);
   const [effectiveAccess, setEffectiveAccess] = useState(null);
+  // Phase R1: canonical capability/hierarchy summary from /api/rbac
+  const [rbacAccess, setRbacAccess] = useState(null);
   const [memberships, setMemberships] = useState(null);
   const [accessBundles, setAccessBundles] = useState([]);
   const [userPermissionSets, setUserPermissionSets] = useState([]);
@@ -127,9 +129,10 @@ const UserDetailPage = () => {
       }
 
       // Fetch all data in parallel
-      const [userRes, accessRes, membershipsRes, bundlesRes, userPSRes, availablePSRes, availableBundlesRes] = await Promise.allSettled([
+      const [userRes, accessRes, rbacRes, membershipsRes, bundlesRes, userPSRes, availablePSRes, availableBundlesRes] = await Promise.allSettled([
         axios.get(`${API}/api/users/${userId}`, { headers: getAuthHeader() }),
         axios.get(`${API}/api/users/${userId}/effective-access`, { headers: getAuthHeader() }),
+        axios.get(`${API}/api/rbac/users/${userId}/effective-access`, { headers: getAuthHeader() }),
         axios.get(`${API}/api/users/${userId}/memberships`, { headers: getAuthHeader() }),
         axios.get(`${API}/api/users/${userId}/access-bundles`, { headers: getAuthHeader() }),
         axios.get(`${API}/api/users/${userId}/permission-sets`, { headers: getAuthHeader() }),
@@ -139,6 +142,7 @@ const UserDetailPage = () => {
 
       if (userRes.status === 'fulfilled') setUser(userRes.value.data);
       if (accessRes.status === 'fulfilled') setEffectiveAccess(accessRes.value.data);
+      if (rbacRes.status === 'fulfilled') setRbacAccess(rbacRes.value.data);
       if (membershipsRes.status === 'fulfilled') setMemberships(membershipsRes.value.data);
       if (bundlesRes.status === 'fulfilled') setAccessBundles(bundlesRes.value.data);
       if (userPSRes.status === 'fulfilled') {
@@ -788,17 +792,185 @@ const UserDetailPage = () => {
             )}
           </TabsContent>
 
-          {/* Effective Access Tab */}
-          <TabsContent value="effective-access" className="space-y-6">
-            {/* Access Sources Summary */}
+          {/* Effective Access Tab — Phase R1 Salesforce-style separation */}
+          <TabsContent value="effective-access" className="space-y-6" data-testid="tab-effective-access-content">
+            {/* Salesforce-style separation banner */}
+            <Card className="border-2 border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50">
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Shield className="h-5 w-5 text-blue-600" />
+                  Salesforce-style Access Resolution
+                </CardTitle>
+                <CardDescription className="text-slate-700">
+                  Hierarchy controls <strong>record visibility</strong>. Permission Sets control
+                  <strong> capability</strong> (what the user can DO). Both are resolved here.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+
+            {/* Capability — System Admin */}
+            <Card data-testid="capability-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Crown className="h-5 w-5 text-amber-500" />
+                  Capability Layer
+                </CardTitle>
+                <CardDescription>
+                  Whether this user has admin/setup capability (Permission-Set-based, R1)
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center gap-3">
+                  {rbacAccess?.is_system_admin ? (
+                    <Badge className="bg-green-100 text-green-800 text-base px-3 py-1" data-testid="badge-system-admin">
+                      <CheckCircle className="h-4 w-4 mr-1" /> System Administrator
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-base px-3 py-1" data-testid="badge-not-admin">
+                      <XCircle className="h-4 w-4 mr-1" /> Business User (no admin capability)
+                    </Badge>
+                  )}
+                  <span className="text-sm text-slate-600">
+                    Source: <strong>{rbacAccess?.capability_source || 'none'}</strong>
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-3">
+                  Resolution order: <code>super_admin</code> → <code>permission_set</code> (SystemAdministrator PS) → <code>legacy_role</code> (backward compat)
+                </p>
+              </CardContent>
+            </Card>
+
+            {/* Reporting Hierarchy chain */}
+            <Card data-testid="hierarchy-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Users className="h-5 w-5 text-blue-500" />
+                  Reporting Hierarchy (Record Visibility)
+                </CardTitle>
+                <CardDescription>
+                  Role chain — managers see records owned by anyone in their subordinate chain (Private OWD).
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {rbacAccess?.role_chain?.length ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {rbacAccess.role_chain.map((r, idx) => (
+                      <React.Fragment key={r.id || idx}>
+                        <Badge variant="secondary" className="text-sm" data-testid={`role-chain-${idx}`}>
+                          {r.name}{r.level != null && <span className="ml-1 text-xs opacity-60">L{r.level}</span>}
+                        </Badge>
+                        {idx < rbacAccess.role_chain.length - 1 && (
+                          <span className="text-slate-400">→</span>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500">No role assigned.</p>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Assigned Permission Sets (Capability sources) */}
+            <Card data-testid="ps-summary-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Key className="h-5 w-5 text-indigo-500" />
+                  Assigned Permission Sets ({rbacAccess?.permission_sets?.length || 0})
+                </CardTitle>
+                <CardDescription>
+                  Capability sources — these decide what setup pages, objects, and fields the user can touch.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {rbacAccess?.permission_sets?.length ? (
+                  <div className="space-y-2">
+                    {rbacAccess.permission_sets.map(ps => (
+                      <div key={ps.id} className="flex items-center justify-between border rounded-md p-3" data-testid={`assigned-ps-${ps.api_name}`}>
+                        <div>
+                          <div className="font-medium">{ps.name}</div>
+                          <div className="text-xs text-slate-500">{ps.api_name}</div>
+                        </div>
+                        <div className="flex gap-1">
+                          {ps.is_admin_capability && (
+                            <Badge className="bg-amber-100 text-amber-800">Admin Capability</Badge>
+                          )}
+                          {ps.is_system && (
+                            <Badge variant="outline">System</Badge>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500">No permission sets assigned.</p>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Aggregated object permissions */}
+            <Card data-testid="object-perms-card">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Lock className="h-5 w-5 text-rose-500" />
+                  Aggregated Object Permissions
+                </CardTitle>
+                <CardDescription>
+                  Most-permissive-wins across all assigned permission sets. Modify-All implies all write rights.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {rbacAccess?.object_permissions?.length ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm" data-testid="object-permissions-table">
+                      <thead className="bg-slate-50">
+                        <tr>
+                          <th className="text-left p-2">Object</th>
+                          <th className="p-2">View</th>
+                          <th className="p-2">Read</th>
+                          <th className="p-2">Create</th>
+                          <th className="p-2">Edit</th>
+                          <th className="p-2">Delete</th>
+                          <th className="p-2">View All</th>
+                          <th className="p-2">Modify All</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rbacAccess.object_permissions.map(op => (
+                          <tr key={op.object_name} className="border-t" data-testid={`obj-row-${op.object_name}`}>
+                            <td className="p-2 font-medium">{op.object_name}</td>
+                            {['visible','read','create','edit','delete','view_all','modify_all'].map(flag => (
+                              <td key={flag} className="text-center p-2">
+                                {op[flag]
+                                  ? <CheckCircle className="h-4 w-4 text-green-600 inline" />
+                                  : <XCircle className="h-4 w-4 text-slate-300 inline" />}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500">No object permissions resolved.</p>
+                )}
+                {rbacAccess?.field_permission_overrides > 0 && (
+                  <p className="text-xs text-slate-500 mt-3">
+                    + {rbacAccess.field_permission_overrides} field-level override(s) (FLS). View per-PS detail in Permission Sets tab.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Legacy aggregated view (kept for backward compat with older endpoint) */}
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-lg">
-                  <Layers className="h-5 w-5 text-green-500" />
-                  Access Sources
+                  <Layers className="h-5 w-5 text-slate-500" />
+                  Access Sources Summary (legacy view)
                 </CardTitle>
                 <CardDescription>
-                  Summary of where this user's permissions come from
+                  Summary of where this user's permissions come from (pre-R1 endpoint)
                 </CardDescription>
               </CardHeader>
               <CardContent>

@@ -47,13 +47,14 @@ async def check_permission(
             return True
 
         # Step 1b: Tenant Administrators have full access within their own
-        # tenant. They are intentionally NOT marked as platform super-admin
-        # (that flag is reserved for Cluvik staff), but they own their
-        # tenant's data plane and must be able to CRUD records without
-        # carrying an explicit permission_set assignment.
-        role_id = getattr(current_user, 'role_id', None) or getattr(current_user, 'role', None)
-        if role_id in ('system_administrator', 'tenant_admin', 'platform_admin'):
-            logger.debug(f"Tenant Admin {current_user.email} (role={role_id}) - bypassing permission check for {action} on {object_name}")
+        # tenant. Phase R1 (Feb 2026): admin capability is now resolved via
+        # the centralized helper which checks (1) super-admin, (2) System
+        # Administrator permission-set assignment, (3) legacy role_id for
+        # backward compat. Roles no longer drive admin capability on their
+        # own; the PS assignment is the new source of truth.
+        from modules.users.api.dependencies import is_system_admin
+        if await is_system_admin(current_user):
+            logger.debug(f"System Admin capability granted to {current_user.email} for {action} on {object_name}")
             return True
 
         # Step 2: Check aggregated permissions using cache

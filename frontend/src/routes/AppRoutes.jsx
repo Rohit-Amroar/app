@@ -123,6 +123,7 @@ import DataOpsHubPage from '../pages/Setup/DataOps/DataOpsHubPage';
 // Round 2 / Batch B — Global Header (mounted inside Router so it can use useNavigate/useLocation).
 import GlobalHeader from '../platform/components/GlobalHeader';
 import UserDetailPage from '../pages/UserDetailPage';
+import RBACMigrationPage from '../pages/RBACMigrationPage';
 
 // Step 5: Security Center Module
 import SecurityCenterPage from '../modules/security-center/pages/SecurityCenterPage';
@@ -247,6 +248,11 @@ const AppRoutes = () => {
       <Route path="/users/:userId" element={
         <ProtectedRoute>
           <UserDetailPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/setup/rbac-migration" element={
+        <ProtectedRoute>
+          <RBACMigrationPage />
         </ProtectedRoute>
       } />
       <Route path="/setup/security-center/*" element={

@@ -404,13 +404,10 @@ async def get_object_records(
     # configured in the caller's permission sets are stripped from every record.
     try:
         from modules.users.services.field_level_security import FieldLevelSecurityService
+        from modules.users.api.dependencies import is_system_admin
         fls_service = FieldLevelSecurityService(current_user.tenant_id, current_user.id)
-        is_super_admin = (
-            getattr(current_user, "is_super_admin", False)
-            or getattr(current_user, "role_id", None) in (
-                "system_admin", "system_administrator", "tenant_admin", "platform_admin"
-            )
-        )
+        # R1: capability-based admin check (matches the rest of the stack).
+        is_super_admin = await is_system_admin(current_user)
         if not is_super_admin:
             for rec in parsed_records:
                 rec.data = await fls_service.filter_record_fields(
