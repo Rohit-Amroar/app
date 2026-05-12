@@ -20,6 +20,7 @@ import { Separator } from '../../components/ui/separator';
 
 // Hooks
 import useSystemPermissions from '../../hooks/useSystemPermissions';
+import useIsSystemAdmin from '../../hooks/useIsSystemAdmin';
 import { MODULE_STATES, ALL_MODULES } from '../../hooks/useModuleEntitlements';
 import { useModuleEntitlementsContext } from '../../context/ModuleContext';
 
@@ -1133,12 +1134,28 @@ const SetupPage = () => {
   };
 
   // Permission check helpers
-  // Show items if: loading, error, is super admin, is admin role (from auth context), or has specific permission
-  // This ensures sidebar remains stable and doesn't flicker after permissions load
-  const isAdminRole = user?.role_id === 'system_administrator' || user?.role === 'admin' || user?.role === 'Admin' || user?.role === 'System Administrator';
+  // Salesforce-style RBAC (Feb 2026): admin capability now lives on
+  // permission sets, not on role_id. We resolve it via the canonical
+  // useIsSystemAdmin hook, falling back to legacy role checks while the
+  // hook is still loading or for users that haven't been migrated yet.
+  const { isSystemAdmin: psSystemAdmin, loading: adminCapabilityLoading } = useIsSystemAdmin();
+  const userPSIds = Array.isArray(user?.permission_set_ids) ? user.permission_set_ids : [];
+  const hasAdminPS = userPSIds.includes('permset_system_administrator');
+  const legacyAdminRoleId = user?.role_id === 'system_administrator';
+  const legacyAdminRoleName = user?.role === 'admin' || user?.role === 'Admin' || user?.role === 'System Administrator';
+  const isAdminRole = psSystemAdmin || hasAdminPS || !!user?.is_super_admin || legacyAdminRoleId || legacyAdminRoleName;
+
+  // Until the capability hook has finished resolving, optimistically show
+  // every admin item if the user has any of the admin-style local signals.
+  // After it resolves, isAdminRole is authoritative.
   const hasNoPermissionsLoaded = !permissions || Object.keys(permissions).length === 0;
-  const shouldShowAllItems = permissionsLoading || permissionsError || (hasNoPermissionsLoaded && isAdminRole);
-  
+  const shouldShowAllItems =
+    adminCapabilityLoading ||
+    permissionsLoading ||
+    permissionsError ||
+    isAdminRole ||
+    (hasNoPermissionsLoaded && isAdminRole);
+
   const canViewUsers = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('view_users') || true;
   const canViewRoles = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('view_roles');
   const canManageGroups = () => shouldShowAllItems || isSuperAdmin || isAdminRole || hasPermission('manage_groups');

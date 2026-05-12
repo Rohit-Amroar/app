@@ -172,8 +172,12 @@ const UserDetailPage = () => {
   }, [userId, fetchUserData]);
 
   const canManagePermissions = () => {
-    return currentUser?.is_super_admin || 
-           currentUser?.role_id === 'system_administrator' || 
+    // Salesforce-style RBAC (Feb 2026): admin capability lives on permission sets,
+    // not on role_id. Keep legacy role_id checks as a safety net for unmigrated users.
+    const psIds = Array.isArray(currentUser?.permission_set_ids) ? currentUser.permission_set_ids : [];
+    return currentUser?.is_super_admin ||
+           psIds.includes('permset_system_administrator') ||
+           currentUser?.role_id === 'system_administrator' ||
            currentUser?.role_id === 'system_admin';
   };
 

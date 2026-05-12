@@ -432,7 +432,11 @@ const CRMDashboardHome = ({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
   
-  const isAdmin = currentUser?.role_id === 'system_administrator';
+  // Salesforce-style RBAC (Feb 2026): admin capability lives on permission sets.
+  const _psIds = Array.isArray(currentUser?.permission_set_ids) ? currentUser.permission_set_ids : [];
+  const isAdmin = currentUser?.is_super_admin ||
+                  _psIds.includes('permset_system_administrator') ||
+                  currentUser?.role_id === 'system_administrator';
   
   const fetchHomeLayout = async () => {
     setIsLoading(true);

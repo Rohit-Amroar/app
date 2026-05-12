@@ -128,11 +128,15 @@ const LicensePlansPage = () => {
     try {
       const response = await axios.get(`${API}/me`);
       const user = response.data;
+      // Salesforce-style RBAC (Feb 2026): admin capability lives on permission sets.
+      const psIds = Array.isArray(user.permission_set_ids) ? user.permission_set_ids : [];
+      const hasAdminPS = psIds.includes('permset_system_administrator');
+      const legacyAdmin = user.role_id === 'system_administrator' || user.role_id === 'system_admin';
       setIsSuperAdmin(user.is_super_admin === true);
-      setIsAdmin(user.role_id === 'system_administrator' || user.role_id === 'system_admin');
-      
+      setIsAdmin(hasAdminPS || legacyAdmin);
+
       // Redirect regular users
-      if (!user.is_super_admin && user.role_id !== 'system_administrator' && user.role_id !== 'system_admin') {
+      if (!user.is_super_admin && !hasAdminPS && !legacyAdmin) {
         toast.error('You do not have permission to view this page');
         navigate('/setup');
       }

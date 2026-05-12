@@ -334,10 +334,35 @@ async def get_user_system_permissions(
     is_super_admin = effective.get("is_super_admin", False)
     system_perms = effective.get("system_permissions", {})
     
-    # Check role for admin defaults
+    # Salesforce-style RBAC (Feb 2026): admin capability now lives on the
+    # System Administrator permission set, not on role_id. We treat a user
+    # as admin if EITHER:
+    #   (a) they still hold the legacy admin role_id (back-compat), OR
+    #   (b) their effective permission-source list includes the canonical
+    #       `permset_system_administrator` PS, OR
+    #   (c) any of their assigned permission sets carries
+    #       is_admin_capability=true (custom admin PSs / clones).
     role = effective.get("role", {})
     role_id = role.get("id") or role.get("role_id")
     is_admin = role_id in ["system_administrator", "system_admin"]
+
+    if not is_admin:
+        # (b) and (c): inspect the permission-source list returned by the
+        # effective-permissions aggregator.
+        sources = effective.get("permission_sources") or []
+        source_ids = {s.get("permission_set_id") for s in sources if s.get("permission_set_id")}
+        if "permset_system_administrator" in source_ids:
+            is_admin = True
+        else:
+            # Cheap lookup — fetch any source PS with is_admin_capability=true
+            from shared.database import db as _db
+            if source_ids:
+                admin_ps_match = await _db.permission_sets.find_one(
+                    {"id": {"$in": list(source_ids)}, "is_admin_capability": True},
+                    {"_id": 0, "id": 1},
+                )
+                if admin_ps_match:
+                    is_admin = True
     
     # Build complete permissions map
     permissions = {}
@@ -353,7 +378,7 @@ async def get_user_system_permissions(
         elif is_admin and perm_def.get("default_for_admin"):
             if not perm_def.get("super_admin_only"):
                 permissions[perm_key] = True
-                granted_via[perm_key] = "admin_role"
+                granted_via[perm_key] = "admin_capability"  # was "admin_role"
             else:
                 permissions[perm_key] = False
                 granted_via[perm_key] = "super_admin_only"
