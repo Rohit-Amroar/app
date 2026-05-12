@@ -194,6 +194,9 @@ import BillingPage from '../pages/Setup/BillingPage';
 // Import Search Results Page
 import SearchResultsPage from '../pages/SearchResultsPage';
 
+// Cluvik Social Manager (isolated module)
+import SocialManagerRoutes from '../social_manager/SocialManagerRoutes';
+
 /**
  * Application Routes Component
  * Contains all route definitions
@@ -205,6 +208,13 @@ const AppRoutes = () => {
     <Routes>
       {/* Super Admin Portal Routes - Completely isolated */}
       <Route path="/admin/*" element={<AdminRoutes />} />
+
+      {/* Cluvik Social Manager - Isolated module */}
+      <Route path="/social-manager/*" element={
+        <ProtectedRoute>
+          <SocialManagerRoutes />
+        </ProtectedRoute>
+      } />
 
       {/* Public route - NO authentication required */}
       <Route path="/form/:formId" element={<PublicFormViewPro />} />
