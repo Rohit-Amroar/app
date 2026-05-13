@@ -9,6 +9,9 @@ import ObjectManagerDetailPage from './ObjectManagerDetailPage';
 import CRMDashboardHome from '../components/CRMDashboardHome';
 // Phase 1 cleanup (May 4 2026) — shared launcher deny-list.
 import { filterLauncherItems } from '../../platform/constants/launcherFilter';
+// Phase 2 (May 2026) — centralised object-list change broadcaster.
+// Keeps Home dropdown / Object Manager / App Launcher in sync.
+import { subscribeToObjectsChanged } from '../../utils/objectRegistry';
 import { EnhancedObjectListView } from '../../App';
 import { Button } from '../../components/ui/button';
 import { CluBotButton } from '../../components/clu_bot';
@@ -677,6 +680,19 @@ const SalesConsolePageNew = () => {
     
     window.addEventListener('focus', handleFocus);
     return () => window.removeEventListener('focus', handleFocus);
+  }, []);
+
+  // Phase 2: subscribe to centralised object-mutation broadcasts.
+  // Any code path that creates/deletes/renames an object should call
+  // `notifyObjectsChanged()` from utils/objectRegistry — this listener
+  // wipes the cache and refetches so Home/Object Manager/App Launcher
+  // stay perfectly synchronised.
+  useEffect(() => {
+    const unsubscribe = subscribeToObjectsChanged(() => {
+      objectsCacheRef.current = null;
+      fetchObjects();
+    });
+    return unsubscribe;
   }, []);
 
   // Fetch App Pages for navigation integration
@@ -1566,7 +1582,7 @@ const SalesConsolePageNew = () => {
                     data-testid="custom-pages-dropdown-trigger"
                   >
                     <Layout className="w-3.5 h-3.5 mr-1" />
-                    Custom Pages
+                    App Pages
                     <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-100 text-slate-600">
                       {appPages.length}
                     </span>

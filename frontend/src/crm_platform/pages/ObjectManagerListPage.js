@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { invalidateObjectsCache, notifyObjectsChanged } from '../../utils/objectRegistry';
 import { 
   Grid, Search, Loader2, FileSpreadsheet, ChevronLeft, ChevronRight, 
   ChevronsLeft, ChevronsRight, Plus, Trash2
@@ -133,6 +134,8 @@ const ObjectManagerListPage = ({ onObjectClick }) => {
         headers: { Authorization: `Bearer ${token}` }
       });
       toast.success('Object deleted successfully');
+      invalidateObjectsCache();
+      notifyObjectsChanged('object_deleted');
       fetchObjects();
       setDeleteConfirm({ open: false, objectName: null });
     } catch (error) {
@@ -142,11 +145,15 @@ const ObjectManagerListPage = ({ onObjectClick }) => {
   };
 
   const handleImportSuccess = () => {
+    invalidateObjectsCache();
+    notifyObjectsChanged('object_imported');
     fetchObjects();
     setShowImportModal(false);
   };
 
   const handleObjectCreated = () => {
+    invalidateObjectsCache();
+    notifyObjectsChanged('object_created');
     fetchObjects();
     setShowCreateDialog(false);
   };

@@ -5,6 +5,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { invalidateObjectsCache, notifyObjectsChanged } from '../../utils/objectRegistry';
 
 // UI Components
 import { Button } from '../ui/button';
@@ -345,6 +346,10 @@ export const CreateObjectDialog = ({ isOpen, onClose, onObjectCreated }) => {
     try {
       await axios.post(`${API}/objects`, formData);
       toast.success('Custom object created successfully!');
+      // Centralised cache invalidation + broadcast so every UI surface
+      // (Home dropdown, App Launcher, etc.) refetches immediately.
+      invalidateObjectsCache();
+      notifyObjectsChanged('object_created');
       onObjectCreated();
     } catch (error) {
       console.error('Error creating object:', error);
@@ -541,6 +546,8 @@ export const ManageObjectsTab = ({ objects, onObjectsChanged }) => {
     try {
       await axios.delete(`${API}/objects/${objectName}`);
       toast.success('Object deleted successfully');
+      invalidateObjectsCache();
+      notifyObjectsChanged('object_deleted');
       onObjectsChanged();
     } catch (error) {
       console.error('Error deleting object:', error);
