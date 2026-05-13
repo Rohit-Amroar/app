@@ -23,7 +23,18 @@ const PermissionsOverview = () => {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = response.data;
-      setPermissionSets(Array.isArray(data) ? data : (data.permission_sets || []));
+      const permissionData = Array.isArray(data)
+  ? data
+  : (data.permission_sets || []);
+
+const normalizedData = permissionData.map((item) => ({
+  ...item,
+  permissions: Array.isArray(item.permissions)
+    ? item.permissions
+    : []
+}));
+
+setPermissionSets(normalizedData);
     } catch (error) {
       console.error('Error fetching permission sets:', error);
       toast.error('Failed to load permissions');
@@ -62,8 +73,9 @@ const PermissionsOverview = () => {
               <div>
                 <h2 className="text-lg font-semibold text-white">{permSet.role_name}</h2>
                 <p className="text-sm text-indigo-100">
-                  {permSet.permissions.length} objects configured
-                </p>
+{Array.isArray(permSet.permissions)
+  ? permSet.permissions.length
+  : 0} objects configured                </p>
               </div>
               <Badge className="bg-white/20 text-white border-white/30">
                 {permSet.is_system_permission_set ? 'System Role' : 'Custom Role'}
@@ -85,8 +97,9 @@ const PermissionsOverview = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {permSet.permissions.map((perm) => (
-                <TableRow key={perm.object_name}>
+{Array.isArray(permSet.permissions) &&
+  permSet.permissions.map((perm) => (
+                    <TableRow key={perm.object_name}>
                   <TableCell className="font-medium capitalize">
                     {perm.object_name}
                   </TableCell>
