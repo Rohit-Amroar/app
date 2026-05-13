@@ -1240,15 +1240,27 @@ const SalesConsolePageNew = () => {
     }
   };
 
+  // Phase 2 (May 2026): primary-nav allow-list.
+  // Keeps the Home dropdown clean and Salesforce-style by surfacing only
+  // the core standard CRM objects. Custom objects remain fully accessible
+  // through Object Manager and the App Launcher — they're just not in the
+  // primary top-nav dropdown right now.
+  // To re-add an object here, append its canonical `object_name`.
+  const PRIMARY_NAV_OBJECT_NAMES = new Set([
+    'lead', 'contact', 'account', 'opportunity', 'task', 'event',
+  ]);
+
   // Build dynamic object types from API data
   const objectTypes = [
     { id: 'home', label: 'Home', icon: Home, apiName: null },
-    ...objects.map(obj => ({
-      id: obj.object_name,
-      label: obj.object_plural || obj.object_label || obj.object_name,
-      icon: getObjectIcon(obj.object_name),
-      apiName: obj.object_name
-    }))
+    ...objects
+      .filter(obj => PRIMARY_NAV_OBJECT_NAMES.has((obj.object_name || '').toLowerCase()))
+      .map(obj => ({
+        id: obj.object_name,
+        label: obj.object_plural || obj.object_label || obj.object_name,
+        icon: getObjectIcon(obj.object_name),
+        apiName: obj.object_name
+      }))
   ];
 
   // Available apps for the app launcher.
@@ -1529,7 +1541,7 @@ const SalesConsolePageNew = () => {
                 <ChevronDown className="ml-1 h-3 w-3" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-96 overflow-y-auto">
+            <DropdownMenuContent align="start" sideOffset={6} className="z-[100] max-h-96 overflow-y-auto shadow-xl border border-slate-200">
               {objectTypes.map(obj => {
                 const Icon = obj.icon;
                 return (
@@ -1589,7 +1601,7 @@ const SalesConsolePageNew = () => {
                     <ChevronDown className="w-3 h-3 ml-1 text-slate-500" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="max-h-96 overflow-y-auto min-w-[220px]">
+                <DropdownMenuContent align="start" sideOffset={6} className="z-[100] max-h-96 overflow-y-auto min-w-[220px] shadow-xl border border-slate-200">
                   {appPages.map(page => (
                     <DropdownMenuItem
                       key={page.id}
