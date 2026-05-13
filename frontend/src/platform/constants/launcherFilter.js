@@ -1,6 +1,6 @@
 /**
- * Frontend launcher filter (Phase 1 — May 4 2026)
- * ===============================================
+ * Frontend launcher filter (Phase 2 — May 2026)
+ * =============================================
  *
  * Source-of-truth deny-list for the App Launcher UI.
  *
@@ -9,14 +9,15 @@
  * surface (the grid popover and the slide-in panel) so the launcher
  * shows real "apps" rather than admin / setup utilities.
  *
+ * Phase 2 update: Form Builder, Survey Builder, Task Manager, Chatbot
+ * Manager, DocFlow and Booking have been removed from the Setup sidebar
+ * and must surface here. We only keep truly admin utilities hidden
+ * (schema/import/export/email-templates/flow/file-manager).
+ *
  * This is **frontend cosmetic only**:
  *   - tenant access control is unchanged
  *   - permission gates are unchanged
  *   - backend routes are unchanged
- *   - the apps still render in Setup at their existing paths
- *
- * Both keys (canonical `app_code` and the SalesConsolePageNew `id`)
- * are matched, so we hit the launcher payload regardless of source.
  *
  * To re-add an item to the launcher, delete its entry here.
  */
@@ -29,9 +30,7 @@ export const LAUNCHER_HIDDEN_APP_CODES = new Set([
   'import_builder',     'import-builder',
   'export_builder',     'export-builder',
   'email_templates',    'email-templates',
-  // Builders — surfaced through Setup, not as launcher apps
-  'form_builder',       'form-builder',
-  'survey_builder',     'survey-builder',
+  // Pure-config builders surfaced through Setup only
   'flow_builder',       'flow-builder',
   // File operations — managed inside Setup
   'file_manager',       'file-manager',

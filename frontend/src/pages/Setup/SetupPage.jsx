@@ -923,6 +923,24 @@ const FeaturesSection = () => {
 
   const featureCards = [
     {
+      id: 'public-groups',
+      title: 'Public Groups',
+      description: 'Group users for sharing, queues, and reports. Reusable across the platform.',
+      icon: Users,
+      color: 'emerald',
+      path: '/setup/public-groups',
+      available: true,
+    },
+    {
+      id: 'queues',
+      title: 'Queues',
+      description: 'Shared work queues for leads, cases and tasks. Members pull and own records.',
+      icon: ClipboardList,
+      color: 'amber',
+      path: '/setup/queues',
+      available: true,
+    },
+    {
       id: 'email-drafts',
       title: 'Email Manager',
       description: 'Manage sent emails and drafts. View email history, edit drafts, and track communication.',
@@ -982,6 +1000,13 @@ const FeaturesSection = () => {
         iconText: 'text-amber-600',
         border: 'border-amber-200',
         hover: 'hover:border-amber-400 hover:shadow-md',
+      },
+      emerald: {
+        bg: 'bg-emerald-50',
+        iconBg: 'bg-emerald-100',
+        iconText: 'text-emerald-600',
+        border: 'border-emerald-200',
+        hover: 'hover:border-emerald-400 hover:shadow-md',
       },
     };
     return colors[color] || colors.indigo;
@@ -1178,6 +1203,13 @@ const SetupPage = () => {
   const canManageFlows = () => isSuperAdmin || isAdminRole || hasPermission('manage_flows');
   const canImportData = () => isSuperAdmin || isAdminRole || hasPermission('import_data');
   const canExportData = () => isSuperAdmin || isAdminRole || hasPermission('export_data');
+
+  // Phase 2 UX cleanup (May 2026): app-based modules (Form Builder,
+  // Survey Builder, Task Manager, Chatbot Manager, DocFlow, Booking)
+  // are now reached exclusively through the App Launcher. Their routes,
+  // permissions and Setup pages are untouched — they are only hidden
+  // from the Setup sidebar to remove duplicate navigation paths.
+  const HIDE_APP_MODULES_FROM_SETUP_SIDEBAR = true;
 
   // Section-level gate: hide the entire Access & Security header if no
   // children would render, so business users get a clean Setup view.
@@ -1439,35 +1471,8 @@ const SetupPage = () => {
                         </Button>
                       )}
 
-                      {/* Public Groups - Hidden for DocFlow-only tenants */}
-                      {!isDocFlowOnly && canManageGroups() && (!searchTerm || 'groups'.includes(searchTerm.toLowerCase()) || 'public'.includes(searchTerm.toLowerCase())) && (
-                        <Button
-                          variant={location.pathname.includes('public-groups') ? 'secondary' : 'ghost'}
-                          className={`w-full justify-start h-8 text-sm text-slate-600 hover:bg-slate-50 ${
-                            location.pathname.includes('public-groups') ? 'bg-indigo-50 text-indigo-700' : ''
-                          }`}
-                          onClick={() => navigate('/setup/public-groups')}
-                          data-testid="public-groups-link"
-                        >
-                          <Users className="h-3.5 w-3.5 mr-2" />
-                          <span>Public Groups</span>
-                        </Button>
-                      )}
-
-                      {/* Queues - Hidden for DocFlow-only tenants */}
-                      {!isDocFlowOnly && canManageQueues() && (!searchTerm || 'queues'.includes(searchTerm.toLowerCase())) && (
-                        <Button
-                          variant={location.pathname.includes('/setup/queues') ? 'secondary' : 'ghost'}
-                          className={`w-full justify-start h-8 text-sm text-slate-600 hover:bg-slate-50 ${
-                            location.pathname.includes('/setup/queues') ? 'bg-indigo-50 text-indigo-700' : ''
-                          }`}
-                          onClick={() => navigate('/setup/queues')}
-                          data-testid="queues-link"
-                        >
-                          <Settings className="h-3.5 w-3.5 mr-2" />
-                          <span>Queues</span>
-                        </Button>
-                      )}
+                      {/* Public Groups & Queues — moved to Features section
+                          (Phase 2, May 2026). Routes are unchanged. */}
 
                       {/* Sharing Settings - Hidden for DocFlow-only tenants */}
                       {!isDocFlowOnly && canManageSharingSettings() && (!searchTerm || 'sharing'.includes(searchTerm.toLowerCase()) || 'defaults'.includes(searchTerm.toLowerCase())) && (
@@ -1533,8 +1538,8 @@ const SetupPage = () => {
                 </div>
               )}
 
-              {/* Form Builder Link - Hidden for DocFlow-only tenants */}
-              {!isDocFlowOnly && (!searchTerm || 'form builder'.toLowerCase().includes(searchTerm.toLowerCase())) && (
+              {/* Form Builder Link - Hidden from sidebar (accessible via App Launcher) */}
+              {!HIDE_APP_MODULES_FROM_SETUP_SIDEBAR && !isDocFlowOnly && (!searchTerm || 'form builder'.toLowerCase().includes(searchTerm.toLowerCase())) && (
                 <ModuleMenuButton
                   moduleCode="form_builder"
                   icon={FileText}
@@ -1548,8 +1553,8 @@ const SetupPage = () => {
                 />
               )}
 
-              {/* Survey Builder V2 Link - Hidden for DocFlow-only tenants */}
-              {!isDocFlowOnly && (!searchTerm || 'survey builder'.toLowerCase().includes(searchTerm.toLowerCase())) && (
+              {/* Survey Builder V2 Link - Hidden from sidebar (accessible via App Launcher) */}
+              {!HIDE_APP_MODULES_FROM_SETUP_SIDEBAR && !isDocFlowOnly && (!searchTerm || 'survey builder'.toLowerCase().includes(searchTerm.toLowerCase())) && (
                 <ModuleMenuButton
                   moduleCode="survey_builder"
                   icon={ClipboardList}
@@ -1579,8 +1584,8 @@ const SetupPage = () => {
                 />
               )}
 
-              {/* Task Manager Link - Hidden for DocFlow-only tenants */}
-              {!isDocFlowOnly && (!searchTerm || 'task manager'.toLowerCase().includes(searchTerm.toLowerCase())) && (
+              {/* Task Manager Link - Hidden from sidebar (accessible via App Launcher) */}
+              {!HIDE_APP_MODULES_FROM_SETUP_SIDEBAR && !isDocFlowOnly && (!searchTerm || 'task manager'.toLowerCase().includes(searchTerm.toLowerCase())) && (
                 <ModuleMenuButton
                   moduleCode="task_manager"
                   icon={ClipboardList}
@@ -1626,8 +1631,8 @@ const SetupPage = () => {
                 />
               )}
               
-              {/* Chatbot Manager Link - Hidden for DocFlow-only tenants */}
-              {!isDocFlowOnly && (!searchTerm || 'chatbot manager'.toLowerCase().includes(searchTerm.toLowerCase()) || 'chatbot'.toLowerCase().includes(searchTerm.toLowerCase())) && (
+              {/* Chatbot Manager Link - Hidden from sidebar (accessible via App Launcher) */}
+              {!HIDE_APP_MODULES_FROM_SETUP_SIDEBAR && !isDocFlowOnly && (!searchTerm || 'chatbot manager'.toLowerCase().includes(searchTerm.toLowerCase()) || 'chatbot'.toLowerCase().includes(searchTerm.toLowerCase())) && (
                 <ModuleMenuButton
                   moduleCode="chatbot_manager"
                   icon={MessageSquare}
@@ -1641,8 +1646,8 @@ const SetupPage = () => {
                 />
               )}
 
-              {/* DocFlow Link - Always visible for DocFlow tenants */}
-              {(!searchTerm || 'docflow'.toLowerCase().includes(searchTerm.toLowerCase()) || 'doc'.toLowerCase().includes(searchTerm.toLowerCase())) && (
+              {/* DocFlow Link - Hidden from sidebar EXCEPT for DocFlow-only tenants (which need it as their home) */}
+              {(isDocFlowOnly || !HIDE_APP_MODULES_FROM_SETUP_SIDEBAR) && (!searchTerm || 'docflow'.toLowerCase().includes(searchTerm.toLowerCase()) || 'doc'.toLowerCase().includes(searchTerm.toLowerCase())) && (
                 <ModuleMenuButton
                   moduleCode="docflow"
                   icon={FileText}
@@ -1751,8 +1756,8 @@ const SetupPage = () => {
                 />
               )}
 
-              {/* Booking Link - Hidden for DocFlow-only tenants */}
-              {!isDocFlowOnly && (!searchTerm || 'booking'.toLowerCase().includes(searchTerm.toLowerCase())) && (
+              {/* Booking Link - Hidden from sidebar (accessible via App Launcher) */}
+              {!HIDE_APP_MODULES_FROM_SETUP_SIDEBAR && !isDocFlowOnly && (!searchTerm || 'booking'.toLowerCase().includes(searchTerm.toLowerCase())) && (
                 <ModuleMenuButton
                   moduleCode="booking"
                   icon={CalendarIcon}
