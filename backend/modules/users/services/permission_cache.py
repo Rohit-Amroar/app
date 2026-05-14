@@ -457,36 +457,26 @@ async def get_visible_objects(
     """
     Get list of objects visible to a user.
     Used for filtering navigation and menus.
-    
+
     Args:
         tenant_id: Tenant ID
         user_id: User ID
         is_super_admin: Pre-fetched super admin status
-    
+
     Returns:
         List of visible object names
-    """
-    # Super admin sees everything
-    if is_super_admin:
-        # Return all standard objects
-        return ["lead", "account", "contact", "opportunity", "task", "event"]
 
-    # Tenant administrators always see every object in their tenant. The
-    # canonical role row has role_id == "system_administrator" (set in
-    # admin_service.create_tenant); they intentionally do NOT carry
-    # platform-scoped super-admin status, but inside their own tenant
-    # they have full visibility.
+    NOTE (May 2026 — centralised object source fix):
+        Super admins and tenant admins now both receive the live list of
+        objects sourced from `tenant_objects` for their tenant. This keeps
+        the Home dropdown, Object Manager and App Launcher in lockstep
+        whenever a custom object is created — no more hardcoded standard
+        list lagging behind. The standard-6 list is only used as a
+        last-resort fallback for empty tenants.
+    """
     from shared.database import db as _db
-    user_doc = await _db.users.find_one(
-        {"id": user_id, "tenant_id": tenant_id},
-        {"_id": 0, "role_id": 1},
-    )
-    if user_doc and user_doc.get("role_id") in (
-        "system_administrator", "platform_admin", "tenant_admin",
-    ):
-        # Return every object that exists for this tenant — both
-        # standard and custom — so the Sales Console launcher / Home /
-        # nav tabs render every record-bearing object.
+
+    async def _all_tenant_object_names() -> list[str]:
         names: list[str] = []
         async for o in _db.tenant_objects.find(
             {"tenant_id": tenant_id},
@@ -494,6 +484,38 @@ async def get_visible_objects(
         ):
             if o.get("object_name"):
                 names.append(o["object_name"])
+        return names
+
+    # Platform super admin — sees every object in the tenant.
+    if is_super_admin:
+        names = await _all_tenant_object_names()
+        return names or ["lead", "account", "contact", "opportunity", "task", "event"]
+
+    # Tenant administrators always see every object in their tenant.
+    # Detect admin capability via EITHER (a) the canonical role_id labels
+    # used by admin_service.create_tenant, OR (b) the System Administrator
+    # permission set assignment (the Salesforce-style source of truth).
+    user_doc = await _db.users.find_one(
+        {"id": user_id, "tenant_id": tenant_id},
+        {"_id": 0, "role_id": 1},
+    )
+    admin_by_role = bool(user_doc and user_doc.get("role_id") in (
+        "system_administrator", "platform_admin", "tenant_admin",
+    ))
+    admin_by_permset = False
+    if not admin_by_role:
+        ps_assignment = await _db.user_permission_sets.find_one(
+            {
+                "tenant_id": tenant_id,
+                "user_id": user_id,
+                "permission_set_id": "permset_system_administrator",
+            },
+            {"_id": 0, "permission_set_id": 1},
+        )
+        admin_by_permset = bool(ps_assignment)
+
+    if admin_by_role or admin_by_permset:
+        names = await _all_tenant_object_names()
         if names:
             return names
         # Tenant has no objects yet — fall back to base CRM list so the
@@ -502,9 +524,10 @@ async def get_visible_objects(
 
     # Get effective permissions
     effective = await get_effective_permissions(tenant_id, user_id)
-    
+
     if effective.get("is_super_admin"):
-        return ["lead", "account", "contact", "opportunity", "task", "event"]
+        names = await _all_tenant_object_names()
+        return names or ["lead", "account", "contact", "opportunity", "task", "event"]
     
     visible_objects = []
     for obj_name, perms in effective.get("object_permissions", {}).items():

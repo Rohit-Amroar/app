@@ -1240,26 +1240,30 @@ const SalesConsolePageNew = () => {
     }
   };
 
-  // Phase 2 (May 2026): primary-nav allow-list.
-  // Keeps the Home dropdown clean and Salesforce-style by surfacing only
-  // the core standard CRM objects. Custom objects remain fully accessible
-  // through Object Manager and the App Launcher — they're just not in the
-  // primary top-nav dropdown right now.
-  // To re-add an object here, append its canonical `object_name`.
-  const PRIMARY_NAV_OBJECT_NAMES = new Set([
-    'lead', 'contact', 'account', 'opportunity', 'task', 'event',
-  ]);
-
-  // Build dynamic object types from API data
+  // Build dynamic object types from API data.
+  //
+  // ─ Single source of truth ─
+  // The `objects` state is loaded once via fetchObjects() from
+  // `/api/objects` + `/api/me/visible-objects` + `/api/users/me/nav-config`.
+  // The exact same array feeds: Home dropdown, Object Manager listing,
+  // App Launcher object grid, and the global search-object picker — so
+  // they stay in lockstep automatically.
+  //
+  // ─ Per-object visibility flag (dynamic, NOT hard-coded) ─
+  // Each object carries `navVisible` (boolean, default true) sourced from
+  // the per-user `nav-config`. Admins can hide individual objects from
+  // primary navigation without code changes by toggling that flag.
+  // Custom objects newly created in Object Manager default to
+  // `navVisible = true`, so they appear in the Home dropdown immediately.
   const objectTypes = [
     { id: 'home', label: 'Home', icon: Home, apiName: null },
     ...objects
-      .filter(obj => PRIMARY_NAV_OBJECT_NAMES.has((obj.object_name || '').toLowerCase()))
+      .filter(obj => obj.navVisible !== false)
       .map(obj => ({
         id: obj.object_name,
         label: obj.object_plural || obj.object_label || obj.object_name,
         icon: getObjectIcon(obj.object_name),
-        apiName: obj.object_name
+        apiName: obj.object_name,
       }))
   ];
 
