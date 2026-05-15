@@ -1988,7 +1988,7 @@ const SalesConsolePageNew = () => {
                             </span>
                           ) : (
                             <span className="text-gray-400 flex items-center">
-                              <EyeOff className="w-3 h-3 mr-1" />
+                              <EyeOff className="w-3 h-3 mr-1" /> 
                               Hidden
                             </span>
                           )}
